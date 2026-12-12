@@ -411,7 +411,8 @@ export type DeploymentMetadata = {
     commit?: { sha: string; message: string };
     /** Where a deployment that builds images checks out its commit, as the resource had it when queued. */
     git?: {
-        connectionId: string;
+        /** Null for a public repository, read without credentials. */
+        connectionId: string | null;
         repositoryUrl: string;
         branch: string;
         path: string;

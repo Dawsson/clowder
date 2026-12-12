@@ -1,5 +1,10 @@
 <script lang="ts">
-    let { provider }: { provider: string } = $props();
+    import { cn } from "$lib/utils";
+
+    let {
+        provider,
+        class: className,
+    }: { provider: string; class?: string } = $props();
 
     const icons = new Map([
         ["forgejo", "/icons/forgejo.svg"],
@@ -18,19 +23,19 @@
         src="/icons/github-light.svg"
         alt=""
         aria-hidden="true"
-        class="size-4 shrink-0 dark:hidden"
+        class={cn("size-4 shrink-0 dark:hidden", className)}
     />
     <img
         src="/icons/github-dark.svg"
         alt=""
         aria-hidden="true"
-        class="hidden size-4 shrink-0 dark:block"
+        class={cn("hidden size-4 shrink-0 dark:block", className)}
     />
 {:else}
     <img
         src={icons.get(provider) ?? "/icons/git.svg"}
         alt=""
         aria-hidden="true"
-        class="size-4 shrink-0"
+        class={cn("size-4 shrink-0", className)}
     />
 {/if}

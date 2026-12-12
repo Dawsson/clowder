@@ -200,7 +200,7 @@ export const resourceGraphRouter = {
 
             // What the branch has for each edited Git config file, in one fetch.
             const committed =
-                Object.keys(edited).length && gitSource && gitConnectionId
+                Object.keys(edited).length && gitSource
                     ? await readComposeConfigFiles(
                           await getBoundGitRepository(
                               db,

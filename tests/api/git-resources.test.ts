@@ -1853,6 +1853,38 @@ describe("Git connections/resources (PostgreSQL)", () => {
         expect(push).not.toHaveBeenCalled();
     });
 
+    it("imports a public repository without a connection, over HTTPS only", async () => {
+        const { connectionId: _, ...publicSource } = source();
+
+        const imported = await call(
+            resourcesRouter.createResource,
+            { projectId, name: "Public", git: publicSource },
+            { context: memberContext },
+        );
+
+        expect(imported).toMatchObject({
+            gitConnectionId: null,
+            gitSource: { repositoryUrl, path: "deploy/compose.yaml" },
+        });
+        expect(list).toHaveBeenCalledWith({
+            url: repositoryUrl,
+            branch: "release",
+            credentials: {},
+        });
+
+        await expect(
+            call(
+                resourcesRouter.createResource,
+                {
+                    projectId,
+                    name: "Public",
+                    git: { ...publicSource, repositoryUrl: "git@example.com:team/app.git" },
+                },
+                { context: memberContext },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+
     it("allows member attach, pull, and detach without changing deployed source, settings or pushing", async () => {
         await db
             .update(resources)
@@ -2927,6 +2959,63 @@ describe("Git connections/resources (PostgreSQL)", () => {
             await watch();
             expect(read).not.toHaveBeenCalled();
             expect(await resourceDeployments()).toHaveLength(1);
+        });
+
+        it("polls and deploys a public repository, which has no connection", async () => {
+            await db
+                .update(resources)
+                .set({ gitConnectionId: null })
+                .where(eq(resources.id, resourceId));
+            head.mockResolvedValue(nextRevision);
+            read.mockResolvedValue({
+                revision: nextRevision,
+                message: "Update Compose",
+                path: "deploy/compose.yaml",
+                content: draftSpec,
+                blob: gitBlobId(draftSpec, nextRevision),
+                tree: "d".repeat(40),
+            });
+            await watch();
+
+            expect(head).toHaveBeenCalledWith({
+                url: repositoryUrl,
+                branch: "release",
+                credentials: {},
+            });
+            expect(await resourceDeployments()).toEqual([
+                expect.objectContaining({
+                    status: "queued",
+                    spec: draftSpec,
+                    metadata: expect.objectContaining({
+                        source: "git",
+                        trigger: "poll",
+                        git: expect.objectContaining({
+                            connectionId: null,
+                            revision: nextRevision,
+                        }),
+                    }),
+                }),
+            ]);
+        });
+
+        it("keeps a public repository's unpushed draft, and refuses to deploy it", async () => {
+            await db
+                .update(resources)
+                .set({ gitConnectionId: null, draftSpec })
+                .where(eq(resources.id, resourceId));
+            head.mockResolvedValue(nextRevision);
+            await watch();
+
+            expect((await storedResource()).draftSpec).toBe(draftSpec);
+            expect(await resourceDeployments()).toEqual([]);
+
+            await expect(
+                call(resourcesRouter.deploy, { projectId, resourceId }, { context: adminContext }),
+            ).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: expect.stringContaining("public repository"),
+            });
+            expect(push).not.toHaveBeenCalled();
         });
 
         it("deploys normally when another file in the watched directory changed", async () => {

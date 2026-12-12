@@ -147,7 +147,7 @@ export async function insertResourceDeployment(
         throw new ORPCError("BAD_REQUEST", { message: error.message });
     }
 
-    if (builds && !(resource.gitSource && resource.gitConnectionId))
+    if (builds && !resource.gitSource)
         throw new ORPCError("BAD_REQUEST", {
             message:
                 "Services with `build` need the resource connected to a Git repository. Connect one in its settings, or set `image` instead.",
@@ -160,16 +160,15 @@ export async function insertResourceDeployment(
 
     // The source may change before the worker gets to it. Saved even when `builds` is false: the
     // worker decides after interpolation, where `pull_policy: ${POLICY}` may still turn on a build.
-    const git =
-        resource.gitSource && resource.gitConnectionId
-            ? {
-                  connectionId: resource.gitConnectionId,
-                  repositoryUrl: resource.gitSource.repositoryUrl,
-                  branch: resource.gitSource.branch,
-                  path: resource.gitSource.path,
-                  revision: resource.gitSource.revision,
-              }
-            : undefined;
+    const git = resource.gitSource
+        ? {
+              connectionId: resource.gitConnectionId,
+              repositoryUrl: resource.gitSource.repositoryUrl,
+              branch: resource.gitSource.branch,
+              path: resource.gitSource.path,
+              revision: resource.gitSource.revision,
+          }
+        : undefined;
 
     const [active] = await tx
         .select({ id: deployments.id })

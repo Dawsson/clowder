@@ -8,7 +8,7 @@ import {
     type ResourceGitSource,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
 import {
@@ -23,10 +23,12 @@ type Watched = {
     resource: typeof resources.$inferSelect;
     organizationId: string;
     clusterId: string;
-    provider: (typeof gitConnections.$inferSelect)["provider"];
+    // Null for a public repository.
+    provider: (typeof gitConnections.$inferSelect)["provider"] | null;
 };
 
-// Runs once per WatchGitSources job: every minute for all connections, and right after a push
+// Runs once per WatchGitSources job: every minute for all sources (public repositories included,
+// which have no webhooks), and right after a push
 // webhook for that connection only. For every resource with auto-deploy on, it checks the branch
 // head and, when a push changed the watched directory, pulls the Compose file and deploys it.
 // Throwing fails this run only; the next one runs regardless.
@@ -39,12 +41,11 @@ export async function watchGitSources(db: Database, signal: AbortSignal, connect
             provider: gitConnections.provider,
         })
         .from(resources)
-        .innerJoin(gitConnections, eq(resources.gitConnectionId, gitConnections.id))
+        .leftJoin(gitConnections, eq(resources.gitConnectionId, gitConnections.id))
         .innerJoin(projects, eq(resources.projectId, projects.id))
         .innerJoin(clusters, eq(projects.clusterId, clusters.id))
         .where(
             and(
-                isNotNull(resources.gitConnectionId),
                 connectionId ? eq(resources.gitConnectionId, connectionId) : undefined,
                 sql`(${resources.gitSource}->>'autoDeploy')::boolean is true`,
                 // A resource staged for deletion must not be redeployed behind the user's back.
@@ -125,7 +126,7 @@ async function syncResource(
 ): Promise<string | null> {
     const { gitConnectionId: connectionId, gitSource: source } = resource;
 
-    if (!connectionId || !source) return null;
+    if (!source) return null;
 
     const changed = file.blob !== source.blob || file.tree !== source.tree;
     let configFiles: Record<string, string> | null = {};
@@ -189,7 +190,7 @@ async function syncResource(
                 clusterId,
                 false,
                 {
-                    source: deploymentSource(provider),
+                    source: deploymentSource(provider ?? "generic"),
                     trigger,
                     commit: { sha: file.revision, message: file.message },
                 },

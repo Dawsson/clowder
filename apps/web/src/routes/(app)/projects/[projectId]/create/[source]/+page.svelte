@@ -175,6 +175,13 @@
         }),
     );
 
+    // The URL holds "public" for a public repository, which has no connection.
+    const connectionId = $derived(
+        fields.connectionId.current === "public"
+            ? null
+            : fields.connectionId.current,
+    );
+
     const pending = $derived(createMutationState.isPending);
 
     const canSubmit = $derived(
@@ -210,7 +217,7 @@
             type: "compose",
             git: fromGit
                 ? {
-                      connectionId: fields.connectionId.current,
+                      connectionId,
                       repositoryUrl: fields.repositoryUrl.current,
                       branch: fields.branch.current.trim(),
                       path: fields.path.current.trim(),
@@ -562,7 +569,10 @@
                         {#if fromGit}
                             <GitSourceFields
                                 bind:connectionId={
-                                    fields.connectionId.current
+                                    () => connectionId,
+                                    (value) =>
+                                        (fields.connectionId.current =
+                                            value ?? "public")
                                 }
                                 bind:repositoryUrl={
                                     fields.repositoryUrl.current

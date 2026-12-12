@@ -269,13 +269,28 @@ async function repositoriesFor(connection: Connection, credentials: GitCredentia
     });
 }
 
+// A public repository is read anonymously, so only HTTPS works: SSH always needs a key.
+function publicGitRepository(repositoryUrl: string, branch: string) {
+    const url = validateGitUrl(repositoryUrl);
+
+    if (!url.startsWith("https:"))
+        throw new ORPCError("BAD_REQUEST", { message: "Public repositories need an HTTPS URL." });
+
+    const credentials: GitCredentials = {};
+
+    return { url, branch: validateGitBranch(branch), credentials };
+}
+
+/** A repository through a connection, or a public one when `connectionId` is null. */
 export async function getGitConnection(
     db: Database,
     organizationId: string,
-    connectionId: string,
+    connectionId: string | null,
     repositoryUrl: string,
     requestedBranch: string,
 ) {
+    if (!connectionId) return publicGitRepository(repositoryUrl, requestedBranch);
+
     // Commit token rotation before downstream network work that may fail.
     const { connection, credentials } = await db.transaction((tx) =>
         accountConnection(tx, organizationId, connectionId),
@@ -300,10 +315,12 @@ export async function getGitConnection(
 export async function getBoundGitRepository(
     db: Database,
     organizationId: string,
-    connectionId: string,
+    connectionId: string | null,
     repositoryUrl: string,
     branch: string,
 ) {
+    if (!connectionId) return publicGitRepository(repositoryUrl, branch);
+
     const { credentials } = await db.transaction((tx) =>
         accountConnection(tx, organizationId, connectionId),
     );
@@ -579,7 +596,8 @@ export const connectionsRouter = {
             return repositoriesFor(connection, credentials);
         }),
     listFiles: organizationProcedure
-        .input(v.object({ connectionId: id, repositoryUrl: url, branch }))
+        // A null connection reads a public repository.
+        .input(v.object({ connectionId: v.nullable(id), repositoryUrl: url, branch }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             listGitFiles(
                 await getGitConnection(
@@ -592,7 +610,14 @@ export const connectionsRouter = {
             ),
         ),
     readFile: organizationProcedure
-        .input(v.object({ connectionId: id, repositoryUrl: url, branch, path: gitFilePath }))
+        .input(
+            v.object({
+                connectionId: v.nullable(id),
+                repositoryUrl: url,
+                branch,
+                path: gitFilePath,
+            }),
+        )
         .handler(async ({ context: { db, organizationId }, input }) =>
             readGitFile(
                 await getGitConnection(

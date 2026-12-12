@@ -152,7 +152,8 @@
     );
 
     const gitRepository = $derived<GitRepository | undefined>(
-        repo.addRepoConnection.current && repo.addRepoUrl.current
+        // Without a connection, the repository is a public one.
+        repo.addRepoUrl.current
             ? {
                   connectionId: repo.addRepoConnection.current,
                   repositoryUrl: repo.addRepoUrl.current,
@@ -279,6 +280,7 @@
                         repositoryQueries[index]?.data
                             ?.repositories ?? [],
                 })),
+                query,
             );
 
         if (current === "docker")
@@ -570,7 +572,13 @@
                 (cause.code === "NOT_FOUND" ||
                     (kubernetes && cause.code === "BAD_REQUEST"))
             ) {
-                pickRepository(input.git, input.git.branch);
+                pickRepository(
+                    {
+                        connectionId: input.git.connectionId ?? null,
+                        repositoryUrl: input.git.repositoryUrl,
+                    },
+                    input.git.branch,
+                );
 
                 return;
             }
@@ -650,6 +658,17 @@
         } finally {
             creating = false;
         }
+    }
+
+    /** The first page's empty entry, for the canvas menu; opens the palette so progress and errors show. */
+    export function createEmpty() {
+        const empty = (
+            kubernetes ? kubernetesRootEntries() : rootEntries(false)
+        ).find((entry) => entry.id === "empty");
+
+        open("root");
+
+        if (empty) choose(empty);
     }
 
     function choose(entry: Entry) {
