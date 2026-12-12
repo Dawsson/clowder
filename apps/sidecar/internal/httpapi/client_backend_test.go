@@ -7,7 +7,7 @@ import (
 	"github.com/docker/docker/api/types/volume"
 	"github.com/psviderski/uncloud/api/pb"
 	"github.com/psviderski/uncloud/pkg/api"
-	deployop "github.com/psviderski/uncloud/pkg/client/deploy/operation"
+	deployop "github.com/psviderski/uncloud/pkg/client/operation"
 	"github.com/psviderski/uncloud/pkg/client/deploy/scheduler"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

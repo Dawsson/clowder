@@ -20,7 +20,7 @@ import (
 	"github.com/psviderski/uncloud/pkg/client"
 	"github.com/psviderski/uncloud/pkg/client/compose"
 	"github.com/psviderski/uncloud/pkg/client/deploy"
-	deployop "github.com/psviderski/uncloud/pkg/client/deploy/operation"
+	deployop "github.com/psviderski/uncloud/pkg/client/operation"
 	"github.com/psviderski/uncloud/pkg/client/deploy/scheduler"
 	"golang.org/x/sync/errgroup"
 	"google.golang.org/grpc/codes"

@@ -22,9 +22,9 @@ RUN --mount=type=cache,id=clowder-pnpm,target=/pnpm/store \
 FROM alpine:3.24 AS uc
 
 ARG TARGETARCH
-ARG UNCLOUD_VERSION=0.21.0
-ARG UC_SHA256_amd64=11a87551d31144a5837c04d87d4f984c2a62b29052bb3a29d2a5cb72be7de616
-ARG UC_SHA256_arm64=f9416a97a409865238e8a7be5ad4a0441cc8523c8f33967a9a87eea27109d47e
+ARG UNCLOUD_VERSION=0.22.0
+ARG UC_SHA256_amd64=6b75557db63a7c6e43701bc8d6a74d4cc3a1dca48c82bb1f08f4b9809345c816
+ARG UC_SHA256_arm64=99927c93807029a8cf7104405808f9dca0c428c0edbf6ab9f25254c9475b5ff2
 
 RUN apk --no-cache add curl \
     && curl -fsSL --retry 3 -o /tmp/uc.tar.gz \
