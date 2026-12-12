@@ -14,7 +14,7 @@ import { listUserOrganizations, organizationHasInfrastructure } from "@clowder/d
 
 import { oidcProviderRowId, oidcPlugin } from "./oidc";
 import { createSessionStorage } from "./session-storage";
-// Lets tsc name the zod types in createAuth's inferred return type (TS2883).
+// Better Auth's own types are built on zod: lets tsc name them in createAuth's return type (TS2883).
 import type {} from "zod/v4/core";
 
 export type AuthConfig = {

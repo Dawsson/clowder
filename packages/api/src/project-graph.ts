@@ -111,7 +111,7 @@ export type GraphResourceInput = {
     type?: string | null;
     spec: string | null;
     draftSpec: string | null;
-    /** Edited Git config files by `configs.*.file`, not committed yet. */
+    /** Edited Git config files by `configs.*.file`, not committed yet (maybe deployed). */
     draftConfigFiles?: Record<string, string> | null;
     /** Staged for deletion: the next apply removes the whole resource. */
     pendingDelete?: boolean;
@@ -124,7 +124,14 @@ export type GraphResourceInput = {
      * `failed` means it stopped before finishing, so the services it should have removed may
      * still be running.
      */
-    attempted: { spec: string; env: string; prefix: string; failed: boolean } | null;
+    attempted: {
+        spec: string;
+        env: string;
+        prefix: string;
+        /** The Git config files it shipped, edited ones included. */
+        configFiles?: Record<string, string>;
+        failed: boolean;
+    } | null;
 };
 
 type GraphTemplate = Pick<Template, "appId" | "logo"> & {
@@ -463,8 +470,10 @@ export function buildProjectGraph(
         // running (a moved service next to its new copy), so those stay staged until one succeeds.
         const changed =
             row.pendingDelete ||
-            // Edited Git config files are committed and shipped by the next deploy.
-            Object.keys(row.draftConfigFiles ?? {}).length > 0 ||
+            // Edited Git config files stay staged until a deploy ships them, committed or not.
+            Object.entries(row.draftConfigFiles ?? {}).some(
+                ([file, text]) => row.attempted?.configFiles?.[file] !== text,
+            ) ||
             (row.attempted
                 ? row.draftSpec !== row.attempted.spec ||
                   safeEnv(row) !== row.attempted.env ||

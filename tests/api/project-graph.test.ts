@@ -422,6 +422,21 @@ describe("buildProjectGraph staged edits", () => {
             expect(graphOf({ ...row, settings: { env: "A=3" } })?.changed).toBe(true);
         });
 
+        it("stages an edited Git config file until a deploy ships it, committed or not", () => {
+            const attempted = { spec, env: "", prefix: "api-k3f9x2", failed: false };
+            const draftConfigFiles = { "./site.css": "edited\n" };
+
+            expect(graphOf(deployedRow("", { draftConfigFiles, attempted }))?.changed).toBe(true);
+
+            // Deployed as an override: still uncommitted, but nothing left to apply.
+            const shipped = deployedRow("", {
+                draftConfigFiles,
+                attempted: { ...attempted, configFiles: draftConfigFiles },
+            });
+
+            expect(graphOf(shipped)?.changed).toBe(false);
+        });
+
         it("keeps a failed deploy's unfinished removals staged so Apply retries the cleanup", () => {
             const draftSpec = "services:\n  app:\n    image: nginx\n";
 

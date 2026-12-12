@@ -11,32 +11,33 @@ import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthEndpoint, createAuthMiddleware } from "better-auth/api";
 import { genericOAuth } from "better-auth/plugins/generic-oauth";
 import { eq, sql } from "drizzle-orm";
-import { z } from "zod";
+import * as v from "valibot";
 
 type AuthContext = Parameters<NonNullable<BetterAuthPlugin["init"]>>[0];
 
-const providerIdSchema = z
-    .string()
-    .startsWith(oidcProviderPrefix)
-    .transform((id) => id.slice(oidcProviderPrefix.length))
-    .pipe(z.uuid());
+const providerIdSchema = v.pipe(
+    v.string(),
+    v.startsWith(oidcProviderPrefix),
+    v.transform((id) => id.slice(oidcProviderPrefix.length)),
+    v.uuid(),
+);
 
 /** The row id behind a Better Auth provider id like `oidc-<uuid>`, if it is one of ours. */
 export function oidcProviderRowId(providerId: string | undefined) {
-    const parsed = providerIdSchema.safeParse(providerId);
+    const parsed = v.safeParse(providerIdSchema, providerId);
 
-    return parsed.success ? parsed.data : undefined;
+    return parsed.success ? parsed.output : undefined;
 }
 
 export function oidcDiscoveryUrl(issuer: string) {
     return `${issuer.replace(/\/+$/u, "")}/.well-known/openid-configuration`;
 }
 
-const profileSchema = z.looseObject({
-    email: z.string().optional(),
-    name: z.string().optional(),
-    preferred_username: z.string().optional(),
-    picture: z.string().optional(),
+const profileSchema = v.looseObject({
+    email: v.optional(v.string()),
+    name: v.optional(v.string()),
+    preferred_username: v.optional(v.string()),
+    picture: v.optional(v.string()),
 });
 
 /**
@@ -60,7 +61,7 @@ async function registerProvider(context: AuthContext, provider: OidcProvider) {
                 pkce: true,
                 requireIdTokenVerification: true,
                 mapProfileToUser: (raw) => {
-                    const profile = profileSchema.parse(raw);
+                    const profile = v.parse(profileSchema, raw);
 
                     return {
                         email: profile.email?.toLowerCase(),
@@ -124,7 +125,7 @@ export function oidcPlugin(database: Database) {
         endpoints: {
             lookupOidcProvider: createAuthEndpoint(
                 "/oidc/lookup",
-                { method: "POST", body: z.object({ email: z.email() }) },
+                { method: "POST", body: v.object({ email: v.pipe(v.string(), v.email()) }) },
                 async (ctx) => {
                     const provider = await findOidcProviderForEmail(database, ctx.body.email);
 

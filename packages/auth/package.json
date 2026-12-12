@@ -20,10 +20,11 @@
         "@clowder/db": "workspace:*",
         "better-auth": "catalog:",
         "ioredis": "^6.0.0",
-        "zod": "4.6.2"
+        "valibot": "catalog:"
     },
     "devDependencies": {
         "@clowder/config": "workspace:*",
-        "typescript": "catalog:"
+        "typescript": "catalog:",
+        "zod": "4.6.2"
     }
 }

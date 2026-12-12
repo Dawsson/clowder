@@ -278,6 +278,8 @@
                 projectId: resource.projectId,
                 resourceId: resource.id,
                 recreate: true,
+                // A redeploy never commits edits to Git.
+                commit: false,
             }),
         );
 

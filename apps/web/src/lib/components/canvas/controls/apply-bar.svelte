@@ -3,6 +3,7 @@
     import { ORPCError } from "@orpc/client";
     import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
     import { Button } from "$lib/components/ui/button";
+    import { Checkbox } from "$lib/components/ui/checkbox";
     import { client, orpc, queryClient } from "$lib/api/orpc";
     import { isTerminalDeploymentStatus } from "$lib/deployments/status";
     import { parseAsBoolean, useQueryState } from "nuqs-svelte";
@@ -69,6 +70,16 @@
     let confirming = $state(false);
 
     let conflicted = $state(false);
+
+    // Off ships Git-backed edits as overrides; public repositories never take commits.
+    let commit = $state(false);
+
+    const committable = $derived(
+        changes.some(
+            ({ resource, pendingDelete }) =>
+                !pendingDelete && resource.gitConnectionId,
+        ),
+    );
 
     let deploying = $state(false);
 
@@ -183,17 +194,19 @@
                     projectId,
                     resourceId: resource.id,
                     force,
+                    commit: commit && committable,
                 });
 
                 if (rest.length) await finished(id, resource.name);
             }
 
-            // Git-backed drafts are committed to their branch by the deploy itself.
+            // With commit on, the deploy itself commits Git-backed drafts to their branch.
             for (const { resource } of rest)
                 await client.resources.deploy({
                     projectId,
                     resourceId: resource.id,
                     force,
+                    commit: commit && committable,
                 });
 
             confirming = false;
@@ -294,6 +307,20 @@
         Discard
     </Button>
 
+    <!-- Narrow headers drop it too; the details dialog has the same checkbox. -->
+    {#if committable}
+        <label
+            class="flex cursor-pointer items-center gap-2 text-muted-foreground @max-3xl:hidden"
+        >
+            <Checkbox
+                checked={commit}
+                disabled={deploying}
+                onCheckedChange={(next) => (commit = next)}
+            />
+            Commit to Git
+        </label>
+    {/if}
+
     <Button
         size="sm"
         loading={deploying}
@@ -309,6 +336,8 @@
     {projectId}
     {changes}
     {deploying}
+    {committable}
+    bind:commit
     ondeploy={() => {
         details.current = false;
         startDeploy();
