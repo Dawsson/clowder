@@ -1537,6 +1537,89 @@ spec:
         expect(await cards()).toEqual([]);
     }, 600_000);
 
+    it("deletes a project with the claims its live workloads still mount", async () => {
+        const {
+            rows: [cluster],
+        } = await db.$client.query<{ id: string }>(
+            "SELECT id FROM clusters WHERE kind = 'kubernetes'",
+        );
+
+        const project = await call(
+            projectsRouter.createProject,
+            { name: "doomed", clusterId: cluster!.id },
+            { context },
+        );
+
+        const projectId = project.id!;
+        const namespace = projectNamespace(projectId);
+
+        const manifests = [
+            `${busybox("web")}          volumeMounts: [{ name: data, mountPath: /data }]
+      volumes: [{ name: data, persistentVolumeClaim: { claimName: data } }]
+`,
+            claim,
+        ].join("---\n");
+
+        const resource = await call(
+            resourcesRouter.createResource,
+            { projectId, name: "files", type: "manifests", manifests },
+            { context },
+        );
+
+        const { id } = await call(
+            resourcesRouter.deploy,
+            { projectId, resourceId: resource!.id },
+            { context },
+        );
+
+        await deployResource(db, id, AbortSignal.timeout(150_000), async () => {});
+
+        // A pod the garbage collector hasn't reached yet: it mounts `data` and starts terminating
+        // only a few seconds into the delete.
+        const holder = {
+            spec: {
+                terminationGracePeriodSeconds: 0,
+                containers: [
+                    {
+                        name: "holder",
+                        image: "busybox:1.37",
+                        command: ["sleep", "3600"],
+                        volumeMounts: [{ name: "data", mountPath: "/data" }],
+                    },
+                ],
+                volumes: [{ name: "data", persistentVolumeClaim: { claimName: "data" } }],
+            },
+        };
+
+        await kubectl(
+            "-n",
+            namespace,
+            "run",
+            "holder",
+            "--image=busybox:1.37",
+            "--restart=Never",
+            `--overrides=${JSON.stringify(holder)}`,
+        );
+
+        const released = new Promise((resolve) => setTimeout(resolve, 3_000)).then(() =>
+            kubectl("-n", namespace, "delete", "pod", "holder", "--wait=false"),
+        );
+
+        await call(projectsRouter.deleteProject, { projectId, deleteVolumes: true }, { context });
+        await released;
+
+        for (let tries = 0; tries < 90; tries++) {
+            if (!(await kubectl("-n", namespace, "get", "pvc", "-o", "name"))) break;
+
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+        }
+
+        expect(await kubectl("-n", namespace, "get", "pvc", "-o", "name")).toBe("");
+        expect(
+            (await db.$client.query("SELECT 1 FROM projects WHERE id = $1", [projectId])).rows,
+        ).toEqual([]);
+    }, 300_000);
+
     it("hands a deleted resource's claims to the StatefulSet that uses them again", async () => {
         const {
             rows: [cluster],

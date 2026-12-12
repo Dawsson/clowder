@@ -2,6 +2,7 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import type { Providers } from "./Providers";
 import * as Redacted from "effect/Redacted";
 import { orUndefined, request } from "./Client";
 
@@ -52,7 +53,9 @@ type ApiS3Connection = Omit<S3ConnectionAttributes, "connectionId"> & { id: stri
 export type S3Connection = Resource<
     "Clowder.S3Connection",
     S3ConnectionProps,
-    S3ConnectionAttributes
+    S3ConnectionAttributes,
+    never,
+    Providers
 >;
 
 export const S3Connection = Resource<S3Connection>("Clowder.S3Connection");

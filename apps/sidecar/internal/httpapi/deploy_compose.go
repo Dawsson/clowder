@@ -11,7 +11,7 @@ import (
 	"github.com/docker/compose/v2/pkg/progress"
 	"github.com/psviderski/uncloud/pkg/client/compose"
 	"github.com/psviderski/uncloud/pkg/client/deploy"
-	deployop "github.com/psviderski/uncloud/pkg/client/deploy/operation"
+	deployop "github.com/psviderski/uncloud/pkg/client/operation"
 )
 
 type deployProgressWriter struct {
