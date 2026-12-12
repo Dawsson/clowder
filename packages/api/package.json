@@ -30,9 +30,7 @@
         "drizzle-orm": "catalog:",
         "effect": "4.2.1",
         "forges": "0.4.1",
-        "ofetch": "catalog:",
         "ssh2": "^1.17.0",
-        "unstorage": "^1.17.5",
         "valibot": "catalog:",
         "yaml": "catalog:"
     },

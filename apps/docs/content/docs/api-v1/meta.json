@@ -1,0 +1,22 @@
+{
+    "title": "API v1",
+    "root": true,
+    "icon": "Plug",
+    "pages": [
+        "index",
+        "---Projects---",
+        "...projects",
+        "---Resources---",
+        "...resources",
+        "...deployments",
+        "---Buckets---",
+        "...buckets",
+        "---S3 connections---",
+        "...s3-connections",
+        "---Clusters---",
+        "...clusters",
+        "---Git connections---",
+        "...git-connections",
+        "..."
+    ]
+}
