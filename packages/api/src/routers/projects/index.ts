@@ -560,9 +560,11 @@ export const projectsRouter = {
                             and(eq(resources.projectId, project.id), eq(resources.type, "volume")),
                         );
 
+                    // Their workloads were only just deleted, so their pods may still mount them.
                     await removeVolumeCards(
                         tx,
                         cards.map((card) => card.id),
+                        60_000,
                     );
                 }
 

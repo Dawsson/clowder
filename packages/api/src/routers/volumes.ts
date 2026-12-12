@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Database } from "@clowder/db";
 import { kubernetesCredentials } from "@clowder/db/clusters";
 import { deleteEmptyGroups } from "@clowder/db/groups";
@@ -60,10 +61,14 @@ export async function deleteDockerVolume(volume: SidecarColumns & { name: string
     }
 }
 
-/** Deletes the PersistentVolumeClaim behind a volume card, `<namespace>/<claim>`, and so its data. */
+/**
+ * Deletes the PersistentVolumeClaim behind a volume card, `<namespace>/<claim>`, and so its data.
+ * Waits up to `releaseMs` for a pod still mounting it to start terminating.
+ */
 async function deleteKubernetesClaim(
     db: Pick<Database, "select">,
     volume: { clusterId: string; name: string },
+    releaseMs: number,
 ) {
     const credentials = await kubernetesCredentials(db, volume.clusterId);
 
@@ -74,7 +79,7 @@ async function deleteKubernetesClaim(
 
     const client = kubernetesClient(credentials);
     const [namespace = "", claim = ""] = volume.name.split("/");
-    const signal = AbortSignal.timeout(30_000);
+    const signal = AbortSignal.timeout(30_000 + releaseMs);
 
     // A resource whose manifests still name the claim would use, or recreate empty, what's deleted,
     // whether or not a pod mounts it right now. Drafts count: they're what deploys next.
@@ -101,7 +106,14 @@ async function deleteKubernetesClaim(
         });
 
     // Kubernetes would only put off deleting a claim a pod uses, then delete it once the pod stops.
-    const user = await claimUser(client, namespace, claim, signal).catch(unreachable);
+    const deadline = Date.now() + releaseMs;
+    let user = await claimUser(client, namespace, claim, signal).catch(unreachable);
+
+    // Pods of workloads deleted just before only terminate once the garbage collector reaches them.
+    while (user && Date.now() < deadline) {
+        await delay(1_000, undefined, { signal });
+        user = await claimUser(client, namespace, claim, signal).catch(unreachable);
+    }
 
     if (user)
         throw new ORPCError("CONFLICT", {
@@ -114,11 +126,13 @@ async function deleteKubernetesClaim(
 /**
  * Deletes volume cards and their data: a Docker volume from every machine that has one by its
  * name, or a PersistentVolumeClaim. Callers check the cards are the organization's and run this
- * in a transaction; a retry skips data that is already gone.
+ * in a transaction; a retry skips data that is already gone. `releaseMs` is how long a claim's
+ * pods get to start terminating, for workloads the caller has just deleted.
  */
 export async function removeVolumeCards(
     tx: Pick<Database, "select" | "delete">,
     resourceIds: string[],
+    releaseMs = 0,
 ) {
     if (!resourceIds.length) return;
 
@@ -137,7 +151,7 @@ export async function removeVolumeCards(
         .for("update", { of: volumes });
 
     for (const volume of found) {
-        if (volume.kind === "kubernetes") await deleteKubernetesClaim(tx, volume);
+        if (volume.kind === "kubernetes") await deleteKubernetesClaim(tx, volume, releaseMs);
         else await deleteDockerVolume(volume);
     }
 
