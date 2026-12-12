@@ -45,7 +45,11 @@ export const request = <T>(method: string, path: string, body?: RequestBody) =>
     Effect.gen(function* () {
         const { url, apiKey } = yield* yield* ClowderCredentials;
 
-        const target = new URL(`api/v1${path}`, url.endsWith("/") ? url : `${url}/`);
+        const target = yield* Effect.try({
+            try: () => new URL(`api/v1${path}`, url.endsWith("/") ? url : `${url}/`),
+            // A CLOWDER_URL without a scheme, like `clowder.example.com`, fails here.
+            catch: (cause) => new ClowderApiError({ status: 0, message: String(cause) }),
+        });
 
         const response = yield* Effect.tryPromise({
             try: () =>

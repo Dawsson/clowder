@@ -8,6 +8,7 @@ import {
     gitConnections,
     kubernetesClusters,
     projects,
+    resourceDeploymentInputs,
     resources,
     type DeploymentStatus,
 } from "@clowder/db/schema/index";
@@ -294,9 +295,19 @@ async function builtinContext(db: Database, projectId: string) {
     return { projectName: project!.name, domain };
 }
 
+/** What a deployment ran with: its naming prefix (empty when unprefixed) and env. */
+type DeployInputs = { env: string; prefix: string };
+
 /** Like the dashboard's "variables added by Clowder", from what runs, as references read it. */
-function builtinVariables(row: Resource, projectName: string, domain?: string) {
+function builtinVariables(
+    row: Resource,
+    projectName: string,
+    domain: string | undefined,
+    deployed: DeployInputs | undefined,
+) {
     const compose = row.spec ?? row.draftSpec;
+    // The deployed spec keeps the names and env it shipped with until the next deploy.
+    const live = row.spec ? deployed : undefined;
 
     if (row.type === "manifests" || !compose?.trim()) return {};
 
@@ -308,12 +319,18 @@ function builtinVariables(row: Resource, projectName: string, domain?: string) {
     };
 
     const list = (envText: string) =>
-        composeSystemVariables(compose, envText, resourceComposePrefix(row), domain, identity);
+        composeSystemVariables(
+            compose,
+            envText,
+            live ? live.prefix : resourceComposePrefix(row),
+            domain,
+            identity,
+        );
 
     let system: ReturnType<typeof list> = [];
 
     try {
-        system = list(resourceEnv(row));
+        system = list(live ? live.env : resourceEnv(row));
     } catch {
         // Broken Variables only cost the public domains built from them.
         try {
@@ -349,6 +366,37 @@ async function publicResources(db: Database, rows: Resource[]) {
 
     const deployment = new Map(latest.map(({ resourceId, ...row }) => [resourceId, row]));
 
+    const lastReady = rows.length
+        ? await db
+              .selectDistinctOn([deployments.resourceId], {
+                  resourceId: deployments.resourceId,
+                  env: resourceDeploymentInputs.env,
+                  prefix: resourceDeploymentInputs.prefix,
+              })
+              .from(deployments)
+              .innerJoin(
+                  resourceDeploymentInputs,
+                  eq(resourceDeploymentInputs.deploymentId, deployments.id),
+              )
+              .where(
+                  and(
+                      inArray(
+                          deployments.resourceId,
+                          rows.map((row) => row.id),
+                      ),
+                      eq(deployments.name, "DeployResource"),
+                      eq(deployments.status, "ready"),
+                  ),
+              )
+              .orderBy(
+                  deployments.resourceId,
+                  sql`${deployments.finishedAt} desc nulls last`,
+                  desc(deployments.createdAt),
+              )
+        : [];
+
+    const deployedInputs = new Map(lastReady.map(({ resourceId, ...row }) => [resourceId, row]));
+
     // Callers pass one project's rows, so this asks the sidecar once.
     const contexts = new Map<string, Awaited<ReturnType<typeof builtinContext>>>();
 
@@ -369,6 +417,7 @@ async function publicResources(db: Database, rows: Resource[]) {
             row,
             contexts.get(row.projectId)!.projectName,
             contexts.get(row.projectId)!.domain,
+            deployedInputs.get(row.id),
         ),
         git: snapshot(row).expectedSource,
         latestDeployment: deployment.get(row.id) ?? null,

@@ -143,6 +143,11 @@ describe("the Alchemy provider's /api/v1 client", () => {
 
         expect(unreachable).toBeInstanceOf(ClowderApiError);
         expect(unreachable).toMatchObject({ status: 0 });
+
+        const noScheme = failure(await run(request("GET", "/projects"), "clowder.example.com"));
+
+        expect(noScheme).toBeInstanceOf(ClowderApiError);
+        expect(noScheme).toMatchObject({ status: 0 });
     });
 
     it("polls until done, and gives up at its timeout", async () => {

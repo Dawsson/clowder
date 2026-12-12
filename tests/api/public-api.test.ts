@@ -7,6 +7,7 @@ import {
     deployments,
     gitConnections,
     projects,
+    resourceDeploymentInputs,
     resources,
 } from "@clowder/db/schema/index";
 import { eq } from "drizzle-orm";
@@ -305,6 +306,44 @@ describe("public API v1 (PostgreSQL)", () => {
 
         expect((await request(owner, "GET", `/resources/${resourceId}`)).body).toMatchObject({
             builtins: {},
+        });
+    });
+
+    it("names deployed services by the prefix they shipped with, not a setting saved since", async () => {
+        const projectId = randomUUID();
+        const resourceId = randomUUID();
+        const deploymentId = randomUUID();
+        const spec = "services:\n  app:\n    image: nginx\n";
+
+        await db.insert(projects).values({ id: projectId, clusterId, name: "Prefix" });
+
+        const [row] = await db
+            .insert(resources)
+            .values({
+                id: resourceId,
+                projectId,
+                name: "api",
+                type: "compose",
+                spec,
+                draftSpec: spec,
+                settings: { prefixNames: false },
+            })
+            .returning({ slug: resources.slug });
+
+        await db.insert(deployments).values({
+            id: deploymentId,
+            clusterId,
+            name: "DeployResource",
+            jobId: deploymentId,
+            resourceId,
+            status: "ready",
+        });
+        await db
+            .insert(resourceDeploymentInputs)
+            .values({ deploymentId, prefix: row!.slug, env: "" });
+
+        expect((await request(owner, "GET", `/resources/${resourceId}`)).body).toMatchObject({
+            builtins: { APP_INTERNAL_HOST: `${row!.slug}-app.internal` },
         });
     });
 
