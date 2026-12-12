@@ -1,8 +1,6 @@
 import { type SerializedPageTree, useFumadocsLoader } from "fumadocs-core/source/client";
 import type { TOCItemType } from "fumadocs-core/toc";
-import { BracketsCurlyIcon } from "@phosphor-icons/react/ssr";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
-import { getLayoutTabs } from "fumadocs-ui/layouts/shared";
 import {
     DocsDescription,
     DocsPage,
@@ -11,7 +9,7 @@ import {
     ViewOptionsPopover,
 } from "fumadocs-ui/layouts/docs/page";
 import { Provider, type ProviderProps } from "@/components/provider";
-import { docsRoute, type RepoStats } from "@/lib/shared";
+import type { RepoStats } from "@/lib/shared";
 import { docsOptions, sidebarOptions } from "@/lib/layout.shared";
 
 export interface DocsProps extends ProviderProps {
@@ -42,20 +40,7 @@ export function Docs({
 
     return (
         <Provider {...props}>
-            <DocsLayout
-                {...docsOptions(repoStats)}
-                sidebar={sidebarOptions}
-                tabs={[
-                    ...getLayoutTabs(data.tree),
-                    // The Scalar page (pages/docs/api.astro), outside the page tree.
-                    {
-                        title: "API reference",
-                        url: `${docsRoute}/api`,
-                        icon: <BracketsCurlyIcon weight="bold" />,
-                    },
-                ]}
-                tree={data.tree}
-            >
+            <DocsLayout {...docsOptions(repoStats)} sidebar={sidebarOptions} tree={data.tree}>
                 <DocsPage toc={toc}>
                     <div className="flex justify-between border-b">
                         <div>

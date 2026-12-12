@@ -17,6 +17,7 @@
         "@fontsource/maple-mono": "^5.3.0",
         "@fumadocs/astro": "0.3.0",
         "@phosphor-icons/react": "2.1.10",
+        "@scalar/api-reference": "^1.88.0",
         "allo-font": "^1.0.3",
         "astro": "^7.4.10",
         "fumadocs-core": "16.19.4",
