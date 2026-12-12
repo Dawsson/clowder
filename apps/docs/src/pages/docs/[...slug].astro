@@ -41,6 +41,7 @@ const pageTree = await source.serializePageTree(source.getPageTree());
           tree={pageTree}
           title={page.data.title}
           page={page.data.getOpenAPIPageProps()}
+          toc={page.data.toc}
           repoStats={repoStats}
         />
     )}

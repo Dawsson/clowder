@@ -32,6 +32,7 @@
         "/clusters": {
             "get": {
                 "operationId": "clusters.list",
+                "summary": "List clusters",
                 "tags": [
                     "Clusters"
                 ],
@@ -116,6 +117,7 @@
         "/clusters/{clusterId}": {
             "get": {
                 "operationId": "clusters.get",
+                "summary": "Get a cluster",
                 "tags": [
                     "Clusters"
                 ],
@@ -208,6 +210,7 @@
         "/git-connections": {
             "get": {
                 "operationId": "gitConnections.list",
+                "summary": "List Git connections",
                 "tags": [
                     "Git connections"
                 ],
@@ -264,6 +267,7 @@
         "/projects": {
             "get": {
                 "operationId": "projects.list",
+                "summary": "List projects",
                 "tags": [
                     "Projects"
                 ],
@@ -326,6 +330,7 @@
             },
             "post": {
                 "operationId": "projects.create",
+                "summary": "Create a project",
                 "tags": [
                     "Projects"
                 ],
@@ -423,6 +428,7 @@
         "/projects/{projectId}": {
             "get": {
                 "operationId": "projects.get",
+                "summary": "Get a project",
                 "tags": [
                     "Projects"
                 ],
@@ -493,6 +499,7 @@
             },
             "patch": {
                 "operationId": "projects.update",
+                "summary": "Update a project",
                 "tags": [
                     "Projects"
                 ],
@@ -590,6 +597,7 @@
             },
             "delete": {
                 "operationId": "projects.delete",
+                "summary": "Delete a project",
                 "tags": [
                     "Projects"
                 ],
@@ -640,6 +648,7 @@
         "/projects/{projectId}/resources": {
             "get": {
                 "operationId": "resources.list",
+                "summary": "List resources",
                 "tags": [
                     "Resources"
                 ],
@@ -838,6 +847,7 @@
             },
             "post": {
                 "operationId": "resources.create",
+                "summary": "Create a resource",
                 "description": "`spec` is a Compose file, or manifests on a Kubernetes cluster; `git` reads it from a repository instead. Nothing runs until a deployment is created. A Compose `spec` without a Git source has its `environment` entries moved into `variables`, so the saved spec can differ from the one sent.",
                 "tags": [
                     "Resources"
@@ -1117,6 +1127,7 @@
         "/resources/{resourceId}": {
             "get": {
                 "operationId": "resources.get",
+                "summary": "Get a resource",
                 "tags": [
                     "Resources"
                 ],
@@ -1312,6 +1323,7 @@
             },
             "patch": {
                 "operationId": "resources.update",
+                "summary": "Update a resource",
                 "description": "Saves changes for the next deployment. Fields left out keep their value; `git: null` detaches the Git source, and `variables` replaces every Variable. Each part saves on its own, so a failed part leaves the ones before it saved. A Compose `spec` without a Git source has its `environment` entries moved into `variables`, so the saved spec can differ from the one sent.",
                 "tags": [
                     "Resources"
@@ -1592,6 +1604,7 @@
             },
             "delete": {
                 "operationId": "resources.delete",
+                "summary": "Delete a resource",
                 "tags": [
                     "Resources"
                 ],
@@ -1642,6 +1655,7 @@
         "/resources/{resourceId}/deployments": {
             "post": {
                 "operationId": "resources.deploy",
+                "summary": "Deploy a resource",
                 "tags": [
                     "Deployments"
                 ],
@@ -1708,6 +1722,7 @@
         "/deployments/{deploymentId}": {
             "get": {
                 "operationId": "deployments.get",
+                "summary": "Get a deployment",
                 "tags": [
                     "Deployments"
                 ],
@@ -1805,6 +1820,7 @@
         "/s3-connections": {
             "get": {
                 "operationId": "s3Connections.list",
+                "summary": "List S3 connections",
                 "tags": [
                     "S3 connections"
                 ],
@@ -1877,6 +1893,7 @@
             },
             "post": {
                 "operationId": "s3Connections.create",
+                "summary": "Create an S3 connection",
                 "tags": [
                     "S3 connections"
                 ],
@@ -2057,6 +2074,7 @@
         "/s3-connections/{connectionId}": {
             "get": {
                 "operationId": "s3Connections.get",
+                "summary": "Get an S3 connection",
                 "tags": [
                     "S3 connections"
                 ],
@@ -2137,6 +2155,7 @@
             },
             "put": {
                 "operationId": "s3Connections.replace",
+                "summary": "Replace an S3 connection",
                 "tags": [
                     "S3 connections"
                 ],
@@ -2326,6 +2345,7 @@
             },
             "delete": {
                 "operationId": "s3Connections.delete",
+                "summary": "Delete an S3 connection",
                 "tags": [
                     "S3 connections"
                 ],
@@ -2376,6 +2396,7 @@
         "/projects/{projectId}/buckets": {
             "post": {
                 "operationId": "buckets.create",
+                "summary": "Create a bucket",
                 "tags": [
                     "Buckets"
                 ],
@@ -2530,6 +2551,7 @@
         "/buckets/{bucketId}": {
             "get": {
                 "operationId": "buckets.get",
+                "summary": "Get a bucket",
                 "tags": [
                     "Buckets"
                 ],
@@ -2641,6 +2663,7 @@
             },
             "patch": {
                 "operationId": "buckets.update",
+                "summary": "Update a bucket",
                 "tags": [
                     "Buckets"
                 ],
@@ -2779,6 +2802,7 @@
             },
             "delete": {
                 "operationId": "buckets.delete",
+                "summary": "Delete a bucket",
                 "tags": [
                     "Buckets"
                 ],
@@ -2833,6 +2857,7 @@
         "/buckets/{bucketId}/credentials": {
             "get": {
                 "operationId": "buckets.credentials",
+                "summary": "Get bucket credentials",
                 "tags": [
                     "Buckets"
                 ],

@@ -20,7 +20,7 @@ function base(title: string, version: string, server: OpenAPIV3_1.ServerObject) 
     };
 }
 
-/** The REST API's OpenAPI document, served at `/api-reference/spec.json` and rendered by the docs. */
+/** The REST API's OpenAPI document, served at `/api-reference/spec.json`. */
 export function openapiSpec(server: OpenAPIV3_1.ServerObject): Promise<OpenAPIDocument<"3.1.1">> {
     return generator.generate(appRouter, {
         // API keys can't manage single sign-on; see the oidc router.
@@ -30,7 +30,7 @@ export function openapiSpec(server: OpenAPIV3_1.ServerObject): Promise<OpenAPIDo
     });
 }
 
-/** The versioned API's OpenAPI document, served at `/api/v1/openapi.json`. */
+/** The versioned API's OpenAPI document, served at `/api/v1/openapi.json` and rendered by the docs. */
 export function publicOpenapiSpec(
     server: OpenAPIV3_1.ServerObject,
 ): Promise<OpenAPIDocument<"3.1.1">> {

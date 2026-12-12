@@ -101,7 +101,6 @@ export default defineConfig({
             "packages/uncloud/dist/**",
             "packages/workflows/dist/**",
             "packages/uncloud/src/generated/**",
-            "apps/docs/openapi.json",
             "apps/docs/openapi-v1.json",
         ],
         singleQuote: false,

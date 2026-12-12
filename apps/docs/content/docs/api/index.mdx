@@ -1,14 +1,12 @@
 ---
 title: Overview
 icon: BracketsCurly
-description: Call every dashboard procedure over REST with an API key
+description: The versioned REST API the Terraform and Alchemy providers build on
 ---
 
-Every procedure the dashboard uses is also a REST endpoint under `https://<your-clowder>/rpc/api`. Requests are `POST` with a JSON body and authenticate with an [API key](/docs/organization/api-keys) in the `x-api-key` header.
+The versioned API lives under `https://<your-clowder>/api/v1`. Its routes and response shapes only change additively, so build integrations on it. Requests authenticate with an [API key](/docs/organization/api-keys) in the `x-api-key` header.
 
 ```bash
-curl -X POST https://<your-clowder>/rpc/api/projects/listProjects \
+curl https://<your-clowder>/api/v1/projects \
   -H "x-api-key: $CLOWDER_API_KEY"
 ```
-
-Your instance serves this spec at `/api-reference/spec.json`.

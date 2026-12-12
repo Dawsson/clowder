@@ -10,28 +10,14 @@ import { docsRoute } from "./shared";
 
 type IconName = Extract<keyof typeof icons, `${string}Icon`>;
 
-function kebabCase(text: string) {
-    return text.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
-}
-
 export const source = loader(
     {
         docs: toFumadocsSource(await getCollection("docs"), await getCollection("meta")),
-        // One page per operation. A procedure is named after its route (/cluster/addMachine is
-        // api/cluster/add-machine), a /api/v1 operation after its ID (s3Connections.list is api-v1/s3-connections/list).
+        // Like Scalar, every operation on one page you scroll through: api/endpoints.
         openapi: await openapi.staticSource({
-            per: "operation",
-            name(entry) {
-                if (entry.type !== "operation") return entry.item.name;
-
-                if (entry.schemaId === "clowder") return `api/${kebabCase(entry.item.path.slice(1))}`;
-
-                const id = this.fromExtractedOperation(entry.item)?.operation.operationId;
-
-                if (!id) throw new Error(`${entry.item.method} ${entry.item.path} has no operationId`);
-
-                return `api-v1/${kebabCase(id.replace(".", "/"))}`;
-            },
+            baseDir: "api",
+            per: "file",
+            name: () => "endpoints",
         }),
     },
     {

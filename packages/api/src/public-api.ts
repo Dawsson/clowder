@@ -543,12 +543,26 @@ async function getS3Connection(context: Context, connectionId: string) {
 export const publicRouter = {
     clusters: {
         list: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/clusters", tags: ["Clusters"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/clusters",
+                    summary: "List clusters",
+                    tags: ["Clusters"],
+                }),
+            )
             .output(v.array(clusterSchema))
             .handler(({ context: { db, organizationId } }) => clusterRows(db, organizationId)),
 
         get: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/clusters/{clusterId}", tags: ["Clusters"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/clusters/{clusterId}",
+                    summary: "Get a cluster",
+                    tags: ["Clusters"],
+                }),
+            )
             .input(v.object({ clusterId: id }))
             .output(clusterSchema)
             .handler(async ({ context: { db, organizationId }, input }) => {
@@ -562,7 +576,14 @@ export const publicRouter = {
 
     gitConnections: {
         list: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/git-connections", tags: ["Git connections"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/git-connections",
+                    summary: "List Git connections",
+                    tags: ["Git connections"],
+                }),
+            )
             .output(v.array(gitConnectionSchema))
             .handler(({ context: { db, organizationId } }) =>
                 db
@@ -582,7 +603,14 @@ export const publicRouter = {
 
     projects: {
         list: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/projects", tags: ["Projects"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/projects",
+                    summary: "List projects",
+                    tags: ["Projects"],
+                }),
+            )
             .output(v.array(projectSchema))
             .handler(({ context }) => call(projectsRouter.listProjects, undefined, { context })),
 
@@ -591,6 +619,7 @@ export const publicRouter = {
                 openapi({
                     method: "POST",
                     path: "/projects",
+                    summary: "Create a project",
                     successStatus: 201,
                     tags: ["Projects"],
                 }),
@@ -608,14 +637,28 @@ export const publicRouter = {
             }),
 
         get: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/projects/{projectId}", tags: ["Projects"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/projects/{projectId}",
+                    summary: "Get a project",
+                    tags: ["Projects"],
+                }),
+            )
             .input(v.object({ projectId: id }))
             .output(projectSchema)
             .handler(({ context, input }) => getPublicProject(context, input.projectId)),
 
         // Fields left out keep their value; a null description clears it.
         update: organizationProcedure
-            .meta(openapi({ method: "PATCH", path: "/projects/{projectId}", tags: ["Projects"] }))
+            .meta(
+                openapi({
+                    method: "PATCH",
+                    path: "/projects/{projectId}",
+                    summary: "Update a project",
+                    tags: ["Projects"],
+                }),
+            )
             .input(v.object({ projectId: id, name: v.optional(name), description }))
             .output(projectSchema)
             .handler(async ({ context, input }) => {
@@ -640,7 +683,14 @@ export const publicRouter = {
         // Removes every resource of the project from its cluster, then the volumes they left
         // behind, with their data, then the project.
         delete: organizationProcedure
-            .meta(openapi({ method: "DELETE", path: "/projects/{projectId}", tags: ["Projects"] }))
+            .meta(
+                openapi({
+                    method: "DELETE",
+                    path: "/projects/{projectId}",
+                    summary: "Delete a project",
+                    tags: ["Projects"],
+                }),
+            )
             .input(v.object({ projectId: id }))
             .output(v.object({ id }))
             .handler(({ context, input }) =>
@@ -654,6 +704,7 @@ export const publicRouter = {
                 openapi({
                     method: "GET",
                     path: "/projects/{projectId}/resources",
+                    summary: "List resources",
                     tags: ["Resources"],
                 }),
             )
@@ -681,6 +732,7 @@ export const publicRouter = {
                 openapi({
                     method: "POST",
                     path: "/projects/{projectId}/resources",
+                    summary: "Create a resource",
                     successStatus: 201,
                     tags: ["Resources"],
                     description: `\`spec\` is a Compose file, or manifests on a Kubernetes cluster; \`git\` reads it from a repository instead. Nothing runs until a deployment is created. ${specNote}`,
@@ -742,7 +794,14 @@ export const publicRouter = {
             }),
 
         get: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/resources/{resourceId}", tags: ["Resources"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/resources/{resourceId}",
+                    summary: "Get a resource",
+                    tags: ["Resources"],
+                }),
+            )
             .input(v.object({ resourceId: id }))
             .output(resourceSchema)
             .handler(({ context: { db, organizationId }, input }) =>
@@ -754,6 +813,7 @@ export const publicRouter = {
                 openapi({
                     method: "PATCH",
                     path: "/resources/{resourceId}",
+                    summary: "Update a resource",
                     tags: ["Resources"],
                     description: `Saves changes for the next deployment. Fields left out keep their value; \`git: null\` detaches the Git source, and \`variables\` replaces every Variable. Each part saves on its own, so a failed part leaves the ones before it saved. ${specNote}`,
                 }),
@@ -884,7 +944,12 @@ export const publicRouter = {
         // Removes the resource's services from its cluster, then the resource. Volumes stay.
         delete: organizationProcedure
             .meta(
-                openapi({ method: "DELETE", path: "/resources/{resourceId}", tags: ["Resources"] }),
+                openapi({
+                    method: "DELETE",
+                    path: "/resources/{resourceId}",
+                    summary: "Delete a resource",
+                    tags: ["Resources"],
+                }),
             )
             .input(v.object({ resourceId: id }))
             .output(v.object({ id }))
@@ -911,6 +976,7 @@ export const publicRouter = {
                 openapi({
                     method: "POST",
                     path: "/resources/{resourceId}/deployments",
+                    summary: "Deploy a resource",
                     successStatus: 201,
                     tags: ["Deployments"],
                 }),
@@ -943,6 +1009,7 @@ export const publicRouter = {
                 openapi({
                     method: "GET",
                     path: "/deployments/{deploymentId}",
+                    summary: "Get a deployment",
                     tags: ["Deployments"],
                 }),
             )
@@ -983,7 +1050,14 @@ export const publicRouter = {
 
     s3Connections: {
         list: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/s3-connections", tags: ["S3 connections"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/s3-connections",
+                    summary: "List S3 connections",
+                    tags: ["S3 connections"],
+                }),
+            )
             .output(v.array(s3ConnectionSchema))
             .handler(({ context }) => call(s3Router.list, undefined, { context })),
 
@@ -993,6 +1067,7 @@ export const publicRouter = {
                 openapi({
                     method: "POST",
                     path: "/s3-connections",
+                    summary: "Create an S3 connection",
                     successStatus: 201,
                     tags: ["S3 connections"],
                 }),
@@ -1006,6 +1081,7 @@ export const publicRouter = {
                 openapi({
                     method: "GET",
                     path: "/s3-connections/{connectionId}",
+                    summary: "Get an S3 connection",
                     tags: ["S3 connections"],
                 }),
             )
@@ -1019,6 +1095,7 @@ export const publicRouter = {
                 openapi({
                     method: "PUT",
                     path: "/s3-connections/{connectionId}",
+                    summary: "Replace an S3 connection",
                     tags: ["S3 connections"],
                 }),
             )
@@ -1036,6 +1113,7 @@ export const publicRouter = {
                 openapi({
                     method: "DELETE",
                     path: "/s3-connections/{connectionId}",
+                    summary: "Delete an S3 connection",
                     tags: ["S3 connections"],
                 }),
             )
@@ -1057,6 +1135,7 @@ export const publicRouter = {
                 openapi({
                     method: "POST",
                     path: "/projects/{projectId}/buckets",
+                    summary: "Create a bucket",
                     successStatus: 201,
                     tags: ["Buckets"],
                 }),
@@ -1082,7 +1161,14 @@ export const publicRouter = {
             }),
 
         get: organizationProcedure
-            .meta(openapi({ method: "GET", path: "/buckets/{bucketId}", tags: ["Buckets"] }))
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/buckets/{bucketId}",
+                    summary: "Get a bucket",
+                    tags: ["Buckets"],
+                }),
+            )
             .input(v.object({ bucketId: id }))
             .output(bucketSchema)
             .handler(({ context, input }) =>
@@ -1091,7 +1177,14 @@ export const publicRouter = {
 
         // A null quota removes the limit. Needs a ready bucket.
         update: organizationProcedure
-            .meta(openapi({ method: "PATCH", path: "/buckets/{bucketId}", tags: ["Buckets"] }))
+            .meta(
+                openapi({
+                    method: "PATCH",
+                    path: "/buckets/{bucketId}",
+                    summary: "Update a bucket",
+                    tags: ["Buckets"],
+                }),
+            )
             .input(
                 v.object({
                     bucketId: id,
@@ -1117,7 +1210,14 @@ export const publicRouter = {
 
         // Deletes the bucket at its provider in the background; it is gone once GET returns 404.
         delete: organizationProcedure
-            .meta(openapi({ method: "DELETE", path: "/buckets/{bucketId}", tags: ["Buckets"] }))
+            .meta(
+                openapi({
+                    method: "DELETE",
+                    path: "/buckets/{bucketId}",
+                    summary: "Delete a bucket",
+                    tags: ["Buckets"],
+                }),
+            )
             .input(v.object({ bucketId: id }))
             .output(v.object({ id, status: v.literal("deleting") }))
             .handler(async ({ context, input }) => {
@@ -1141,6 +1241,7 @@ export const publicRouter = {
                 openapi({
                     method: "GET",
                     path: "/buckets/{bucketId}/credentials",
+                    summary: "Get bucket credentials",
                     tags: ["Buckets"],
                 }),
             )
