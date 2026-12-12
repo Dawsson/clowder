@@ -96,6 +96,7 @@ const web = yield* Clowder.Resource("web", {
 - `spec`: the saved spec.
 - `git`: the source and its `revision`, or `null`.
 - `variables`: every Variable, as saved.
+- `builtins`: the variables Clowder adds, like `<SERVICE>_INTERNAL_HOST`; see [Reach another resource](/docs/iac/alchemy/containers#reach-another-resource). Empty for manifests.
 - `deploymentId`: the deployment that shipped the current configuration.
 - `name`, `description`, `projectId`.
 

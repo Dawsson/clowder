@@ -9,6 +9,7 @@ import {
     deployments,
     gitConnections,
     projects,
+    resourceDeploymentInputs,
     resources,
     volumes,
 } from "@clowder/db/schema/index";
@@ -125,6 +126,19 @@ describe("public API v1 (PostgreSQL)", () => {
         });
 
         const resourceId: string = created.body.id;
+
+        const [row] = await db
+            .select({ slug: resources.slug })
+            .from(resources)
+            .where(eq(resources.id, resourceId));
+
+        // Not deployed yet, so read from the saved spec.
+        expect(created.body.builtins).toMatchObject({
+            CLOWDER_PROJECT_NAME: "Shop",
+            CLOWDER_RESOURCE_NAME: "api",
+            APP_INTERNAL_HOST: `${row!.slug}-app.internal`,
+        });
+        expect(created.body.builtins).not.toHaveProperty("CLOWDER_DOMAIN");
 
         const updated = await request(owner, "PATCH", `/resources/${resourceId}`, {
             name: "web",
@@ -344,6 +358,109 @@ describe("public API v1 (PostgreSQL)", () => {
         expect(
             (await request(owner, "PATCH", `/resources/${randomUUID()}`, { name: "x" })).status,
         ).toBe(404);
+    });
+
+    it("has no built-ins for manifests, whose Compose variables don't apply", async () => {
+        const projectId = randomUUID();
+        const resourceId = randomUUID();
+
+        const draftSpec = [
+            "apiVersion: apps/v1",
+            "kind: Deployment",
+            "metadata: { name: api }",
+            "spec:",
+            "  selector: { matchLabels: { app: api } }",
+            "  template:",
+            "    metadata: { labels: { app: api } }",
+            "    spec: { containers: [{ name: api, image: nginx }] }",
+            "---",
+            "apiVersion: v1",
+            "kind: Service",
+            "metadata: { name: api-svc }",
+            "spec: { selector: { app: api }, ports: [{ port: 80 }] }",
+            "",
+        ].join("\n");
+
+        await db.insert(projects).values({ id: projectId, clusterId, name: "Kube" });
+        await db
+            .insert(resources)
+            .values({ id: resourceId, projectId, name: "api", type: "manifests", draftSpec });
+
+        expect((await request(owner, "GET", `/resources/${resourceId}`)).body).toMatchObject({
+            builtins: {},
+        });
+    });
+
+    it("reads built-ins from the last deploy's spec and prefix, not a setting saved since", async () => {
+        const projectId = randomUUID();
+        const resourceId = randomUUID();
+        const deploymentId = randomUUID();
+        // `spec` as an earlier deploy published it, read before the latest one finished.
+        const spec = "services:\n  app:\n    image: nginx\n";
+
+        await db.insert(projects).values({ id: projectId, clusterId, name: "Prefix" });
+
+        const [row] = await db
+            .insert(resources)
+            .values({
+                id: resourceId,
+                projectId,
+                name: "api",
+                type: "compose",
+                spec,
+                draftSpec: spec,
+                settings: { prefixNames: false },
+            })
+            .returning({ slug: resources.slug });
+
+        await db.insert(deployments).values({
+            id: deploymentId,
+            clusterId,
+            name: "DeployResource",
+            jobId: deploymentId,
+            resourceId,
+            status: "ready",
+            spec: "services:\n  web:\n    image: nginx\n",
+        });
+        await db
+            .insert(resourceDeploymentInputs)
+            .values({ deploymentId, prefix: row!.slug, env: "" });
+
+        const { builtins } = (await request(owner, "GET", `/resources/${resourceId}`)).body;
+
+        expect(builtins).toMatchObject({ WEB_INTERNAL_HOST: `${row!.slug}-web.internal` });
+        expect(builtins).not.toHaveProperty("APP_INTERNAL_HOST");
+    });
+
+    it("keeps a public domain whose hostname comes from another resource", async () => {
+        const projectId = randomUUID();
+        const domainsId = randomUUID();
+        const webId = randomUUID();
+
+        await db.insert(projects).values({ id: projectId, clusterId, name: "Linked" });
+        await db.insert(resources).values([
+            {
+                id: domainsId,
+                projectId,
+                name: "domains",
+                type: "compose",
+                draftSpec: "services:\n  dns:\n    image: nginx\n",
+                settings: { env: "DOMAIN=app.example.com\n" },
+            },
+            {
+                id: webId,
+                projectId,
+                name: "web",
+                type: "compose",
+                draftSpec:
+                    "services:\n  web:\n    image: nginx\n    x-ports:\n      - ${HOST}:80/https\n",
+                settings: { env: `HOST={{ ${domainsId}.DOMAIN }}\n` },
+            },
+        ]);
+
+        expect((await request(owner, "GET", `/resources/${webId}`)).body).toMatchObject({
+            builtins: { WEB_PUBLIC_DOMAIN: "app.example.com" },
+        });
     });
 
     it("keeps comments and literal quoting when the same Variables are sent back", async () => {

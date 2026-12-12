@@ -80,6 +80,14 @@ const web = yield* Clowder.Resource("web", {
 });
 ```
 
+The `builtins` attribute holds the same built-in variables as the Variables tab lists them: `<SERVICE>_INTERNAL_HOST`, `<SERVICE>_SERVICE_NAME`, `<SERVICE>_PUBLIC_DOMAIN` (for a port with a `hostname`), `CLOWDER_DOMAIN` and the `CLOWDER_*` ids. `<SERVICE>` is the service key uppercased, with `_` for anything else, and a container's one service is named after its logical id. Pass a value straight to another resource when you don't need the dashboard to track the link:
+
+```ts
+variables: { API_HOST: api.builtins.API_INTERNAL_HOST! },
+```
+
+It's what the `{{ }}` reference resolves to at deploy, read from what the resource runs now. `CLOWDER_DOMAIN` is left out of a read while the cluster's sidecar doesn't answer.
+
 ## Keep data in a volume
 
 Named volumes are created on each machine the container runs on:
@@ -142,6 +150,7 @@ The container props only apply with `image`. Set exactly one of `image`, `spec` 
 - `deploymentId`: the deployment that shipped the current configuration.
 - `spec`: the generated Compose file.
 - `variables`: every Variable, as saved.
+- `builtins`: the variables Clowder adds, as [Reach another resource](#reach-another-resource) describes.
 - `name`, `description`, `projectId`, `type`.
 
 ## Next

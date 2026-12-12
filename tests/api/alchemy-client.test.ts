@@ -102,9 +102,13 @@ describe("the Alchemy provider's /api/v1 client", () => {
     it("tells a 404 apart from every other failure", async () => {
         reply = { status: 404, body: '{"message":"Project not found."}' };
 
-        expect(failure(await run(request("GET", "/projects/p")))).toEqual(
-            new ClowderNotFound({ path: "/projects/p" }),
-        );
+        const notFound = failure(await run(request("GET", "/projects/p")));
+
+        expect(notFound).toBeInstanceOf(ClowderNotFound);
+        expect(notFound).toMatchObject({
+            path: "/projects/p",
+            message: expect.stringMatching(/^GET \S+\/api\/v1\/projects\/p: 404\./u),
+        });
         expect(await run(orUndefined(request("GET", "/projects/p")))).toEqual(
             Exit.succeed(undefined),
         );
@@ -139,6 +143,11 @@ describe("the Alchemy provider's /api/v1 client", () => {
 
         expect(unreachable).toBeInstanceOf(ClowderApiError);
         expect(unreachable).toMatchObject({ status: 0 });
+
+        const noScheme = failure(await run(request("GET", "/projects"), "clowder.example.com"));
+
+        expect(noScheme).toBeInstanceOf(ClowderApiError);
+        expect(noScheme).toMatchObject({ status: 0 });
     });
 
     it("polls until done, and gives up at its timeout", async () => {

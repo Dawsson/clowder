@@ -165,6 +165,36 @@ describe("resource deployment API", () => {
         expect(deployment?.status).toBe("queued");
     });
 
+    it("keeps the deployment a resource runs, but lets older ones go", async () => {
+        const { resourceId } = await resource();
+
+        const ready = async (finishedAt: Date) => {
+            const id = randomUUID();
+
+            await db.insert(deployments).values({
+                id,
+                clusterId,
+                resourceId,
+                name: "DeployResource",
+                jobId: id,
+                status: "ready",
+                finishedAt,
+            });
+
+            return id;
+        };
+
+        const older = await ready(new Date("2026-01-01"));
+        const live = await ready(new Date("2026-01-02"));
+
+        await expect(
+            call(clusterRouter.deleteDeployment, { deploymentId: live }, { context }),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+        expect(
+            await call(clusterRouter.deleteDeployment, { deploymentId: older }, { context }),
+        ).toEqual({ id: older });
+    });
+
     it("serializes simultaneous requests for the same resource", async () => {
         const input = await resource();
 

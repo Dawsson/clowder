@@ -927,13 +927,14 @@ export function composeSystemVariables(
     prefix?: string,
     domain?: string,
     identity?: ResourceIdentity,
+    references?: VariableReferences,
 ): SystemVariable[] {
     return composeEnvironment(
         YAML.parseDocument(compose),
         envText,
         prefix,
         domain,
-        undefined,
+        references,
         identity,
     ).system;
 }
