@@ -1,6 +1,0 @@
-{
-    "title": "API reference",
-    "root": true,
-    "icon": "BracketsCurly",
-    "pages": ["index", "endpoints"]
-}

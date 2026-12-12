@@ -2,7 +2,6 @@
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import Layout from '@/layouts/Layout.astro';
 import { Docs } from '@/components/docs';
-import { OpenAPIDocs } from '@/components/openapi-docs';
 import { source } from '@/lib/source';
 import { getPageImageUrl, gitConfig } from '@/lib/shared';
 import { repoStats } from '@/lib/github';
@@ -20,8 +19,7 @@ type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 const { page } = Astro.props;
 
-// Generated API reference pages have no MDX body.
-const content = page.type === 'docs' ? await page.data.load() : undefined;
+const content = await page.data.load();
 
 const Content = content?.body;
 
@@ -33,19 +31,7 @@ const pageTree = await source.serializePageTree(source.getPageTree());
   description={page.data.description}
   image={getPageImageUrl(page).url}
 >
-    {page.type === 'openapi' && (
-        <OpenAPIDocs
-          client:load
-          pathname={Astro.url.pathname}
-          params={Astro.params}
-          tree={pageTree}
-          title={page.data.title}
-          page={page.data.getOpenAPIPageProps()}
-          toc={page.data.toc}
-          repoStats={repoStats}
-        />
-    )}
-    {page.type === 'docs' && content && Content && (
+    {Content && (
         <div class="">
             <Docs
               client:load

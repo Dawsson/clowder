@@ -1,0 +1,22 @@
+---
+// The API reference is Scalar, like the dashboard's own /api-reference, rendering the /api/v1 spec
+// tests/api/public-api.test.ts keeps in sync.
+import spec from '../../../openapi-v1.json?url';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>API reference | Clowder</title>
+  </head>
+  <body>
+    <div id="app" data-spec={spec}></div>
+    <script is:inline src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+    <script is:inline>
+      Scalar.createApiReference('#app', { url: document.getElementById('app').dataset.spec });
+    </script>
+  </body>
+</html>
