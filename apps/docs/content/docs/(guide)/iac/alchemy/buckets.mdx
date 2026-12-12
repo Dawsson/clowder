@@ -1,0 +1,104 @@
+---
+title: Buckets
+icon: Bucket
+description: Add S3 connections and provision buckets from them with Clowder.S3Connection and Clowder.Bucket
+---
+
+A bucket is provisioned from an [S3 connection](/docs/connections/s3). Both can live in the same stack.
+
+## Add an S3 connection
+
+`connection` takes the same settings as the dashboard. Wrap secrets in `Redacted.make` so Alchemy encrypts them in its state:
+
+{/* prettier-ignore */}
+```ts title="alchemy.run.ts"
+import * as Redacted from "effect/Redacted";
+
+const storage = yield* Clowder.S3Connection("r2", {
+    name: "R2",
+    connection: {
+        provider: "r2",
+        accountId: "<account id>",
+        apiToken: Redacted.make(process.env.R2_API_TOKEN!),
+    },
+});
+```
+
+The other providers:
+
+```ts
+// RustFS
+connection: {
+    provider: "rustfs",
+    endpoint: "https://s3.example.com",
+    accessKey: Redacted.make(process.env.S3_ACCESS_KEY!),
+    secretKey: Redacted.make(process.env.S3_SECRET_KEY!),
+},
+
+// Any S3-compatible service
+connection: {
+    provider: "generic",
+    endpoint: "https://s3.eu-central-1.amazonaws.com",
+    region: "eu-central-1",
+    forcePathStyle: false,
+    accessKey: Redacted.make(process.env.S3_ACCESS_KEY!),
+    secretKey: Redacted.make(process.env.S3_SECRET_KEY!),
+},
+```
+
+## Create a bucket
+
+{/* prettier-ignore */}
+```ts
+const uploads = yield* Clowder.Bucket("uploads", {
+    projectId: project.projectId,
+    connectionId: storage.connectionId,
+    bucket: "shop-uploads",
+    name: "Uploads",
+});
+```
+
+`bucket` is the bucket's name at the provider, `name` the one shown in the dashboard. A deploy waits until the bucket is ready.
+
+## Limit its size
+
+`quota` is a size limit in bytes:
+
+```ts
+quota: 10 * 1024 ** 3, // 10 GiB
+```
+
+Leaving it out removes the limit.
+
+## What a change does
+
+S3 connections:
+
+- Any change saves every setting again, since secrets can't be read back to compare.
+- A different `provider` replaces the connection.
+- A connection can't be destroyed while it still has buckets.
+
+Buckets:
+
+- `quota` changes in place.
+- A different `projectId`, `connectionId` or `bucket` replaces the bucket.
+- `name` and `description` are only set when the bucket is created.
+- A bucket that fails to provision is deleted again, and the deploy fails.
+- Replacing or destroying a bucket deletes it at its provider if it's empty. A bucket with objects stays there, with its objects.
+
+## Attributes
+
+S3 connections:
+
+- `connectionId`: the connection's id.
+- `provider`, `endpoint`, `region`, `forcePathStyle`, `accountId`, `name`, `updatedAt`.
+
+Buckets:
+
+- `bucketId`: the bucket's id.
+- `bucket`, `endpoint`, `region`, `forcePathStyle`: where to reach it.
+- `quota`, `projectId`, `connectionId`.
+
+## Next
+
+- [Drift](/docs/iac/alchemy/drift)

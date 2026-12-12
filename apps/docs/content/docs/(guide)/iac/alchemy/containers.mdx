@@ -1,0 +1,159 @@
+---
+title: Containers
+icon: Cube
+description: Run one image with Clowder.Resource, publish ports, set variables, keep data in volumes and check its health
+---
+
+Give `Clowder.Resource` an `image` and it runs one container on an Uncloud cluster. Clowder writes the Compose file for you, with one service named after the resource's logical id (`"web"` below). The props work like Docker's.
+
+## Run a container
+
+{/* prettier-ignore */}
+```ts title="alchemy.run.ts"
+const web = yield* Clowder.Resource("web", {
+    projectId: project.projectId,
+    name: "web",
+    image: "nginx:alpine",
+});
+```
+
+Every deploy that changes it waits until the deployment is ready. A failed deployment fails the deploy, with the deployment's error.
+
+## Serve it over HTTPS
+
+A port with only `internal` is served through Caddy, at `hostname` or else the cluster's [domain](/docs/clusters/domains):
+
+```ts
+ports: [{ internal: 80, hostname: "shop.example.com" }],
+```
+
+Caddy gets the certificate and proxies to the container's port. `protocol: "http"` serves it over plain HTTP instead.
+
+## Publish a TCP or UDP port
+
+A port with `external` is bound on every machine that runs the container, like `docker run -p`:
+
+```ts
+ports: [{ internal: 5432, external: 5432 }],
+```
+
+`protocol` is `"tcp"` by default, or `"udp"`.
+
+## Set variables
+
+`variables` become the container's environment:
+
+```ts
+variables: {
+    NODE_ENV: "production",
+    LOG_LEVEL: "info",
+},
+```
+
+They are the resource's [Variables](/docs/deploy/configs), the same ones the dashboard shows. Leaving `variables` out clears them.
+
+The generated Compose file is interpolated at deploy, like any other: `${NAME}` in a prop reads a Variable, and a literal `$` is written `$$`.
+
+Variables are plain strings. They are stored in Clowder and in Alchemy's state as written.
+
+## Reach another resource
+
+`{{ <resource id>.<KEY> }}` in a Variable reads a Variable of another resource on the same cluster, including the built-in `<SERVICE>_INTERNAL_HOST`. Build it with `Output.interpolate`, so Alchemy deploys the other resource first:
+
+{/* prettier-ignore */}
+```ts
+import * as Output from "alchemy/Output";
+
+const api = yield* Clowder.Resource("api", {
+    projectId: project.projectId,
+    name: "api",
+    image: "ghcr.io/acme/api",
+});
+
+const web = yield* Clowder.Resource("web", {
+    projectId: project.projectId,
+    name: "web",
+    image: "ghcr.io/acme/web",
+    variables: {
+        API_URL: Output.interpolate`http://{{ ${api.resourceId}.API_INTERNAL_HOST }}:3000`,
+    },
+});
+```
+
+The `builtins` attribute holds the same built-in variables as the Variables tab lists them: `<SERVICE>_INTERNAL_HOST`, `<SERVICE>_SERVICE_NAME`, `<SERVICE>_PUBLIC_DOMAIN` (for a port with a `hostname`), `CLOWDER_DOMAIN` and the `CLOWDER_*` ids. `<SERVICE>` is the service key uppercased, with `_` for anything else, and a container's one service is named after its logical id. Pass a value straight to another resource when you don't need the dashboard to track the link:
+
+```ts
+variables: { API_HOST: api.builtins.API_INTERNAL_HOST! },
+```
+
+It's what the `{{ }}` reference resolves to at deploy, read from what the resource runs now. `CLOWDER_DOMAIN` is left out of a read while the cluster's sidecar doesn't answer.
+
+## Keep data in a volume
+
+Named volumes are created on each machine the container runs on:
+
+```ts
+volumes: [
+    { name: "uploads", containerPath: "/var/www/uploads" },
+    { name: "config", containerPath: "/etc/app", readOnly: true },
+],
+```
+
+Volumes stay when the resource is destroyed. Remove them from [Volumes](/docs/deploy/volumes), or destroy the project to delete them with it.
+
+## Check its health
+
+```ts
+healthcheck: {
+    cmd: "wget -qO- http://localhost/health",
+    interval: "10s",
+    timeout: "3s",
+    startPeriod: "30s",
+    retries: 3,
+},
+```
+
+A string runs in a shell. A list is Compose's form, `["CMD", "curl", "-f", "http://localhost"]` or `["CMD-SHELL", "..."]`. Durations are Compose durations.
+
+## Change the process
+
+```ts
+entrypoint: ["/bin/sh", "-c"],
+command: "node server.js --port 3000",
+user: "1000:1000",
+```
+
+`command` and `entrypoint` take a string or a list.
+
+## Scale and limit it
+
+```ts
+replicas: 3,
+cpus: 0.5,
+memory: "512m",
+```
+
+`cpus` and `memory` are limits per container.
+
+## What a change does
+
+- Any change to the props saves the new Compose file or Variables and deploys it. An unchanged prop set deploys nothing.
+- A different `projectId` replaces the resource.
+- A resource whose first deployment fails is deleted again, so the next deploy starts fresh.
+- Destroying it removes its services from the cluster. Volumes stay until the project is destroyed.
+
+The container props only apply with `image`. Set exactly one of `image`, `spec` or `git`; for the other two see [Compose and Git](/docs/iac/alchemy/compose-and-git).
+
+## Attributes
+
+- `resourceId`: the resource's id.
+- `deploymentId`: the deployment that shipped the current configuration.
+- `spec`: the generated Compose file.
+- `variables`: every Variable, as saved.
+- `builtins`: the variables Clowder adds, as [Reach another resource](#reach-another-resource) describes.
+- `name`, `description`, `projectId`, `type`.
+
+## Next
+
+- [Compose and Git](/docs/iac/alchemy/compose-and-git)
+- [Buckets](/docs/iac/alchemy/buckets)

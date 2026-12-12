@@ -2238,6 +2238,9 @@
                                     "projectId": {
                                         "type": "string",
                                         "format": "uuid"
+                                    },
+                                    "deleteVolumes": {
+                                        "type": "boolean"
                                     }
                                 },
                                 "required": [

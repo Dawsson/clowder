@@ -591,13 +591,14 @@ export const publicRouter = {
                 return getPublicProject(context, current.id);
             }),
 
-        // Removes every resource of the project from its cluster, then the project.
+        // Removes every resource of the project from its cluster, then the volumes they left
+        // behind, with their data, then the project.
         delete: organizationProcedure
             .meta(openapi({ method: "DELETE", path: "/projects/{projectId}", tags: ["Projects"] }))
             .input(v.object({ projectId: id }))
             .output(v.object({ id }))
             .handler(({ context, input }) =>
-                call(projectsRouter.deleteProject, input, { context }),
+                call(projectsRouter.deleteProject, { ...input, deleteVolumes: true }, { context }),
             ),
     },
 

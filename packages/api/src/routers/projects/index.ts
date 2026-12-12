@@ -22,6 +22,7 @@ import { composeServices, templateMatcher } from "../../project-graph";
 import { templates } from "../../templates";
 import { databaseExporterEngine, databaseServerEngine } from "../../observability";
 import { removeResources } from "../../resources/removal";
+import { removeVolumeCards } from "../volumes";
 
 /** Served by apps/web/src/routes/resource-icons; the version changes with the icon. */
 function resourceIconUrl(resourceId: string, version: string) {
@@ -508,9 +509,15 @@ export const projectsRouter = {
         }),
 
     // Removes every resource's services from the cluster, then the project. Buckets go first,
-    // through their own flow, so their provider keys are revoked.
+    // through their own flow, so their provider keys are revoked. Volume cards refuse it, unless
+    // `deleteVolumes` deletes them and their data too, once the services that used them are gone.
     deleteProject: organizationProcedure
-        .input(v.object({ projectId: v.pipe(v.string(), v.uuid()) }))
+        .input(
+            v.object({
+                projectId: v.pipe(v.string(), v.uuid()),
+                deleteVolumes: v.optional(v.boolean()),
+            }),
+        )
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
                 const [project] = await tx
@@ -534,7 +541,33 @@ export const projectsRouter = {
                     .where(eq(resources.projectId, project.id))
                     .for("update");
 
-                await removeResources(tx, project.clusterId, owned);
+                const deleteVolumes = input.deleteVolumes ?? false;
+
+                // Without `deleteVolumes`, removeResources refuses the cards.
+                await removeResources(
+                    tx,
+                    project.clusterId,
+                    owned.filter((resource) => !deleteVolumes || resource.type !== "volume"),
+                    deleteVolumes,
+                );
+
+                if (deleteVolumes) {
+                    // Includes the cards removeResources just left for the volumes it kept.
+                    const cards = await tx
+                        .select({ id: resources.id })
+                        .from(resources)
+                        .where(
+                            and(eq(resources.projectId, project.id), eq(resources.type, "volume")),
+                        );
+
+                    // Their workloads were only just deleted, so their pods may still mount them.
+                    await removeVolumeCards(
+                        tx,
+                        cards.map((card) => card.id),
+                        60_000,
+                    );
+                }
+
                 await tx.delete(projects).where(eq(projects.id, project.id));
 
                 return { id: project.id };

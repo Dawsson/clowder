@@ -1,0 +1,5 @@
+{
+    "title": "Alchemy",
+    "icon": "Flask",
+    "pages": ["setup", "projects", "containers", "compose-and-git", "buckets", "drift"]
+}

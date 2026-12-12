@@ -1,0 +1,106 @@
+---
+title: Compose and Git
+icon: FileCode
+description: Deploy your own Compose file, a Compose file from a repository, or Kubernetes manifests with Clowder.Resource
+---
+
+When one container isn't enough, give `Clowder.Resource` a `spec` or a `git` source instead of an `image`. Set exactly one of the three.
+
+## Deploy a Compose file
+
+`spec` is the Compose file as a string, so you can keep it next to the stack:
+
+{/* prettier-ignore */}
+```ts title="alchemy.run.ts"
+import { readFileSync } from "node:fs";
+
+const app = yield* Clowder.Resource("app", {
+    projectId: project.projectId,
+    name: "app",
+    spec: readFileSync("compose.yaml", "utf8"),
+    variables: { LOG_LEVEL: "info" },
+});
+```
+
+It's a regular [Compose resource](/docs/deploy/compose): `x-ports`, `x-caddy` and `${NAME}` interpolation all work.
+
+## Variables
+
+`variables` are the resource's [Variables](/docs/deploy/configs). Each service's `environment` moves into them when the spec is saved, so the saved `spec` attribute has no `environment` left. Leaving `variables` out keeps the saved ones.
+
+## Make it a database
+
+`x-clowder.engine` on a service turns the resource into a [database](/docs/deploy/databases):
+
+```yaml title="compose.yaml"
+services:
+    db:
+        image: postgres:18
+        x-clowder:
+            engine: postgres
+        volumes:
+            - data:/var/lib/postgresql
+volumes:
+    data:
+```
+
+The engine is one of `postgres` (or `postgresql`), `mongodb`, `mariadb`, `clickhouse`, `redis` or `dragonfly`.
+
+## Deploy from Git
+
+`git` reads the Compose file from a repository through a [Git connection](/docs/connections/git):
+
+{/* prettier-ignore */}
+```ts
+const app = yield* Clowder.Resource("app", {
+    projectId: project.projectId,
+    name: "app",
+    git: {
+        connectionId: "<git connection id>",
+        repositoryUrl: "https://github.com/acme/shop",
+        branch: "main",
+        path: "compose.yaml",
+    },
+});
+```
+
+The `git` attribute adds `revision`, the commit the saved spec was read from.
+
+## Apply Kubernetes manifests
+
+On a [Kubernetes cluster](/docs/clusters/kubernetes), `spec` holds manifests instead of a Compose file:
+
+{/* prettier-ignore */}
+```ts
+const web = yield* Clowder.Resource("web", {
+    projectId: project.projectId,
+    name: "web",
+    spec: readFileSync("k8s/web.yaml", "utf8"),
+});
+```
+
+`variables` and the container props don't apply to manifests.
+
+## What a change does
+
+- A change to `spec`, `git`, `variables`, `name` or `description` saves it and deploys. A deploy waits until the deployment is ready, and a failed deployment fails it.
+- A deployment already running, from the dashboard or a Git push, is waited for first.
+- A configuration saved in the dashboard but never deployed is deployed.
+- A different `projectId` replaces the resource.
+- Destroying it removes its services from the cluster. Volumes stay until the project is destroyed.
+
+## Attributes
+
+- `resourceId`: the resource's id.
+- `type`: `compose`, `database` or `manifests`.
+- `spec`: the saved spec.
+- `git`: the source and its `revision`, or `null`.
+- `variables`: every Variable, as saved.
+- `builtins`: the variables Clowder adds, like `<SERVICE>_INTERNAL_HOST`; see [Reach another resource](/docs/iac/alchemy/containers#reach-another-resource). Empty for manifests.
+- `deploymentId`: the deployment that shipped the current configuration.
+- `name`, `description`, `projectId`.
+
+## Next
+
+- [Buckets](/docs/iac/alchemy/buckets)
+- [Drift](/docs/iac/alchemy/drift)

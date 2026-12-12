@@ -2,6 +2,7 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import type { Providers } from "./Providers";
 import { orUndefined, request } from "./Client";
 
 export interface ProjectProps {
@@ -27,7 +28,14 @@ type ApiProject = { id: string; name: string; description: string | null; cluste
  * const project = yield* Clowder.Project("app", { name: "App", clusterId: "…" });
  * ```
  */
-export type Project = Resource<"Clowder.Project", ProjectProps, ProjectAttributes>;
+// Requires the Clowder collection, so `Clowder.providers()` satisfies a Stack that uses it.
+export type Project = Resource<
+    "Clowder.Project",
+    ProjectProps,
+    ProjectAttributes,
+    never,
+    Providers
+>;
 
 export const Project = Resource<Project>("Clowder.Project");
 
@@ -80,7 +88,8 @@ export const ProjectProvider = () =>
                     }),
                 );
             }),
-            // Removes every resource of the project from its cluster, then the project.
+            // Removes every resource of the project from its cluster, then the volumes they left behind
+            // (with their data), then the project.
             delete: Effect.fn(function* ({ output }) {
                 yield* request("DELETE", `/projects/${output.projectId}`).pipe(orUndefined);
             }),

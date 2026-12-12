@@ -1,0 +1,46 @@
+---
+title: Drift
+icon: ArrowsClockwise
+description: Find and undo changes made in the dashboard to what your stack manages
+---
+
+`alchemy deploy` only applies props that changed in your code. An edit made in the dashboard, like a renamed project or a changed Variable, stays until you repair it.
+
+## Find drift
+
+```bash
+npx alchemy drift
+```
+
+It reads every resource back from Clowder, lists what differs from your stack and asks whether to repair it. A resource deleted in the dashboard is drift too.
+
+## Repair it
+
+```bash
+npx alchemy drift --repair
+```
+
+Repairing saves your stack's configuration again and deploys it. A deleted resource is recreated on the next `alchemy deploy`.
+
+## Check on a schedule
+
+Without a terminal to ask in, `alchemy drift` only reports. It exits with `2` when it found drift and left it, `0` when there was none, `1` when the check failed and `3` when an interrupted deploy left a resource it couldn't check (the next `alchemy deploy` recovers it), so a scheduled CI job fails on drift:
+
+```yaml title=".github/workflows/drift.yaml"
+on:
+    schedule:
+        - cron: "0 6 * * *"
+
+jobs:
+    drift:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - run: npm ci
+            - run: npx alchemy drift
+              env:
+                  CLOWDER_URL: ${{ vars.CLOWDER_URL }}
+                  CLOWDER_API_KEY: ${{ secrets.CLOWDER_API_KEY }}
+```
+
+The job needs the same [state](/docs/iac/alchemy/setup#write-a-stack) as your deploys, so use a shared state store.

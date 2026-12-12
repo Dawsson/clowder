@@ -2,6 +2,7 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import type { Providers } from "./Providers";
 import { ClowderApiError, orUndefined, request, waitUntil } from "./Client";
 import { composeSpec, containerKeys, type ContainerProps } from "./Container";
 
@@ -94,7 +95,13 @@ type ApiDeployment = { id: string; status: DeploymentStatus; error: string | nul
  * });
  * ```
  */
-export type ClowderResource = Resource<"Clowder.Resource", ResourceProps, ResourceAttributes>;
+export type ClowderResource = Resource<
+    "Clowder.Resource",
+    ResourceProps,
+    ResourceAttributes,
+    never,
+    Providers
+>;
 
 export const ClowderResource = Resource<ClowderResource>("Clowder.Resource");
 
