@@ -226,12 +226,47 @@ export const deploymentsRouter = {
         .input(v.object({ deploymentId: v.pipe(v.string(), v.uuid()) }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [deployment] = await db
-                .select({ clusterId: deployments.clusterId })
+                .select({
+                    clusterId: deployments.clusterId,
+                    resourceId: deployments.resourceId,
+                    name: deployments.name,
+                    status: deployments.status,
+                })
                 .from(deployments)
                 .where(eq(deployments.id, input.deploymentId));
 
             if (!deployment) throw new ORPCError("NOT_FOUND", { message: "Deployment not found." });
             await requireOrgCluster(db, organizationId, deployment.clusterId);
+
+            // The running services carry this deploy's names and env, which built-in variables,
+            // drafts and removal read back; without it they'd read an older deploy's instead.
+            if (
+                deployment.resourceId &&
+                deployment.name === "DeployResource" &&
+                deployment.status === "ready"
+            ) {
+                const [live] = await db
+                    .select({ id: deployments.id })
+                    .from(deployments)
+                    .where(
+                        and(
+                            eq(deployments.resourceId, deployment.resourceId),
+                            eq(deployments.name, "DeployResource"),
+                            eq(deployments.status, "ready"),
+                        ),
+                    )
+                    .orderBy(
+                        sql`${deployments.finishedAt} desc nulls last`,
+                        desc(deployments.createdAt),
+                    )
+                    .limit(1);
+
+                if (live?.id === input.deploymentId)
+                    throw new ORPCError("CONFLICT", {
+                        message:
+                            "This is the deployment the resource runs. Deploy again before removing it.",
+                    });
+            }
 
             const deleted = await deleteSettledDeployment(db, input.deploymentId);
 

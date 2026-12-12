@@ -295,19 +295,19 @@ async function builtinContext(db: Database, projectId: string) {
     return { projectName: project!.name, domain };
 }
 
-/** What a deployment ran with: its naming prefix (empty when unprefixed) and env. */
-type DeployInputs = { env: string; prefix: string };
+/** What a deployment ran: its Compose, naming prefix (empty when unprefixed) and env. */
+type DeployInputs = { spec: string | null; env: string; prefix: string };
 
 /** Like the dashboard's "variables added by Clowder", from what runs, as references read it. */
 function builtinVariables(
     row: Resource,
     projectName: string,
     domain: string | undefined,
-    deployed: DeployInputs | undefined,
+    live: DeployInputs | undefined,
 ) {
-    const compose = row.spec ?? row.draftSpec;
-    // The deployed spec keeps the names and env it shipped with until the next deploy.
-    const live = row.spec ? deployed : undefined;
+    // The live spec and the inputs it shipped with come from one deployment row, so a deploy
+    // finishing meanwhile can't pair one deploy's services with another's names.
+    const compose = live?.spec ?? row.spec ?? row.draftSpec;
 
     if (row.type === "manifests" || !compose?.trim()) return {};
 
@@ -370,6 +370,7 @@ async function publicResources(db: Database, rows: Resource[]) {
         ? await db
               .selectDistinctOn([deployments.resourceId], {
                   resourceId: deployments.resourceId,
+                  spec: deployments.spec,
                   env: resourceDeploymentInputs.env,
                   prefix: resourceDeploymentInputs.prefix,
               })

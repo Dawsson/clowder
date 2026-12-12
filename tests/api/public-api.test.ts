@@ -309,10 +309,11 @@ describe("public API v1 (PostgreSQL)", () => {
         });
     });
 
-    it("names deployed services by the prefix they shipped with, not a setting saved since", async () => {
+    it("reads built-ins from the last deploy's spec and prefix, not a setting saved since", async () => {
         const projectId = randomUUID();
         const resourceId = randomUUID();
         const deploymentId = randomUUID();
+        // `spec` as an earlier deploy published it, read before the latest one finished.
         const spec = "services:\n  app:\n    image: nginx\n";
 
         await db.insert(projects).values({ id: projectId, clusterId, name: "Prefix" });
@@ -337,14 +338,16 @@ describe("public API v1 (PostgreSQL)", () => {
             jobId: deploymentId,
             resourceId,
             status: "ready",
+            spec: "services:\n  web:\n    image: nginx\n",
         });
         await db
             .insert(resourceDeploymentInputs)
             .values({ deploymentId, prefix: row!.slug, env: "" });
 
-        expect((await request(owner, "GET", `/resources/${resourceId}`)).body).toMatchObject({
-            builtins: { APP_INTERNAL_HOST: `${row!.slug}-app.internal` },
-        });
+        const { builtins } = (await request(owner, "GET", `/resources/${resourceId}`)).body;
+
+        expect(builtins).toMatchObject({ WEB_INTERNAL_HOST: `${row!.slug}-web.internal` });
+        expect(builtins).not.toHaveProperty("APP_INTERNAL_HOST");
     });
 
     it("keeps comments and literal quoting when the same Variables are sent back", async () => {
