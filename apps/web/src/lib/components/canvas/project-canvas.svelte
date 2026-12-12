@@ -270,6 +270,9 @@
 
     let dialogs = $state<CanvasResourceDialogs>();
 
+    // The inline palette on an empty canvas, else the dialog one; only one is mounted at a time.
+    let palette = $state<AddPalette>();
+
     let collapsed = $state.raw<ReadonlySet<string>>(new Set());
 
     // A menu's dialog in progress, `<action>:<groupId or resourceId>`; in the URL like other dialogs.
@@ -1111,6 +1114,7 @@
             canAdd={!isInternal}
             canAddVolume={volumeTargetList.length > 0}
             onaddpage={(addPage) => void add.set(addPage)}
+            onaddempty={() => palette?.createEmpty()}
             onopen={openPanel}
         >
             <SvelteFlow
@@ -1302,6 +1306,7 @@
         >
             <div class="pointer-events-auto">
                 <AddPalette
+                    bind:this={palette}
                     {projectId}
                     inline
                     volumeTargets={volumeTargetList}
@@ -1384,6 +1389,7 @@
 
 {#if !empty && !isInternal}
     <AddPalette
+        bind:this={palette}
         {projectId}
         volumeTargets={volumeTargetList}
         oncreated={select}

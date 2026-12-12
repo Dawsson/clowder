@@ -398,6 +398,7 @@ async function withRepository<T>(
 
                     reject(
                         new ORPCError(conflict ? "CONFLICT" : "BAD_GATEWAY", {
+                            data: conflict ? { gitMoved: true } : undefined,
                             message: conflict
                                 ? "Git branch changed; reload before saving"
                                 : "Git operation failed; verify repository access and credentials",
@@ -915,6 +916,7 @@ export async function pushGitFile(
                     input.expectedTree)
         )
             throw new ORPCError("CONFLICT", {
+                data: { gitMoved: true },
                 message: "Git branch changed; reload before saving",
             });
         const tree = await entries(run, current);

@@ -106,7 +106,7 @@ async function readGitConfigFile(
     const { gitSource: source, gitConnectionId: connectionId } = resource;
     const compose = resource.draftSpec ?? resource.spec ?? "";
 
-    if (!source || !connectionId)
+    if (!source)
         throw new ORPCError("BAD_REQUEST", { message: "This resource has no Git source." });
 
     if (!composeConfigFiles(compose).includes(file))

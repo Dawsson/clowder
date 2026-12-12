@@ -21,7 +21,6 @@
 </script>
 
 <script lang="ts">
-    import { goto } from "$app/navigation";
     import { page } from "$app/state";
     import {
         ContextMenu,
@@ -81,6 +80,7 @@
         canAddVolume,
         children,
         onaddpage,
+        onaddempty,
         onopen,
     }: {
         projectId: string;
@@ -94,10 +94,10 @@
         canAddVolume: boolean;
         children: Snippet;
         onaddpage: (page: AddPage) => void;
+        /** Creates an empty resource through the add palette, staying on the canvas. */
+        onaddempty: () => void;
         onopen: (nodeId: string, tab: PanelTab) => void;
     } = $props();
-
-    const create = $derived(`/projects/${projectId}/create`);
 
     // Opens the add palette's sandbox dialog, which reads the same param.
     const addSandbox = useQueryState(
@@ -486,9 +486,7 @@
                     Sandbox
                 </ContextMenuItem>
 
-                <ContextMenuItem
-                    onclick={() => void goto(`${create}/compose`)}
-                >
+                <ContextMenuItem onclick={onaddempty}>
                     <SquareTerminal aria-hidden="true" />
                     Empty Compose
                 </ContextMenuItem>

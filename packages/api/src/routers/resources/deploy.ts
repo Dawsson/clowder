@@ -14,7 +14,7 @@ import * as v from "valibot";
 import { organizationProcedure } from "../..";
 import { composeConfigFiles } from "@clowder/uncloud/compose";
 import { editableResource } from "./access";
-import { assertPushable, unpushedGitSource } from "./git";
+import { assertConnected, assertPushable, unpushedGitSource } from "./git";
 import { getBoundGitRepository, getGitConnection, gitMessage } from "../connections";
 import { removeResources } from "../../resources/removal";
 import {
@@ -63,7 +63,10 @@ export const resourceDeployRouter = {
             const [preview] = await deployTarget(db, organizationId, input);
             const expected = preview ? unpushedGitSource(preview.resource) : null;
 
-            if (preview && expected) assertPushable(preview.resource.type, expected.source.path);
+            if (preview && expected) {
+                assertPushable(preview.resource.type, expected.source.path);
+                assertConnected(expected.connectionId);
+            }
 
             if (expected && !session?.user)
                 throw new ORPCError("BAD_REQUEST", {
@@ -89,13 +92,13 @@ export const resourceDeployRouter = {
             const draft = preview?.resource.draftSpec;
 
             const configFiles =
-                gitSource && connectionId && draft && composeConfigFiles(draft).length > 0
+                gitSource && draft && composeConfigFiles(draft).length > 0
                     ? await readComposeConfigFiles(
                           repo ??
                               (await getBoundGitRepository(
                                   db,
                                   organizationId,
-                                  connectionId,
+                                  connectionId ?? null,
                                   gitSource.repositoryUrl,
                                   gitSource.branch,
                               )),
@@ -131,9 +134,9 @@ export const resourceDeployRouter = {
                     resource,
                     clusterId,
                     input.recreate,
-                    connection && resource.gitSource
+                    resource.gitSource
                         ? {
-                              source: deploymentSource(connection.provider),
+                              source: deploymentSource(connection?.provider ?? "generic"),
                               trigger: "manual",
                               // Sources synced before messages were recorded have none yet.
                               commit: resource.gitSource.message
@@ -160,6 +163,8 @@ export const resourceDeployRouter = {
                 if (
                     !repo ||
                     !session?.user ||
+                    // Public sources were refused above; this one became public since.
+                    !unpushed.connectionId ||
                     unpushed.connectionId !== expected?.connectionId ||
                     source.repositoryUrl !== expected.source.repositoryUrl ||
                     source.branch !== expected.source.branch ||

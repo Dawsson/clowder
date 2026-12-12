@@ -199,9 +199,10 @@
             confirming = false;
             conflicted = false;
         } catch (cause) {
+            // Only a moved branch can be forced; other CONFLICTs (an active deployment) show as errors.
             if (
                 cause instanceof ORPCError &&
-                cause.code === "CONFLICT"
+                cause.data?.gitMoved === true
             ) {
                 confirming = false;
                 conflicted = true;

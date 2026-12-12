@@ -11,6 +11,7 @@ import SquareTerminal from "phosphor-svelte/lib/TerminalWindowIcon";
 import { dockerHubLogoUrl, dockerHubRepository } from "@clowder/api/docker-hub";
 import { parseImageReference } from "@clowder/api/image-reference";
 import type { AppRouterClient } from "@clowder/api/routers/index";
+import { gitProviderServerUrls } from "@clowder/api/git/providers";
 import { s3Providers } from "@clowder/s3/providers";
 import type { Component } from "svelte";
 
@@ -46,7 +47,8 @@ type Repository = Awaited<
 >["repositories"][number];
 
 /** A repository being added before its branch or Compose file is known. */
-export type GitRepository = { connectionId: string; repositoryUrl: string };
+// `connectionId` is null for a public repository, read without credentials.
+export type GitRepository = { connectionId: string | null; repositoryUrl: string };
 
 type S3Connection = Awaited<ReturnType<AppRouterClient["s3"]["list"]>>[number];
 
@@ -89,7 +91,7 @@ export const pageTitles: Record<AddPage, string> = {
 
 export const pagePlaceholders: Record<AddPage, string> = {
     root: "What would you like to create?",
-    git: "Search repositories...",
+    git: "Search repositories or paste a public URL...",
     database: "Choose a database...",
     template: "Search templates...",
     docker: "traefik/whoami",
@@ -199,8 +201,10 @@ export function templateEntries(templates: Template[], databases: boolean): Entr
 /** Railway lists every repository it can reach; here that is every connection's. */
 export function gitEntries(
     connections: { connection: GitConnection; repositories: Repository[] }[],
+    query: string,
 ): Entry[] {
     return [
+        ...publicRepositoryEntries(query.trim()),
         {
             id: "configure",
             label: "Configure Git Connections",
@@ -396,4 +400,26 @@ export function templateInput(template: Template, variables: Record<string, stri
             variables,
         },
     };
+}
+
+/** An HTTPS repository URL typed into the search, read without a connection. */
+function publicRepositoryEntries(url: string): Entry[] {
+    if (!/^https:\/\/[^\s/]+\/\S+$/u.test(url)) return [];
+
+    return [
+        {
+            id: `public/${url}`,
+            label: url,
+            description: "Public repository",
+            logo: null,
+            icon: GitBranch,
+            // The forge's logo when it's a known public instance, like github.com.
+            provider:
+                Object.entries(gitProviderServerUrls).find(([, server]) =>
+                    url.startsWith(`${server}/`),
+                )?.[0] ?? "generic",
+            // Its default branch is unknown, so the palette asks for one.
+            target: { repository: { connectionId: null, repositoryUrl: url } },
+        },
+    ];
 }

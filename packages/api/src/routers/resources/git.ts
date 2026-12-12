@@ -26,7 +26,8 @@ import {
 } from "../connections";
 
 export const gitSourceInput = v.object({
-    connectionId: v.pipe(v.string(), v.uuid()),
+    // Null or omitted reads a public repository anonymously.
+    connectionId: v.nullish(v.pipe(v.string(), v.uuid()), null),
     repositoryUrl: v.pipe(v.string(), v.maxLength(4096)),
     branch: v.pipe(v.string(), v.minLength(1), v.maxLength(255)),
     path: gitFilePath,
@@ -86,6 +87,15 @@ export function assertPushable(type: string | null, path: string) {
         throw new ORPCError("BAD_REQUEST", {
             message:
                 "These manifests come from a Git directory, so Clowder can't commit edits to them. Commit them in Git and pull, or detach the Git source.",
+        });
+}
+
+/** A public repository is read without credentials, so there is nothing to commit with. */
+export function assertConnected(connectionId: string | null) {
+    if (!connectionId)
+        throw new ORPCError("BAD_REQUEST", {
+            message:
+                "This is a public repository, so Clowder can't commit edits to it. Commit them in Git and pull, or detach the Git source.",
         });
 }
 
@@ -153,7 +163,7 @@ export async function loadGitSource(
 export function unpushedGitSource(resource: typeof resources.$inferSelect) {
     const { gitConnectionId: connectionId, gitSource: source, draftSpec: content } = resource;
 
-    if (!connectionId || !source || content === null) return null;
+    if (!source || content === null) return null;
 
     const files = resource.draftConfigFiles ?? {};
 
@@ -258,7 +268,7 @@ export const resourceGitRouter = {
             return db.transaction(async (tx) => {
                 const resource = await lockedComposeResource(tx, input);
 
-                if (!resource.gitConnectionId || !resource.gitSource)
+                if (!resource.gitSource)
                     throw new ORPCError("BAD_REQUEST", {
                         message: "This resource has no Git source.",
                     });
@@ -337,7 +347,7 @@ export const resourceGitRouter = {
             const updated = await db.transaction(async (tx) => {
                 const resource = await lockedComposeResource(tx, input);
 
-                if (!resource.gitConnectionId || !resource.gitSource)
+                if (!resource.gitSource)
                     throw new ORPCError("BAD_REQUEST", {
                         message: "This resource has no Git source.",
                     });
@@ -362,7 +372,7 @@ export const resourceGitRouter = {
             });
 
             // Never throws, and the toggle should not wait on the provider.
-            if (input.autoDeploy)
+            if (input.autoDeploy && source.connectionId)
                 void registerGitWebhook(
                     db,
                     organizationId,
@@ -391,6 +401,7 @@ export const resourceGitRouter = {
 
             const source = input.expectedSource;
             assertPushable(resource.type, source.path);
+            assertConnected(source.connectionId);
             validateSpec(input.spec, resource.type === "manifests");
 
             if (source.revision !== input.expectedRevision)
@@ -409,7 +420,7 @@ export const resourceGitRouter = {
             return db.transaction(async (tx) => {
                 const resource = await lockedComposeResource(tx, input);
 
-                if (!resource.gitConnectionId || !resource.gitSource)
+                if (!resource.gitSource)
                     throw new ORPCError("BAD_REQUEST", {
                         message: "This resource has no Git source.",
                     });

@@ -207,13 +207,12 @@
                 clusterId: input.clusterId,
                 nodePort,
                 expectedSpec: current.draftSpec,
-                expectedSource:
-                    current.gitConnectionId && current.gitSource
-                        ? {
-                              connectionId: current.gitConnectionId,
-                              ...current.gitSource,
-                          }
-                        : null,
+                expectedSource: current.gitSource
+                    ? {
+                          connectionId: current.gitConnectionId,
+                          ...current.gitSource,
+                      }
+                    : null,
             });
         },
         onSuccess: async () => {

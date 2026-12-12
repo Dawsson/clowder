@@ -8,8 +8,8 @@ import { composeSpec, containerKeys, type ContainerProps } from "./Container";
 
 // A type, not an interface, so it fits a JSON request body.
 export type GitSource = {
-    /** A Git connection's id, from the dashboard. */
-    connectionId: string;
+    /** A Git connection's id, from the dashboard. Leave it out for a public repository. */
+    connectionId?: string | null;
     repositoryUrl: string;
     branch: string;
     /** The Compose file or manifests in the repository. */

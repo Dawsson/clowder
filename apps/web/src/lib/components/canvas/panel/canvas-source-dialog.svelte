@@ -28,7 +28,8 @@
         onsubmit: (source: GitSourceInput) => Promise<boolean>;
     } = $props();
 
-    let connectionId = $state("");
+    // "" until one is picked; null for a public repository.
+    let connectionId = $state<string | null>("");
 
     let repositoryUrl = $state("");
 
@@ -40,7 +41,7 @@
     $effect(() => {
         if (!open) return;
 
-        connectionId = source?.connectionId ?? "";
+        connectionId = source ? source.connectionId : "";
         repositoryUrl = source?.repositoryUrl ?? "";
         branch = source?.branch ?? "";
         path = source?.path ?? ".";
@@ -48,7 +49,7 @@
 
     const complete = $derived(
         Boolean(
-            connectionId &&
+            connectionId !== "" &&
             repositoryUrl &&
             branch.trim() &&
             path.trim(),

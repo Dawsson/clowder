@@ -379,13 +379,12 @@
                 ...input,
                 spec,
                 expectedSpec,
-                expectedSource:
-                    current.gitConnectionId && current.gitSource
-                        ? {
-                              connectionId: current.gitConnectionId,
-                              ...current.gitSource,
-                          }
-                        : null,
+                expectedSource: current.gitSource
+                    ? {
+                          connectionId: current.gitConnectionId,
+                          ...current.gitSource,
+                      }
+                    : null,
             });
 
             queryClient.setQueryData(

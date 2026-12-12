@@ -6,7 +6,8 @@ type Resource = Awaited<ReturnType<AppRouterClient["resources"]["getResource"]>>
 export type GitAction = "source" | "pull" | "detach" | "push" | "watch";
 
 export type GitSourceInput = {
-    connectionId: string;
+    // Null for a public repository.
+    connectionId: string | null;
     repositoryUrl: string;
     branch: string;
     path: string;
@@ -63,7 +64,7 @@ export class GitSourceActions {
     get savedSource() {
         const resource = this.#resource();
 
-        return resource?.gitConnectionId && resource.gitSource
+        return resource?.gitSource
             ? { connectionId: resource.gitConnectionId, ...resource.gitSource }
             : null;
     }

@@ -84,13 +84,12 @@
                 ...input,
                 spec: compose,
                 expectedSpec: details.draftSpec,
-                expectedSource:
-                    details.gitConnectionId && details.gitSource
-                        ? {
-                              connectionId: details.gitConnectionId,
-                              ...details.gitSource,
-                          }
-                        : null,
+                expectedSource: details.gitSource
+                    ? {
+                          connectionId: details.gitConnectionId,
+                          ...details.gitSource,
+                      }
+                    : null,
             });
 
             queryClient.setQueryData(

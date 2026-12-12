@@ -107,7 +107,10 @@
                         </p>
                     {/if}
                     <p class="truncate text-xs text-muted-foreground">
-                        {connection?.name ?? "Git"} · at
+                        {connection?.name ??
+                            (source.connectionId
+                                ? "Git"
+                                : "Public repository")} · at
                         <span
                             class="font-mono"
                             title={source.revision}

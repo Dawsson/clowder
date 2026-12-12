@@ -119,7 +119,8 @@ const projectSchema = v.object({
 });
 
 const gitSourceSchema = v.object({
-    connectionId: id,
+    /** Null for a public repository. */
+    connectionId: v.nullable(id),
     repositoryUrl: v.string(),
     branch: v.string(),
     path: v.string(),
@@ -254,16 +255,15 @@ function snapshot(resource: Resource) {
         projectId: resource.projectId,
         resourceId: resource.id,
         expectedSpec: resource.draftSpec,
-        expectedSource:
-            connectionId && source
-                ? {
-                      connectionId,
-                      repositoryUrl: source.repositoryUrl,
-                      branch: source.branch,
-                      path: source.path,
-                      revision: source.revision,
-                  }
-                : null,
+        expectedSource: source
+            ? {
+                  connectionId,
+                  repositoryUrl: source.repositoryUrl,
+                  branch: source.branch,
+                  path: source.path,
+                  revision: source.revision,
+              }
+            : null,
     };
 }
 

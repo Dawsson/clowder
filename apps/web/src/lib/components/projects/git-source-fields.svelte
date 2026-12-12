@@ -32,7 +32,8 @@
         manifests = false,
     }: {
         provider?: GitProvider;
-        connectionId?: string;
+        /** Null for a public repository, read without credentials. */
+        connectionId?: string | null;
         repositoryUrl?: string;
         branch?: string;
         path?: string;
@@ -62,7 +63,7 @@
     );
 
     const repositoriesQuery = createQuery(() => {
-        const requestedConnectionId = connectionId;
+        const requestedConnectionId = connectionId ?? "";
 
         return orpc.connections.getRepositories.queryOptions({
             input: { connectionId: requestedConnectionId },
@@ -107,19 +108,27 @@
     <Field>
         <Label for="{id}-connection" required>Git connection</Label>
         <Select
-            value={connectionId || null}
-            items={connections.map((connection) => ({
-                value: connection.id,
-                label: connection.name,
-            }))}
+            value={connectionId === null
+                ? "public"
+                : connectionId || null}
+            items={[
+                ...connections.map((connection) => ({
+                    value: connection.id,
+                    label: connection.name,
+                })),
+                { value: "public", label: "Public repository" },
+            ]}
             disabled={disabled || connectionsQuery.isPending}
             required
             onValueChange={(value) => {
-                if ((value ?? "") !== connectionId) {
+                const next =
+                    value === "public" ? null : (value ?? "");
+
+                if (next !== connectionId) {
                     repositoryUrl = "";
                     branch = "";
                 }
-                connectionId = value ?? "";
+                connectionId = next;
             }}
         >
             <SelectTrigger id="{id}-connection" class="min-w-0">
@@ -130,6 +139,13 @@
                         />
                         <span class="truncate">
                             {selectedConnection.name}
+                        </span>
+                    </span>
+                {:else if connectionId === null}
+                    <span class="flex min-w-0 items-center gap-2">
+                        <ProviderIcon provider="generic" />
+                        <span class="truncate">
+                            Public repository
                         </span>
                     </span>
                 {:else}
@@ -157,51 +173,73 @@
                         </span>
                     </SelectItem>
                 {/each}
+                <SelectItem value="public" label="Public repository">
+                    <span class="flex min-w-0 items-center gap-2">
+                        <ProviderIcon provider="generic" />
+                        <span class="truncate">
+                            Public repository
+                        </span>
+                    </span>
+                </SelectItem>
             </SelectContent>
         </Select>
     </Field>
     <Field>
         <Label for="{id}-repository" required>Repository</Label>
-        <Select
-            value={repositoryUrl || null}
-            itemToStringLabel={(value) =>
-                repositories.find((repo) => repo.url === value)
-                    ?.name ?? `${value} (current source)`}
-            disabled={disabled ||
-                !connectionId ||
-                repositoriesQuery.isPending}
-            required
-            onValueChange={(value) => {
-                if ((value ?? "") !== repositoryUrl)
-                    branch =
-                        repositories.find(
-                            (repo) => repo.url === value,
-                        )?.defaultBranch ?? "";
-                repositoryUrl = value ?? "";
-            }}
-        >
-            <SelectTrigger id="{id}-repository" class="min-w-0">
-                <SelectValue
-                    placeholder={connectionId &&
-                    repositoriesQuery.isPending
-                        ? "Loading repositories..."
-                        : "Select repository"}
-                />
-            </SelectTrigger>
-            <SelectContent>
-                <SelectItem value={null} label="Select repository" />
-                {#if repositoryUrl && !repositories.some((repo) => repo.url === repositoryUrl)}
-                    <SelectItem
-                        value={repositoryUrl}
-                        label={`${repositoryUrl} (current source)`}
+        {#if connectionId === null}
+            <Input
+                id="{id}-repository"
+                type="url"
+                bind:value={repositoryUrl}
+                placeholder="https://github.com/owner/repo"
+                required
+                {disabled}
+            />
+        {:else}
+            <Select
+                value={repositoryUrl || null}
+                itemToStringLabel={(value) =>
+                    repositories.find((repo) => repo.url === value)
+                        ?.name ?? `${value} (current source)`}
+                disabled={disabled ||
+                    !connectionId ||
+                    repositoriesQuery.isPending}
+                required
+                onValueChange={(value) => {
+                    if ((value ?? "") !== repositoryUrl)
+                        branch =
+                            repositories.find(
+                                (repo) => repo.url === value,
+                            )?.defaultBranch ?? "";
+                    repositoryUrl = value ?? "";
+                }}
+            >
+                <SelectTrigger id="{id}-repository" class="min-w-0">
+                    <SelectValue
+                        placeholder={connectionId &&
+                        repositoriesQuery.isPending
+                            ? "Loading repositories..."
+                            : "Select repository"}
                     />
-                {/if}
-                {#each repositories as repo (repo.url)}<SelectItem
-                        value={repo.url}
-                        label={repo.name}
-                    />{/each}
-            </SelectContent>
-        </Select>
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectItem
+                        value={null}
+                        label="Select repository"
+                    />
+                    {#if repositoryUrl && !repositories.some((repo) => repo.url === repositoryUrl)}
+                        <SelectItem
+                            value={repositoryUrl}
+                            label={`${repositoryUrl} (current source)`}
+                        />
+                    {/if}
+                    {#each repositories as repo (repo.url)}<SelectItem
+                            value={repo.url}
+                            label={repo.name}
+                        />{/each}
+                </SelectContent>
+            </Select>
+        {/if}
     </Field>
     <Field>
         <Label for="{id}-branch" required>Branch</Label>
@@ -274,7 +312,7 @@
         files are not deployed.
     {/if}
 </p>
-{#if !connectionsQuery.isPending && !connectionsQuery.isError && connections.length === 0}
+{#if connectionId !== null && !connectionsQuery.isPending && !connectionsQuery.isError && connections.length === 0}
     <p class="text-sm text-muted-foreground">
         {provider
             ? `No ${gitProviderLabels[provider]} connections available.`

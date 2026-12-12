@@ -50,7 +50,7 @@ export const resourceMoveRouter = {
             const files = draft ? serviceConfigFiles(draft, input.service) : [];
 
             const gitFiles =
-                gitSource && gitConnectionId && draft && files.length > 0
+                gitSource && draft && files.length > 0
                     ? await readComposeConfigFiles(
                           await getBoundGitRepository(
                               db,

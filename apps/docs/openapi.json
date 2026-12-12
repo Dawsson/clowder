@@ -2293,8 +2293,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -2316,7 +2324,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -2329,8 +2336,16 @@
                                         ]
                                     },
                                     "connectionId": {
-                                        "type": "string",
-                                        "format": "uuid"
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "default": null
                                     },
                                     "repositoryUrl": {
                                         "type": "string",
@@ -2352,7 +2367,6 @@
                                     "resourceId",
                                     "expectedSpec",
                                     "expectedSource",
-                                    "connectionId",
                                     "repositoryUrl",
                                     "branch",
                                     "path"
@@ -2404,8 +2418,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -2427,7 +2449,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -2493,8 +2514,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -2516,7 +2545,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -2582,8 +2610,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -2605,7 +2641,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -2680,8 +2715,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -2703,7 +2746,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -4616,8 +4658,16 @@
                                         "type": "object",
                                         "properties": {
                                             "connectionId": {
-                                                "type": "string",
-                                                "format": "uuid"
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string",
+                                                        "format": "uuid"
+                                                    },
+                                                    {
+                                                        "type": "null"
+                                                    }
+                                                ],
+                                                "default": null
                                             },
                                             "repositoryUrl": {
                                                 "type": "string",
@@ -4635,7 +4685,6 @@
                                             }
                                         },
                                         "required": [
-                                            "connectionId",
                                             "repositoryUrl",
                                             "branch",
                                             "path"
@@ -4774,8 +4823,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -4797,7 +4854,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -4911,8 +4967,16 @@
                                                 "type": "object",
                                                 "properties": {
                                                     "connectionId": {
-                                                        "type": "string",
-                                                        "format": "uuid"
+                                                        "anyOf": [
+                                                            {
+                                                                "type": "string",
+                                                                "format": "uuid"
+                                                            },
+                                                            {
+                                                                "type": "null"
+                                                            }
+                                                        ],
+                                                        "default": null
                                                     },
                                                     "repositoryUrl": {
                                                         "type": "string",
@@ -4934,7 +4998,6 @@
                                                     }
                                                 },
                                                 "required": [
-                                                    "connectionId",
                                                     "repositoryUrl",
                                                     "branch",
                                                     "path",
@@ -5971,8 +6034,15 @@
                                 "type": "object",
                                 "properties": {
                                     "connectionId": {
-                                        "type": "string",
-                                        "format": "uuid"
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
                                     },
                                     "repositoryUrl": {
                                         "type": "string",
@@ -6012,8 +6082,15 @@
                                 "type": "object",
                                 "properties": {
                                     "connectionId": {
-                                        "type": "string",
-                                        "format": "uuid"
+                                        "anyOf": [
+                                            {
+                                                "type": "string",
+                                                "format": "uuid"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ]
                                     },
                                     "repositoryUrl": {
                                         "type": "string",
