@@ -1,0 +1,73 @@
+---
+title: Alchemy
+icon: Flask
+description: Manage Clowder projects, resources and buckets from TypeScript
+---
+
+[Alchemy](https://alchemy.run) describes infrastructure in TypeScript. The Clowder provider, `@clowder-run/alchemy`, manages projects, resources, S3 connections and buckets through the versioned API at `/api/v1`, so a deploy saves your changes and ships them the same way the dashboard does.
+
+## A quick example
+
+A project on one of your clusters, with nginx served over HTTPS:
+
+```ts title="alchemy.run.ts"
+import * as Alchemy from "alchemy";
+import * as Clowder from "@clowder-run/alchemy";
+import * as Effect from "effect/Effect";
+
+export default Alchemy.Stack(
+    "shop",
+    { providers: Clowder.providers(), state: Alchemy.localState() },
+    Effect.gen(function* () {
+        const project = yield* Clowder.Project("shop", {
+            name: "Shop",
+            clusterId: "<cluster id>",
+        });
+
+        const web = yield* Clowder.Resource("web", {
+            projectId: project.projectId,
+            name: "web",
+            image: "nginx",
+            ports: [{ internal: 80, hostname: "shop.example.com" }],
+        });
+
+        return { resourceId: web.resourceId };
+    }),
+);
+```
+
+```bash
+npx alchemy deploy
+```
+
+The deploy creates the project, saves the resource, deploys it and waits until the deployment is ready. When the command finishes, nginx is running. `npx alchemy destroy` removes both again.
+
+## Where to start
+
+- First time: [Setup](/docs/iac/alchemy/setup) installs the provider and connects it to your Clowder.
+- One image: [Containers](/docs/iac/alchemy/containers) runs it with Docker-style props, without writing a Compose file.
+- A Compose file, a repository or Kubernetes manifests: [Compose and Git](/docs/iac/alchemy/compose-and-git).
+- Dashboard edits that you want to undo: [Drift](/docs/iac/alchemy/drift).
+
+## The docs
+
+<Cards>
+    <Card title="Setup" href="/docs/iac/alchemy/setup">
+        Install the provider, connect it with an API key, write a stack
+    </Card>
+    <Card title="Projects" href="/docs/iac/alchemy/projects">
+        Group resources on a cluster
+    </Card>
+    <Card title="Containers" href="/docs/iac/alchemy/containers">
+        Run an image with ports, variables, volumes and health checks
+    </Card>
+    <Card title="Compose and Git" href="/docs/iac/alchemy/compose-and-git">
+        Deploy your own Compose file, a repository or manifests
+    </Card>
+    <Card title="Buckets" href="/docs/iac/alchemy/buckets">
+        S3 connections and the buckets provisioned from them
+    </Card>
+    <Card title="Drift" href="/docs/iac/alchemy/drift">
+        Find and undo changes made in the dashboard
+    </Card>
+</Cards>

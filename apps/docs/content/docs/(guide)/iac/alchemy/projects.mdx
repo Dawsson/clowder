@@ -1,0 +1,49 @@
+---
+title: Projects
+icon: Folder
+description: Group resources on one cluster with Clowder.Project
+---
+
+A project groups resources and buckets on one cluster, like a project in the dashboard.
+
+## Create a project
+
+{/* prettier-ignore */}
+```ts
+const project = yield* Clowder.Project("shop", {
+    name: "Shop",
+    description: "The storefront",
+    clusterId: "<cluster id>",
+});
+```
+
+`description` is optional.
+
+## Add resources to it
+
+Pass `project.projectId` to everything that belongs to it. Alchemy creates the project first:
+
+{/* prettier-ignore */}
+```ts
+const web = yield* Clowder.Resource("web", {
+    projectId: project.projectId,
+    name: "web",
+    image: "nginx",
+});
+```
+
+## What a change does
+
+- `name` and `description` change in place.
+- A different `clusterId` replaces the project, and with it every resource in it.
+- Destroying a project removes all of its resources from the cluster, then deletes the volumes they left behind, with their data.
+
+## Attributes
+
+- `projectId`: the project's id.
+- `name`, `description`, `clusterId`: as saved.
+
+## Next
+
+- [Containers](/docs/iac/alchemy/containers)
+- [Compose and Git](/docs/iac/alchemy/compose-and-git)

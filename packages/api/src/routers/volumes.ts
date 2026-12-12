@@ -18,7 +18,7 @@ import {
 import { kubernetesClient } from "@clowder/kubernetes/client";
 import { projectNamespace } from "@clowder/kubernetes/manifests";
 import { UcApiError, unwrap, type SidecarColumns } from "@clowder/uncloud";
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { capabilityMissing, organizationProcedure, uncloudClient, uncloudMiddleware } from "..";
@@ -111,6 +111,40 @@ async function deleteKubernetesClaim(
     await deleteClaim(client, namespace, claim, signal).catch(unreachable);
 }
 
+/**
+ * Deletes volume cards and their data: a Docker volume from every machine that has one by its
+ * name, or a PersistentVolumeClaim. Callers check the cards are the organization's and run this
+ * in a transaction; a retry skips data that is already gone.
+ */
+export async function removeVolumeCards(
+    tx: Pick<Database, "select" | "delete">,
+    resourceIds: string[],
+) {
+    if (!resourceIds.length) return;
+
+    const found = await tx
+        .select({
+            name: volumes.name,
+            clusterId: volumes.clusterId,
+            kind: clusters.kind,
+            sidecarUrl: clusters.sidecarUrl,
+            sidecarToken: clusters.sidecarToken,
+            sidecarCertificate: clusters.sidecarCertificate,
+        })
+        .from(volumes)
+        .innerJoin(clusters, eq(clusters.id, volumes.clusterId))
+        .where(inArray(volumes.resourceId, resourceIds))
+        .for("update", { of: volumes });
+
+    for (const volume of found) {
+        if (volume.kind === "kubernetes") await deleteKubernetesClaim(tx, volume);
+        else await deleteDockerVolume(volume);
+    }
+
+    await tx.delete(volumes).where(inArray(volumes.resourceId, resourceIds));
+    await tx.delete(resources).where(inArray(resources.id, resourceIds));
+}
+
 function unreachable(error: Error): never {
     throw new ORPCError("BAD_GATEWAY", {
         message: `Could not delete the volume from the cluster: ${error.message}`,
@@ -175,15 +209,7 @@ export const volumesRouter = {
         .handler(({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
                 const [volume] = await tx
-                    .select({
-                        id: volumes.id,
-                        name: volumes.name,
-                        clusterId: volumes.clusterId,
-                        kind: clusters.kind,
-                        sidecarUrl: clusters.sidecarUrl,
-                        sidecarToken: clusters.sidecarToken,
-                        sidecarCertificate: clusters.sidecarCertificate,
-                    })
+                    .select({ id: volumes.id })
                     .from(volumes)
                     .innerJoin(resources, eq(resources.id, volumes.resourceId))
                     .innerJoin(projects, eq(projects.id, resources.projectId))
@@ -200,11 +226,7 @@ export const volumesRouter = {
 
                 if (!volume) throw new ORPCError("NOT_FOUND", { message: "Volume not found." });
 
-                if (volume.kind === "kubernetes") await deleteKubernetesClaim(tx, volume);
-                else await deleteDockerVolume(volume);
-
-                await tx.delete(volumes).where(eq(volumes.id, volume.id));
-                await tx.delete(resources).where(eq(resources.id, input.resourceId));
+                await removeVolumeCards(tx, [input.resourceId]);
                 await deleteEmptyGroups(tx, [input.projectId]);
             }),
         ),

@@ -22,6 +22,7 @@ import { composeServices, templateMatcher } from "../../project-graph";
 import { templates } from "../../templates";
 import { databaseExporterEngine, databaseServerEngine } from "../../observability";
 import { removeResources } from "../../resources/removal";
+import { removeVolumeCards } from "../volumes";
 
 /** Served by apps/web/src/routes/resource-icons; the version changes with the icon. */
 function resourceIconUrl(resourceId: string, version: string) {
@@ -508,9 +509,15 @@ export const projectsRouter = {
         }),
 
     // Removes every resource's services from the cluster, then the project. Buckets go first,
-    // through their own flow, so their provider keys are revoked.
+    // through their own flow, so their provider keys are revoked. Volume cards refuse it, unless
+    // `deleteVolumes` deletes them and their data too, once the services that used them are gone.
     deleteProject: organizationProcedure
-        .input(v.object({ projectId: v.pipe(v.string(), v.uuid()) }))
+        .input(
+            v.object({
+                projectId: v.pipe(v.string(), v.uuid()),
+                deleteVolumes: v.optional(v.boolean()),
+            }),
+        )
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
                 const [project] = await tx
@@ -534,7 +541,19 @@ export const projectsRouter = {
                     .where(eq(resources.projectId, project.id))
                     .for("update");
 
-                await removeResources(tx, project.clusterId, owned);
+                const cards = input.deleteVolumes
+                    ? owned.filter((resource) => resource.type === "volume")
+                    : [];
+
+                await removeResources(
+                    tx,
+                    project.clusterId,
+                    owned.filter((resource) => !cards.includes(resource)),
+                );
+                await removeVolumeCards(
+                    tx,
+                    cards.map((resource) => resource.id),
+                );
                 await tx.delete(projects).where(eq(projects.id, project.id));
 
                 return { id: project.id };

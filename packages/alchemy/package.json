@@ -1,8 +1,22 @@
 {
     "name": "@clowder-run/alchemy",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "description": "Alchemy provider for Clowder: projects, containers, Compose apps and buckets from TypeScript.",
+    "keywords": [
+        "alchemy",
+        "clowder",
+        "effect",
+        "iac",
+        "infrastructure-as-code",
+        "paas",
+        "uncloud"
+    ],
+    "homepage": "https://clowder.run/docs/iac/alchemy",
+    "bugs": {
+        "url": "https://github.com/clowder-run/clowder/issues"
+    },
     "license": "Apache-2.0",
+    "author": "Clowder (https://clowder.run)",
     "repository": {
         "type": "git",
         "url": "git+https://github.com/clowder-run/clowder.git",
@@ -34,7 +48,8 @@
     "scripts": {
         "build": "tsc -b",
         "check-types": "tsc -b",
-        "prepack": "vp pack src/index.ts --dts --out-dir lib --no-config"
+        "prepack": "vp pack src/index.ts --dts --out-dir lib --no-config",
+        "test": "pnpm -w exec vp test run alchemy"
     },
     "dependencies": {
         "yaml": "catalog:"

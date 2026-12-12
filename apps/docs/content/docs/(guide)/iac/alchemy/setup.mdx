@@ -1,0 +1,70 @@
+---
+title: Setup
+icon: Plug
+description: Install the Clowder provider, connect it with an API key and write your first stack
+---
+
+## Install
+
+```bash
+npm install @clowder-run/alchemy alchemy effect @effect/platform-node
+```
+
+## Connect to Clowder
+
+Create an [API key](/docs/organization/api-keys), then add a Clowder profile:
+
+```bash
+npx alchemy profile edit --add Clowder
+```
+
+It asks for your Clowder URL, like `https://clowder.example.com`, and the key, and keeps them in your Alchemy profile.
+
+## Connect from CI
+
+In CI, set two environment variables instead of a profile:
+
+```bash
+CLOWDER_URL=https://clowder.example.com
+CLOWDER_API_KEY=<api key>
+```
+
+## Write a stack
+
+A stack is the `alchemy.run.ts` file at the root of your repository. `Clowder.providers()` registers every Clowder resource and its credentials:
+
+```ts title="alchemy.run.ts"
+import * as Alchemy from "alchemy";
+import * as Clowder from "@clowder-run/alchemy";
+import * as Effect from "effect/Effect";
+
+export default Alchemy.Stack(
+    "shop",
+    { providers: Clowder.providers(), state: Alchemy.localState() },
+    Effect.gen(function* () {
+        const project = yield* Clowder.Project("shop", {
+            name: "Shop",
+            clusterId: "<cluster id>",
+        });
+
+        return { projectId: project.projectId };
+    }),
+);
+```
+
+The cluster id is in the cluster's URL in the dashboard: `/clusters/<cluster id>`.
+
+`Alchemy.localState()` keeps what Alchemy created in `.alchemy/` next to the stack. When more than one machine deploys, like your laptop and CI, use one of Alchemy's shared state stores instead.
+
+## Deploy
+
+```bash
+npx alchemy plan     # show what would change
+npx alchemy deploy   # apply it
+npx alchemy destroy  # remove everything the stack created
+```
+
+## Next
+
+- [Projects](/docs/iac/alchemy/projects)
+- [Containers](/docs/iac/alchemy/containers)

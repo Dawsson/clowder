@@ -2,6 +2,7 @@ import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
 import * as Effect from "effect/Effect";
+import type { Providers } from "./Providers";
 import { ClowderApiError, orUndefined, request, waitUntil } from "./Client";
 
 export interface BucketProps {
@@ -47,7 +48,7 @@ type ApiBucket = Omit<BucketAttributes, "bucketId"> & {
  * });
  * ```
  */
-export type Bucket = Resource<"Clowder.Bucket", BucketProps, BucketAttributes>;
+export type Bucket = Resource<"Clowder.Bucket", BucketProps, BucketAttributes, never, Providers>;
 
 export const Bucket = Resource<Bucket>("Clowder.Bucket");
 

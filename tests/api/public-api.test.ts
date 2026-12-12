@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { OpenAPIHandler } from "@orpc/openapi/fetch";
 import { createDb } from "@clowder/db";
@@ -8,6 +10,7 @@ import {
     gitConnections,
     projects,
     resources,
+    volumes,
 } from "@clowder/db/schema/index";
 import { eq } from "drizzle-orm";
 import * as runtime from "@clowder/workflows/runtime";
@@ -16,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import type { Context } from "../../packages/api/src/context";
 import { publicOpenapiSpec } from "../../packages/api/src/openapi";
 import { publicRouter } from "../../packages/api/src/public-api";
+import { isString } from "../../packages/uncloud/src/guards";
 import { dropTestDatabase } from "../database";
 import { insertUserWithOrganization } from "../users";
 
@@ -175,6 +179,65 @@ describe("public API v1 (PostgreSQL)", () => {
             body: { id: resourceId },
         });
         expect((await request(owner, "GET", `/resources/${resourceId}`)).status).toBe(404);
+    });
+
+    it("deletes a project with the volumes its deleted resources left behind", async () => {
+        // A sidecar that has the volume on one machine and records what it is asked to delete.
+        const deleted: string[] = [];
+
+        const server = createServer((request, response) => {
+            if (request.method === "DELETE") deleted.push(request.url ?? "");
+            response.writeHead(200, { "Content-Type": "application/json" });
+            response.end(
+                JSON.stringify({ items: [{ machineId: "a", machineName: "hazel", volume: {} }] }),
+            );
+        });
+
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+        const address = server.address();
+        const sidecarClusterId = randomUUID();
+
+        try {
+            if (!address || isString(address)) throw new Error("No test sidecar address");
+
+            await db.insert(clusters).values({
+                id: sidecarClusterId,
+                name: "Volumes",
+                organizationId: owner.apiKey!.organizationId,
+                sidecarUrl: `http://127.0.0.1:${address.port}`,
+                sidecarToken: "t",
+            });
+
+            const project = await request(owner, "POST", "/projects", {
+                name: "Vault",
+                clusterId: sidecarClusterId,
+            });
+
+            const card = randomUUID();
+
+            // What deleting a resource leaves: a volume card in its project.
+            await db
+                .insert(resources)
+                .values({ id: card, projectId: project.body.id, type: "volume", name: "data" });
+            await db.insert(volumes).values({
+                id: randomUUID(),
+                clusterId: sidecarClusterId,
+                name: "vault-data",
+                resourceId: card,
+            });
+
+            expect(await request(owner, "DELETE", `/projects/${project.body.id}`)).toMatchObject({
+                status: 200,
+            });
+            expect(deleted).toEqual(["/api/v1/machines/hazel/volumes/vault-data"]);
+            expect(
+                await db.select().from(volumes).where(eq(volumes.clusterId, sidecarClusterId)),
+            ).toEqual([]);
+            expect(await db.select().from(resources).where(eq(resources.id, card))).toEqual([]);
+        } finally {
+            server.close();
+        }
     });
 
     it("hides internal projects", async () => {
