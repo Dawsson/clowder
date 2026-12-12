@@ -1,8 +1,8 @@
 services:
-    clowder-docs:
-        build:
-            dockerfile: apps/docs/Dockerfile
-            context: ../..
-        image: pkg.bar/clowder-docs
-        x-ports:
-            - clowder.run:80/https
+  clowder-docs:
+    build:
+      dockerfile: apps/docs/Dockerfile
+      context: ../..
+    #image: pkg.bar/clowder-docs
+    x-ports:
+      - clowder.run:80/https
