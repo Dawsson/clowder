@@ -13,11 +13,17 @@ import {
     type DeploymentStatus,
 } from "@clowder/db/schema/index";
 import {
+    ComposeVariableError,
     composeSystemVariables,
     resourceComposePrefix,
     resourceEnv,
 } from "@clowder/uncloud/compose";
 import { moveComposeEnvironment } from "@clowder/uncloud/compose-ports";
+import {
+    referencedResourceIds,
+    referenceTargets,
+    resolveReferences,
+} from "@clowder/workflows/references";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 import { s3ConnectionInput, s3BucketName } from "@clowder/s3";
@@ -278,6 +284,7 @@ async function builtinContext(db: Database, projectId: string) {
     const [project] = await db
         .select({
             name: projects.name,
+            clusterId: projects.clusterId,
             sidecarUrl: clusters.sidecarUrl,
             sidecarToken: clusters.sidecarToken,
             sidecarCertificate: clusters.sidecarCertificate,
@@ -292,19 +299,46 @@ async function builtinContext(db: Database, projectId: string) {
         .then(({ data }) => data?.domain)
         .catch(() => undefined);
 
-    return { projectName: project!.name, domain };
+    return { projectName: project!.name, clusterId: project!.clusterId, domain };
+}
+
+/**
+ * What the `{{ id.KEY }}` references in `envText` resolve to, as a deploy resolves them, so a
+ * public domain built from one is kept. None when they can't resolve; deploying reports why.
+ */
+async function builtinReferences(
+    db: Database,
+    clusterId: string,
+    resourceId: string,
+    envText: string,
+    domain: string | undefined,
+) {
+    try {
+        const ids = referencedResourceIds(envText);
+
+        if (!ids.length) return undefined;
+
+        const targets = await referenceTargets(db, clusterId, ids);
+
+        return resolveReferences(envText, targets, domain, resourceId);
+    } catch (error) {
+        if (error instanceof ComposeVariableError) return undefined;
+
+        throw error;
+    }
 }
 
 /** What a deployment ran: its Compose, naming prefix (empty when unprefixed) and env. */
 type DeployInputs = { spec: string | null; env: string; prefix: string };
 
 /** Like the dashboard's "variables added by Clowder", from what runs, as references read it. */
-function builtinVariables(
+async function builtinVariables(
+    db: Database,
     row: Resource,
-    projectName: string,
-    domain: string | undefined,
+    context: Awaited<ReturnType<typeof builtinContext>>,
     live: DeployInputs | undefined,
 ) {
+    const { projectName, clusterId, domain } = context;
     // The live spec and the inputs it shipped with come from one deployment row, so a deploy
     // finishing meanwhile can't pair one deploy's services with another's names.
     const compose = live?.spec ?? row.spec ?? row.draftSpec;
@@ -318,19 +352,23 @@ function builtinVariables(
         resourceName: row.name,
     };
 
-    const list = (envText: string) =>
+    const envText = live ? live.env : resourceEnv(row);
+    const references = await builtinReferences(db, clusterId, row.id, envText, domain);
+
+    const list = (env: string) =>
         composeSystemVariables(
             compose,
-            envText,
+            env,
             live ? live.prefix : resourceComposePrefix(row),
             domain,
             identity,
+            references,
         );
 
     let system: ReturnType<typeof list> = [];
 
     try {
-        system = list(live ? live.env : resourceEnv(row));
+        system = list(envText);
     } catch {
         // Broken Variables only cost the public domains built from them.
         try {
@@ -404,6 +442,19 @@ async function publicResources(db: Database, rows: Resource[]) {
     for (const { projectId } of rows)
         if (!contexts.has(projectId)) contexts.set(projectId, await builtinContext(db, projectId));
 
+    const builtins = new Map<string, Record<string, string>>();
+
+    for (const row of rows)
+        builtins.set(
+            row.id,
+            await builtinVariables(
+                db,
+                row,
+                contexts.get(row.projectId)!,
+                deployedInputs.get(row.id),
+            ),
+        );
+
     return rows.map((row) => ({
         id: row.id,
         projectId: row.projectId,
@@ -414,12 +465,7 @@ async function publicResources(db: Database, rows: Resource[]) {
         spec: row.draftSpec,
         deployedSpec: row.spec,
         variables: variablesOf(row),
-        builtins: builtinVariables(
-            row,
-            contexts.get(row.projectId)!.projectName,
-            contexts.get(row.projectId)!.domain,
-            deployedInputs.get(row.id),
-        ),
+        builtins: builtins.get(row.id)!,
         git: snapshot(row).expectedSource,
         latestDeployment: deployment.get(row.id) ?? null,
         createdAt: row.createdAt,

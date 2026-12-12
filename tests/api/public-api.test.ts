@@ -432,6 +432,37 @@ describe("public API v1 (PostgreSQL)", () => {
         expect(builtins).not.toHaveProperty("APP_INTERNAL_HOST");
     });
 
+    it("keeps a public domain whose hostname comes from another resource", async () => {
+        const projectId = randomUUID();
+        const domainsId = randomUUID();
+        const webId = randomUUID();
+
+        await db.insert(projects).values({ id: projectId, clusterId, name: "Linked" });
+        await db.insert(resources).values([
+            {
+                id: domainsId,
+                projectId,
+                name: "domains",
+                type: "compose",
+                draftSpec: "services:\n  dns:\n    image: nginx\n",
+                settings: { env: "DOMAIN=app.example.com\n" },
+            },
+            {
+                id: webId,
+                projectId,
+                name: "web",
+                type: "compose",
+                draftSpec:
+                    "services:\n  web:\n    image: nginx\n    x-ports:\n      - ${HOST}:80/https\n",
+                settings: { env: `HOST={{ ${domainsId}.DOMAIN }}\n` },
+            },
+        ]);
+
+        expect((await request(owner, "GET", `/resources/${webId}`)).body).toMatchObject({
+            builtins: { WEB_PUBLIC_DOMAIN: "app.example.com" },
+        });
+    });
+
     it("keeps comments and literal quoting when the same Variables are sent back", async () => {
         const projectId = randomUUID();
         const resourceId = randomUUID();
