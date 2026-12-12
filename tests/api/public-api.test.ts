@@ -227,10 +227,29 @@ describe("public API v1 (PostgreSQL)", () => {
                 resourceId: card,
             });
 
+            // A live resource whose volume only gets a card while the project is deleted.
+            const [live] = await db
+                .insert(resources)
+                .values({
+                    id: randomUUID(),
+                    projectId: project.body.id,
+                    type: "compose",
+                    name: "db",
+                    spec: "services:\n  db:\n    image: postgres\nvolumes:\n  pgdata: {}\n",
+                })
+                .returning({ slug: resources.slug });
+
             expect(await request(owner, "DELETE", `/projects/${project.body.id}`)).toMatchObject({
                 status: 200,
             });
-            expect(deleted).toEqual(["/api/v1/machines/hazel/volumes/vault-data"]);
+            // The service goes before the volumes it used; those go in no particular order.
+            expect(deleted[0]).toBe(`/api/v1/services/${live!.slug}-db`);
+            expect(deleted.slice(1).toSorted()).toEqual(
+                [
+                    "/api/v1/machines/hazel/volumes/vault-data",
+                    `/api/v1/machines/hazel/volumes/${live!.slug}-pgdata`,
+                ].toSorted(),
+            );
             expect(
                 await db.select().from(volumes).where(eq(volumes.clusterId, sidecarClusterId)),
             ).toEqual([]);

@@ -541,19 +541,31 @@ export const projectsRouter = {
                     .where(eq(resources.projectId, project.id))
                     .for("update");
 
-                const cards = input.deleteVolumes
-                    ? owned.filter((resource) => resource.type === "volume")
-                    : [];
+                const deleteVolumes = input.deleteVolumes ?? false;
 
+                // Without `deleteVolumes`, removeResources refuses the cards.
                 await removeResources(
                     tx,
                     project.clusterId,
-                    owned.filter((resource) => !cards.includes(resource)),
+                    owned.filter((resource) => !deleteVolumes || resource.type !== "volume"),
+                    deleteVolumes,
                 );
-                await removeVolumeCards(
-                    tx,
-                    cards.map((resource) => resource.id),
-                );
+
+                if (deleteVolumes) {
+                    // Includes the cards removeResources just left for the volumes it kept.
+                    const cards = await tx
+                        .select({ id: resources.id })
+                        .from(resources)
+                        .where(
+                            and(eq(resources.projectId, project.id), eq(resources.type, "volume")),
+                        );
+
+                    await removeVolumeCards(
+                        tx,
+                        cards.map((card) => card.id),
+                    );
+                }
+
                 await tx.delete(projects).where(eq(projects.id, project.id));
 
                 return { id: project.id };
