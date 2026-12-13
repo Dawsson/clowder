@@ -64,6 +64,33 @@ describe("MCP server at /mcp (PostgreSQL)", () => {
         await admin.$client.end();
     });
 
+    // The route passes createContext's result: no header, an invalid key (apiKey: null) and a
+    // session cookie all come without a verified key.
+    it("refuses requests without a verified API key, even with a session", async () => {
+        const list = () =>
+            new Request("http://clowder.test/mcp", {
+                method: "POST",
+                headers: {
+                    "content-type": "application/json",
+                    accept: "application/json, text/event-stream",
+                },
+                body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+            });
+
+        // SAFETY: the check reads only apiKey; a signed-in session must not be enough.
+        const sessionOnly = {
+            db,
+            session: { user: { id: "user" }, session: { activeOrganizationId: "org" } },
+        } as Context;
+
+        for (const refused of [
+            { db, session: null },
+            { db, session: null, apiKey: null },
+            sessionOnly,
+        ])
+            expect((await serveMcp(list(), refused)).status).toBe(401);
+    });
+
     it("lists every /api/v1 route as a tool except bucket credentials", async () => {
         const { tools } = await rpc("tools/list");
         const names = tools.map(({ name }: { name: string }) => name);

@@ -8,7 +8,7 @@ import { publicRouter } from "./public-api";
 /**
  * The /api/v1 routes as MCP tools (`projects_list`, `resources_deploy`, ...), served over stateless
  * Streamable HTTP. Build it once; each request gets a fresh server bound to the API key that sent
- * it, and `context.apiKey` must already be verified, since every tool refuses without it.
+ * it. Requests whose context has no verified API key get a 401.
  */
 export function createMcpServer(version: string, logError: (error: Error) => void) {
     // Bucket credentials stay out of a model's context.
@@ -19,8 +19,18 @@ export function createMcpServer(version: string, logError: (error: Error) => voi
         ],
     });
 
-    return (request: Request, context: Context) =>
-        createMcpHandler(
+    return async (request: Request, context: Context) => {
+        // API keys only, like /api/v1: a session cookie is ambient, so accepting one would invite CSRF.
+        if (!context.apiKey)
+            return Response.json(
+                {
+                    code: "UNAUTHORIZED",
+                    message: "Send a valid API key in the x-api-key header.",
+                },
+                { status: 401 },
+            );
+
+        return createMcpHandler(
             async () => {
                 const server = new McpServer({ name: "clowder", version });
 
@@ -30,4 +40,5 @@ export function createMcpServer(version: string, logError: (error: Error) => voi
             },
             { onerror: logError },
         ).fetch(request);
+    };
 }

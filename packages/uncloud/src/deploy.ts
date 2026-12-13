@@ -96,7 +96,9 @@ export async function deployToUncloud(
     // Every service gets CLOWDER_DOMAIN, so a failed lookup fails the deploy rather than drop it
     // (and restart the containers). Only a cluster without a domain (404) leaves it out, unless
     // text that uses it, including referenced resources, needs it.
-    const domainResult = await uc.GET("/api/v1/cluster/domain");
+    const domainResult = await uc.GET("/api/v1/cluster/domain", {
+        signal: bounded(signal, 15_000),
+    });
 
     if (
         domainResult.response.status !== 404 ||

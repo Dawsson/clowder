@@ -9,18 +9,8 @@ const serveMcp = createMcpServer(__APP_VERSION__, (error) =>
     logRpcError(getRequestEvent().locals.log, error),
 );
 
-// API keys only, like /api/v1: a session cookie is ambient, so accepting one would invite CSRF.
-const handle: RequestHandler = async (event) => {
-    const context = await createContext(event);
-
-    if (!context.apiKey)
-        return Response.json(
-            { code: "UNAUTHORIZED", message: "Send a valid API key in the x-api-key header." },
-            { status: 401 },
-        );
-
-    return serveMcp(event.request, context);
-};
+// Answers 401 unless the request carries a valid API key in x-api-key.
+const handle: RequestHandler = async (event) => serveMcp(event.request, await createContext(event));
 
 export const GET = handle;
 
