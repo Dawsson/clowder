@@ -465,7 +465,12 @@
 
         const [only] = pasted;
 
-        if (pasted.length === 1 && only) {
+        // The value field holds one line, so a multi-line value is saved like several variables are.
+        if (
+            pasted.length === 1 &&
+            only &&
+            !only.value.includes("\n")
+        ) {
             newKey = only.key;
             newValue = only.value;
 

@@ -79,6 +79,9 @@
                         "&.cm-focused": { outline: "none" },
                         ".cm-scroller": {
                             fontFamily: "var(--font-mono)",
+                            // Like mono inputs (app.css): no `..` ligature that reads as ` .`.
+                            fontFeatureSettings:
+                                'var(--font-mono--font-feature-settings), "calt" 0',
                             lineHeight: "1.875rem",
                             overflowY: "hidden",
                         },

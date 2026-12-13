@@ -224,7 +224,9 @@ export function parsePastedVariables(text: string) {
                           .replace(
                               /^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:(?:[ \t]+(?=\S)|[ \t]*$)/u,
                               (match, key: string) =>
-                                  !line.slice(match.length).trim() && opensSection(index) ? match : `${key}=`,
+                                  !line.slice(match.length).trim() && opensSection(index)
+                                      ? match
+                                      : `${key}=`,
                           ),
             )
             .join("\n"),
