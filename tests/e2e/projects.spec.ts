@@ -208,12 +208,48 @@ test.describe("resources", () => {
         await page.goto(resourcePath(projectId, resourceId, "settings"));
 
         await page.getByRole("button", { name: "Rename" }).click();
-        await page.getByRole("dialog").getByLabel("Resource name").fill(renamed);
-        await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-        await expect(page.getByRole("dialog")).toHaveCount(0);
+        await page.getByLabel("Resource name").fill(renamed);
+        await page.getByRole("button", { name: "Save" }).click();
+        await expect(page.getByLabel("Resource name")).toHaveCount(0);
 
         await expect(panelTitle(page)).toContainText(renamed);
         expect(await sql("SELECT name FROM resources WHERE id = $1", [resourceId])).toEqual([
+            { name: renamed },
+        ]);
+    });
+
+    test("a group is renamed in place from its frame's menu", async ({ page }) => {
+        const { id: projectId } = await project(page);
+
+        const { id: resourceId } = await rpc(page, "resources/createResource", {
+            projectId,
+            name: unique("member"),
+            type: "compose",
+        });
+
+        const name = unique("Group");
+
+        const { id: groupId } = await rpc(page, "resources/createGroup", {
+            projectId,
+            name,
+            resourceIds: [resourceId],
+        });
+
+        const renamed = unique("Renamed group");
+        await page.goto(`/projects/${projectId}`);
+
+        await page.getByRole("button", { name: `${name} options` }).click();
+        await page.getByRole("menuitem", { name: "Rename" }).click();
+        // Focused after the menu closes, so typing goes straight into it.
+        await expect(page.getByLabel("Group name")).toBeFocused();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.insertText(renamed);
+        await page.keyboard.press("Enter");
+
+        await expect(page.getByLabel("Group name")).toHaveCount(0);
+        await expect(page.getByText(renamed)).toBeVisible();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+        expect(await sql("SELECT name FROM resource_groups WHERE id = $1", [groupId])).toEqual([
             { name: renamed },
         ]);
     });

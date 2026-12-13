@@ -22,8 +22,8 @@ export type GroupAction =
 export const [getCanvasActions, setCanvasActions] = createContext<{
     /** Opens a dialog for a group (rename, icons) or a resource (everything else). */
     edit: (action: GroupAction, id: string) => void;
-    /** Saves a name typed inline on a card. */
-    rename: (resourceId: string, name: string) => Promise<void>;
+    /** Saves a name typed inline on a card or a frame: a group's or a resource's. */
+    rename: (id: string, name: string) => Promise<void>;
     toggleCollapsed: (resourceId: string) => void;
     isCollapsed: (resourceId: string) => boolean;
     /** Stages a whole resource for deletion; applying the staged changes removes it. */
