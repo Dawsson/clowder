@@ -10,7 +10,6 @@
     } from "@clowder/uncloud/build-settings";
     import type { CanvasService } from "../../graph";
     import SettingsBuildService from "./settings-build-service.svelte";
-    import SettingsTitle from "./settings-title.svelte";
 
     let {
         services,
@@ -64,25 +63,19 @@
     }
 </script>
 
-{#if builds.length > 0}
-    <div>
-        <SettingsTitle
-            text={"Build With"}
-            description={"auto uses the Dockerfile when the directory has one, else Railpack. Railpack's commands are detected unless set."}
-        />
-        {#each builds as entry (entry.service)}
-            <SettingsBuildService
-                service={entry.service}
-                settings={entry.settings}
-                named={builds.length > 1}
-                disabled={savingDraft || readOnly}
-                save={(settings) => save(entry.service, settings)}
-            />
-        {/each}
-        {#if error}
-            <Alert variant="error" class="mt-3">
-                <AlertDescription>{error}</AlertDescription>
-            </Alert>
-        {/if}
-    </div>
+{#each builds as entry (entry.service)}
+    {#if builds.length > 1}
+        <h4 class="text-base font-medium">{entry.service}</h4>
+    {/if}
+    <SettingsBuildService
+        service={entry.service}
+        settings={entry.settings}
+        disabled={savingDraft || readOnly}
+        save={(settings) => save(entry.service, settings)}
+    />
+{/each}
+{#if error}
+    <Alert variant="error">
+        <AlertDescription>{error}</AlertDescription>
+    </Alert>
 {/if}

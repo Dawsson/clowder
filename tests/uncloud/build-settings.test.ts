@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { composeBuilds } from "../../packages/uncloud/src/build-spec";
 import {
+    railpackPortWarning,
     serviceBuildSettings,
     setServiceBuildSettings,
     type BuildSettings,
@@ -114,5 +115,31 @@ describe("setServiceBuildSettings", () => {
 
     it("refuses a service without a build section", () => {
         expect(() => setServiceBuildSettings(compose, "db", railpack)).toThrow("no build section");
+    });
+});
+
+describe("railpackPortWarning", () => {
+    const app = (environment: string) => `services:
+  app:
+    build: { context: ., x-railpack: true }
+${environment}
+  plain:
+    build: .
+`;
+
+    it("warns when a Railpack app's PORT isn't the domain's port", () => {
+        expect(
+            railpackPortWarning(app("    environment: { PORT: 8080 }"), "app", 8080, "3000"),
+        ).toBeNull();
+        expect(
+            railpackPortWarning(app("    environment: [PORT=8080]"), "app", 80, undefined),
+        ).toContain("port 8080");
+        expect(railpackPortWarning(app(""), "app", 3000, "3000")).toBeNull();
+        expect(railpackPortWarning(app(""), "app", 80, undefined)).toContain("isn't set");
+    });
+
+    it("leaves services Railpack doesn't build alone", () => {
+        expect(railpackPortWarning(app(""), "plain", 80, undefined)).toBeNull();
+        expect(railpackPortWarning("not: [yaml", "app", 80, undefined)).toBeNull();
     });
 });

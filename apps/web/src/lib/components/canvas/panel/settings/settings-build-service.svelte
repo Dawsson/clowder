@@ -1,161 +1,219 @@
 <script lang="ts">
+    import { Badge } from "$lib/components/ui/badge";
     import { Button } from "$lib/components/ui/button";
-    import { Field } from "$lib/components/ui/field";
-    import { Input } from "$lib/components/ui/input";
-    import { Label } from "$lib/components/ui/label";
     import {
-        ToggleGroup,
-        ToggleGroupItem,
-    } from "$lib/components/ui/toggle-group";
+        InputGroup,
+        InputGroupAddon,
+        InputGroupInput,
+    } from "$lib/components/ui/input-group";
+    import {
+        Select,
+        SelectContent,
+        SelectItem,
+        SelectTrigger,
+    } from "$lib/components/ui/select";
     import type {
         BuildSettings,
         BuildWith,
     } from "@clowder/uncloud/build-settings";
+    import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOutIcon";
+    import Check from "phosphor-svelte/lib/CheckIcon";
+    import SettingsTitle from "./settings-title.svelte";
 
     let {
         service,
         settings,
-        named,
         disabled,
         save,
     }: {
         service: string;
         /** The service's build settings as saved. */
         settings: BuildSettings;
-        /** Whether to show the service's name, when the resource builds several. */
-        named: boolean;
         disabled: boolean;
         save: (settings: BuildSettings) => Promise<void>;
     } = $props();
 
-    const options: BuildWith[] = ["auto", "dockerfile", "railpack"];
+    const builders: {
+        value: BuildWith;
+        label: string;
+        description: string;
+        docs: string;
+    }[] = [
+        {
+            value: "auto",
+            label: "Auto",
+            description:
+                "The directory's Dockerfile when it has one, else Railpack.",
+            docs: "https://clowder.run/docs/deploy/builds",
+        },
+        {
+            value: "railpack",
+            label: "Railpack",
+            description:
+                "Detects the language and framework, and builds the app.",
+            docs: "https://railpack.com",
+        },
+        {
+            value: "dockerfile",
+            label: "Dockerfile",
+            description: "Builds a Dockerfile with BuildKit.",
+            docs: "https://docs.docker.com/build/concepts/dockerfile/",
+        },
+    ];
 
-    // Each follows the saved value until edited; saving or a refetch resets it.
-    let context = $derived(settings.context);
-
-    let dockerfile = $derived(settings.dockerfile);
-
-    let install = $derived(settings.install);
-
-    let build = $derived(settings.build);
-
-    let start = $derived(settings.start);
-
-    const edited = $derived({
-        ...settings,
-        context,
-        dockerfile,
-        install,
-        build,
-        start,
-    });
-
-    const changed = $derived(
-        JSON.stringify(edited) !== JSON.stringify(settings),
+    const current = $derived(
+        builders.find(({ value }) => value === settings.buildWith) ??
+            builders[0]!,
     );
 
-    const id = $derived(`build-${service}`);
+    type Key =
+        | "context"
+        | "dockerfile"
+        | "install"
+        | "build"
+        | "start";
+
+    // What each field holds while edited; it follows the saved value again once saved.
+    let edits = $state<Partial<Record<Key, string>>>({});
+
+    async function saveField(key: Key) {
+        const value = edits[key];
+
+        if (value === undefined) return;
+
+        await save({ ...settings, [key]: value });
+        delete edits[key];
+    }
 </script>
 
-{#snippet field(
-    key: string,
-    label: string,
-    placeholder: string,
-    value: string,
-    set: (next: string) => void,
-)}
-    <Field class="w-full">
-        <Label for="{id}-{key}">{label}</Label>
-        <Input
-            id="{id}-{key}"
-            class="font-mono"
-            {placeholder}
-            {disabled}
-            bind:value={() => value, set}
-        />
-    </Field>
+{#snippet builderOption(option: (typeof builders)[number])}
+    <span class="flex min-w-0 flex-col items-start gap-1 py-1">
+        <span class="flex items-center gap-2 text-sm font-medium">
+            {option.label}
+            {#if option.value === "auto"}
+                <Badge variant="info">Default</Badge>
+            {/if}
+        </span>
+        <span class="text-xs text-muted-foreground">
+            {option.description}
+        </span>
+    </span>
 {/snippet}
 
-<form
-    class="mt-3 flex flex-col gap-3"
-    onsubmit={(event) => {
-        event.preventDefault();
-        void save(edited);
-    }}
->
-    <div class="flex items-center justify-between gap-4">
-        {#if named}
-            <span class="truncate text-sm">{service}</span>
-        {/if}
-        <ToggleGroup
-            class="ml-auto"
-            variant="outline"
-            size="sm"
-            aria-label={named
-                ? `Build ${service} with`
-                : "Build with"}
-            value={[settings.buildWith]}
-            onValueChange={(next) => {
-                const buildWith = options.find(
-                    (option) => option === next[0],
-                );
-
-                // Pressing the active button would clear the group; keep the current choice then.
-                if (buildWith) void save({ ...edited, buildWith });
-            }}
-        >
-            {#each options as option (option)}
-                <ToggleGroupItem value={option} {disabled}>
-                    {option}
-                </ToggleGroupItem>
-            {/each}
-        </ToggleGroup>
-    </div>
-
-    {@render field(
-        "context",
-        "Directory",
-        ".",
-        context,
-        (next) => (context = next),
-    )}
-    {#if settings.buildWith === "dockerfile"}
-        {@render field(
-            "dockerfile",
-            "Dockerfile",
-            "Dockerfile",
-            dockerfile,
-            (next) => (dockerfile = next),
-        )}
-    {:else if settings.buildWith === "railpack"}
-        {@render field(
-            "install",
-            "Install command",
-            "Detected",
-            install,
-            (next) => (install = next),
-        )}
-        {@render field(
-            "build",
-            "Build command",
-            "Detected",
-            build,
-            (next) => (build = next),
-        )}
-        {@render field(
-            "start",
-            "Start command",
-            "Detected",
-            start,
-            (next) => (start = next),
-        )}
-    {/if}
-    <Button
-        type="submit"
-        variant="outline"
-        class="self-end"
-        disabled={disabled || !changed}
+{#snippet field(
+    key: Key,
+    title: string,
+    description: string,
+    placeholder: string,
+)}
+    <form
+        onsubmit={(event) => {
+            event.preventDefault();
+            void saveField(key);
+        }}
     >
-        Save
-    </Button>
-</form>
+        <SettingsTitle text={title} {description} />
+        <InputGroup class="mt-3">
+            <InputGroupInput
+                class="font-mono"
+                aria-label={title}
+                {placeholder}
+                {disabled}
+                bind:value={
+                    () => edits[key] ?? settings[key],
+                    (value) => (edits[key] = value)
+                }
+            />
+            {#if edits[key] !== undefined && edits[key] !== settings[key]}
+                <InputGroupAddon align="inline-end">
+                    <Button
+                        type="submit"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Save {title.toLowerCase()}"
+                        {disabled}
+                    >
+                        <Check class="size-4" aria-hidden="true" />
+                    </Button>
+                </InputGroupAddon>
+            {/if}
+        </InputGroup>
+    </form>
+{/snippet}
+
+<div>
+    <div class="flex items-center justify-between gap-4">
+        <SettingsTitle text="Builder" />
+        <a
+            href={current.docs}
+            target="_blank"
+            rel="noreferrer"
+            class="flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
+        >
+            Docs
+            <ArrowSquareOut class="size-3" aria-hidden="true" />
+        </a>
+    </div>
+    <Select
+        value={settings.buildWith}
+        items={builders}
+        {disabled}
+        onValueChange={(next) => {
+            const option = builders.find(
+                ({ value }) => value === next,
+            );
+
+            if (option && option.value !== settings.buildWith)
+                void save({ ...settings, buildWith: option.value });
+        }}
+    >
+        <SelectTrigger
+            class="mt-3 h-auto rounded-md bg-muted/60 px-4 py-3"
+            aria-label="Builder of {service}"
+        >
+            {@render builderOption(current)}
+        </SelectTrigger>
+        <SelectContent>
+            {#each builders as option (option.value)}
+                <SelectItem value={option.value} label={option.label}>
+                    {@render builderOption(option)}
+                </SelectItem>
+            {/each}
+        </SelectContent>
+    </Select>
+</div>
+
+{@render field(
+    "context",
+    "Root Directory",
+    "The directory to build, relative to the Compose file.",
+    ".",
+)}
+
+{#if settings.buildWith === "dockerfile"}
+    {@render field(
+        "dockerfile",
+        "Dockerfile Path",
+        "Relative to the root directory.",
+        "Dockerfile",
+    )}
+{:else if settings.buildWith === "railpack"}
+    {@render field(
+        "install",
+        "Custom Install Command",
+        "Overrides the install command Railpack detects.",
+        "npm ci",
+    )}
+    {@render field(
+        "build",
+        "Custom Build Command",
+        "Overrides the build command Railpack detects.",
+        "npm run build",
+    )}
+    {@render field(
+        "start",
+        "Custom Start Command",
+        "Overrides the command the app starts with.",
+        "npm start",
+    )}
+{/if}

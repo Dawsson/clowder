@@ -1,4 +1,4 @@
-import YAML, { isMap, isScalar } from "yaml";
+import YAML, { isMap, isScalar, isSeq } from "yaml";
 
 // The Deploy settings' edit of a service's Compose `build`: what builds its image, and from where.
 
@@ -104,4 +104,53 @@ export function setServiceBuildSettings(
     doc.setIn(path, map);
 
     return doc.toString();
+}
+
+/** The `PORT` the service's own `environment` sets, in either of its forms. */
+function servicePort(composeText: string, service: string) {
+    const environment = YAML.parseDocument(composeText).getIn(
+        ["services", service, "environment"],
+        true,
+    );
+
+    if (isMap(environment)) {
+        const port = environment.get("PORT");
+
+        return port === undefined || port === null ? undefined : String(port);
+    }
+
+    if (!isSeq(environment)) return undefined;
+
+    const entry = environment.items.find(
+        (item) => isScalar(item) && String(item.value).startsWith("PORT="),
+    );
+
+    return isScalar(entry) ? String(entry.value).slice("PORT=".length) : undefined;
+}
+
+/**
+ * Why a domain on `containerPort` won't reach a service Railpack builds: Railpack apps listen on
+ * `$PORT`, from the service's `environment` or else the resource's Variables (`variablesPort`).
+ * Null when it will, or when the service doesn't build with Railpack.
+ */
+export function railpackPortWarning(
+    composeText: string,
+    service: string,
+    containerPort: number,
+    variablesPort: string | undefined,
+) {
+    try {
+        if (serviceBuildSettings(composeText, service)?.buildWith !== "railpack") return null;
+    } catch {
+        return null;
+    }
+
+    const port = servicePort(composeText, service) ?? variablesPort;
+
+    if (port === undefined)
+        return `Railpack apps listen on PORT, which isn't set. Set PORT to ${containerPort}.`;
+
+    return port === String(containerPort)
+        ? null
+        : `Railpack apps listen on port ${port}, from PORT. Point this domain at ${port}, or set PORT to ${containerPort}.`;
 }

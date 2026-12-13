@@ -10,7 +10,7 @@ A service builds from a Dockerfile, or with [Railpack](https://railpack.com), wh
 
 ## Add a builder
 
-Open the cluster and click **Add builder**. Pick the machine it runs on; the first builder is the cluster's default. Add more to spread the work, and choose one for a resource under **Settings → Deploy → Builder**.
+Open the cluster and click **Add builder**. Pick the machine it runs on; the first builder is the cluster's default. Add more to spread the work, and choose one for a resource under **Settings → Build → Build Server**.
 
 - **Runtime** is the Docker runtime the builder runs with, such as `runsc` for [gVisor](https://gvisor.dev). Install it on the machine and register it with Docker as described in [alternative runtimes](https://docs.docker.com/engine/daemon/alternative-runtimes/). The cluster must run an Uncloud release newer than 0.22.
 - **Cache limit** is how much build cache the builder keeps. It deletes the oldest first.
@@ -128,16 +128,19 @@ services:
 - For an app built to static files, set `RAILPACK_SPA_OUTPUT_DIR` in `args` to its output directory, such as `apps/web/dist`, and leave `start` out: Railpack serves the files itself.
 - For Nx, set `RAILPACK_NX_APP` in `args` instead.
 
-## Build With
+## Build settings
 
-**Settings → Deploy → Build With** sets each service's build without editing the Compose file:
+**Settings → Build** sets each service's build without editing the Compose file:
 
-- **auto**, **dockerfile** or **railpack**, as in the table above.
-- **Directory** is the context, the directory to build, relative to the Compose file.
-- **Dockerfile**, with dockerfile, is its path inside the directory; empty means `Dockerfile`.
-- **Install command**, **Build command** and **Start command**, with railpack, are `x-railpack`'s commands; empty ones are detected.
+- **Builder** is **Auto**, **Railpack** or **Dockerfile**, as in the table above.
+- **Root Directory** is the context, the directory to build, relative to the Compose file.
+- **Dockerfile Path**, with Dockerfile, is relative to the root directory; empty means `Dockerfile`.
+- **Custom Install Command**, **Custom Build Command** and **Custom Start Command**, with Railpack, are `x-railpack`'s commands; empty ones are detected.
+- **Build Server** is the builder the resource builds on.
 
-Changes are staged like any Compose edit and apply on the next deploy. For a Git resource whose Compose file is in the repository, deploying commits them to the branch.
+A field saves with its check button or Enter. Changes are staged like any Compose edit and apply on the next deploy.
+
+Under **Settings → Networking**, a domain on a service Railpack builds warns when its port isn't the service's `PORT`, since that's the port the app listens on. For a Git resource whose Compose file is in the repository, deploying commits them to the branch.
 
 ## Deploy
 
