@@ -15,6 +15,7 @@ import {
 } from "@clowder/uncloud/compose";
 import { formatEnvValue } from "@clowder/config/env-lines";
 import { referenceResourceId, VARIABLE_REFERENCE } from "@clowder/config/variable-reference";
+import { decryptResourceSettings, type ResourceSettings } from "@clowder/db/secret-column";
 import { parseManifests, projectNamespace } from "@clowder/kubernetes/manifests";
 import { applyReferences, containerEnv, extractReferences } from "@clowder/kubernetes/references";
 import { manifestServices } from "@clowder/kubernetes/services";
@@ -27,8 +28,8 @@ export type ReferenceTarget = {
     projectName: string;
     // "manifests" exposes its container env; anything else its Compose and Variables.
     type?: string;
-    // Raw jsonb; read through `resourceEnv` and `resourceComposePrefix`.
-    settings: unknown;
+    // Read through `resourceEnv` and `resourceComposePrefix`.
+    settings: ResourceSettings;
     // Last deployed spec, so built-in hosts match what is running.
     spec: string;
     // Saved draft, for keys the deployed spec doesn't have yet, like a service moved in.
@@ -146,6 +147,9 @@ async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
          ORDER BY p.name, r.created_at`,
         [clusterId, ids ?? null],
     );
+
+    // Raw SQL skips the column type that decrypts the Variables.
+    for (const row of rows) row.settings = decryptResourceSettings(row.settings);
 
     // Resources without a bucket row match nothing here.
     const buckets = await db

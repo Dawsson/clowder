@@ -67,11 +67,21 @@ export const resourceMoveRouter = {
                     : undefined;
 
             return db.transaction(async (tx) => {
-                // A move locks every resource on its cluster to rewrite references (Variables are
-                // encrypted, so SQL can't find the readers); one move per cluster at a time can't deadlock.
-                await tx.execute(
-                    sql`SELECT pg_advisory_xact_lock(hashtextextended('clowder/move/' || (SELECT cluster_id FROM projects WHERE id = ${input.projectId}), 0))`,
-                );
+                // References are rewritten across the cluster and encrypted Variables can't be searched
+                // in SQL, so every resource on it is locked up front, in id order like other bulk locks.
+                await tx
+                    .select({ id: resources.id })
+                    .from(resources)
+                    .innerJoin(projects, eq(resources.projectId, projects.id))
+                    .innerJoin(clusters, eq(projects.clusterId, clusters.id))
+                    .where(
+                        and(
+                            eq(clusters.organizationId, organizationId),
+                            sql`${projects.clusterId} = (SELECT cluster_id FROM projects WHERE id = ${input.projectId})`,
+                        ),
+                    )
+                    .orderBy(asc(resources.id))
+                    .for("update", { of: resources });
 
                 const rows = await tx
                     .select({ resource: resources, clusterId: projects.clusterId })
@@ -91,7 +101,6 @@ export const resourceMoveRouter = {
                             eq(clusters.organizationId, organizationId),
                         ),
                     )
-                    // A fixed lock order keeps two opposite moves from deadlocking.
                     .orderBy(asc(resources.id))
                     .for("update", { of: resources });
 

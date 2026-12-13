@@ -82,16 +82,14 @@ const VARIABLES = "resource-variables";
  * deployment's copy: encrypted with APP_SECRET when it is set, like `encryptedText`.
  */
 export const encryptVariables = (env: string) =>
-    // Already-encrypted text is stored as it is, so a raw read written back isn't encrypted twice.
-    process.env.APP_SECRET && !isEncryptedColumnValue(env)
-        ? encryptColumnValue(VARIABLES, env, "clowder")
-        : env;
+    process.env.APP_SECRET ? encryptColumnValue(VARIABLES, env, "clowder") : env;
 
 /** Stored Variables as plain text; values saved before encryption read back as they are. */
 export const decryptVariables = (stored: string) =>
     decryptColumnValue(VARIABLES, stored, "clowder");
 
-const settingsSchema = v.nullable(v.looseObject({ env: v.optional(v.string()) }));
+// Any shape: the decoder only touches a string `env` and leaves anything else as stored.
+const settingsSchema = v.nullable(v.looseObject({}));
 
 const withEnv = v.looseObject({ env: v.string() });
 
@@ -101,6 +99,10 @@ export type ResourceSettings = v.InferOutput<typeof settingsSchema>;
 const mapEnv = (settings: ResourceSettings, map: (env: string) => string): ResourceSettings =>
     // Settings without a string `env`, like `{"env": null}`, pass as they are; `resourceEnv` reads them as empty.
     v.is(withEnv, settings) ? { ...settings, env: map(settings.env) } : settings;
+
+/** Settings read with raw SQL, which skips `resourceSettings`, with their Variables decrypted. */
+export const decryptResourceSettings = (settings: ResourceSettings) =>
+    mapEnv(settings, decryptVariables);
 
 /**
  * `resources.settings`: jsonb whose `env`, the resource's Variables, is encrypted at rest. Raw
@@ -112,6 +114,6 @@ export function resourceSettings(name: string) {
         toDriver: (settings) => JSON.stringify(mapEnv(settings, encryptVariables)),
         // node-postgres parses jsonb already; a string only arrives through other drivers.
         fromDriver: (stored) =>
-            mapEnv(v.is(v.string(), stored) ? JSON.parse(stored) : stored, decryptVariables),
+            decryptResourceSettings(v.is(v.string(), stored) ? JSON.parse(stored) : stored),
     })(name);
 }

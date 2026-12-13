@@ -107,6 +107,18 @@ describe("Variables encrypted at rest (PostgreSQL)", () => {
         });
     });
 
+    it("encrypts Variables that look encrypted already", async () => {
+        const env = "enc:v1:not-really\n";
+
+        await client.updateVariables({ projectId, resourceId, env });
+
+        expect(await storedEnv()).not.toBe(env);
+        expect((await client.getResource({ projectId, resourceId })).settings).toMatchObject({
+            env,
+        });
+        await client.updateVariables({ projectId, resourceId, env: "DB_PASSWORD=hunter2\n" });
+    });
+
     it("still refuses a save over Variables that changed meanwhile", async () => {
         await expect(
             client.updateVariables({
