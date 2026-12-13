@@ -323,7 +323,7 @@ async function deployedServices(
                 });
 
                 if (result.response.status === 404) return null;
-                const service = await unwrap(Promise.resolve(result));
+                const service = await unwrap(result);
 
                 if (service.name !== name || !v.is(identifier, service.id))
                     throw new Error("Invalid service inspection.");

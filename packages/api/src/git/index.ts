@@ -11,8 +11,6 @@ import { ORPCError } from "@orpc/server";
 import { isBlockedAddress } from "@clowder/workflows/blocked-address";
 import * as v from "valibot";
 
-export { isBlockedAddress };
-
 export type GitCredentials = {
     username?: string;
     password?: string;
@@ -43,16 +41,16 @@ function invalid(message: string): never {
     throw new ORPCError("BAD_REQUEST", { message });
 }
 
-function checkHost(host: string) {
+function checkHost(host: string, label = "Git host") {
     if (
         host === "localhost" ||
         host.endsWith(".localhost") ||
         host === "metadata.google.internal"
     ) {
-        invalid("Git host is not permitted");
+        invalid(`${label} is not permitted`);
     }
 
-    if (isIP(host) && isBlockedAddress(host)) invalid("Git host is not permitted");
+    if (isIP(host) && isBlockedAddress(host)) invalid(`${label} is not permitted`);
 }
 
 export function validateGitUrl(url: string): string {
@@ -171,8 +169,9 @@ export function validateGitBranch(branch: string): string {
     return branch;
 }
 
-async function pinnedAddress(host: string): Promise<string> {
-    checkHost(host);
+/** Resolves `host` once and refuses private addresses, so the connection can be pinned to the result. */
+export async function pinnedAddress(host: string, label = "Git host"): Promise<string> {
+    checkHost(host, label);
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     try {
@@ -185,15 +184,15 @@ async function pinnedAddress(host: string): Promise<string> {
                   }),
               ]);
 
-        if (!addresses.length || addresses.length > 64) invalid("Git host is not permitted");
+        if (!addresses.length || addresses.length > 64) invalid(`${label} is not permitted`);
 
         if (addresses.some(({ address }) => isBlockedAddress(address)))
-            invalid("Git host is not permitted");
+            invalid(`${label} is not permitted`);
 
         return addresses[0]!.address;
     } catch (error) {
         if (error instanceof ORPCError) throw error;
-        throw new ORPCError("BAD_GATEWAY", { message: "Unable to resolve Git host" });
+        throw new ORPCError("BAD_GATEWAY", { message: `Unable to resolve ${label}` });
     } finally {
         clearTimeout(timer);
     }

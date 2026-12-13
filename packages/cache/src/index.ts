@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { createStorage, type StorageValue } from "unstorage";
 import lruCacheDriver from "unstorage/drivers/lru-cache";
 import redisDriver from "unstorage/drivers/redis";
@@ -20,7 +21,7 @@ async function bestEffort<T>(op: () => Promise<T>): Promise<T | null> {
         return await op();
     } catch {
         // The first command can race the handshake while offline queueing is off.
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        await delay(300);
 
         try {
             return await op();

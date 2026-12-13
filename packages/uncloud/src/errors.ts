@@ -32,6 +32,8 @@ export class UcApiError extends Error {
     }
 }
 
+type SidecarResult<T> = { data?: T; error?: unknown; response: Response };
+
 /**
  * Turns a client result into a plain value, throwing `UcApiError` on failure.
  *
@@ -43,10 +45,8 @@ export class UcApiError extends Error {
  * const machines = await unwrap(ucClient.GET("/api/v1/machines"));
  * ```
  */
-export async function unwrap<T>(
-    promise: Promise<{ data?: T; error?: unknown; response: Response }>,
-): Promise<T> {
-    const { data, error, response } = await promise;
+export async function unwrap<T>(result: SidecarResult<T> | Promise<SidecarResult<T>>): Promise<T> {
+    const { data, error, response } = await result;
 
     if (!response.ok || error !== undefined) {
         throw new UcApiError(response, error);

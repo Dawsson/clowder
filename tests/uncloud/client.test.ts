@@ -188,7 +188,7 @@ describe("ucClient", () => {
 
         expect(thrown.body).toBeUndefined();
         expect(thrown.message).not.toContain("private");
-        await expect(unwrap(Promise.resolve(result))).rejects.toMatchObject({
+        await expect(unwrap(result)).rejects.toMatchObject({
             status: 502,
             message: expect.stringContaining("Sidecar request failed: 502"),
         });

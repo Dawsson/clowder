@@ -92,7 +92,9 @@ async function registerProvider(context: AuthContext, provider: OidcProvider) {
 
     // Mutated in place: requests see shallow copies of the context sharing this array.
     const index = context.socialProviders.findIndex((candidate) => candidate.id === providerId);
-    context.socialProviders.splice(index === -1 ? 0 : index, index === -1 ? 0 : 1, registered);
+
+    if (index === -1) context.socialProviders.unshift(registered);
+    else context.socialProviders[index] = registered;
 }
 
 /** Password sign-in stays open to instance admins so they can always fix a broken setup. */

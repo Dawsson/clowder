@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import type { Database } from "@clowder/db";
 
 /**
@@ -13,7 +14,7 @@ export async function dropTestDatabase(admin: Database, name: string) {
         );
 
         if (rows[0]?.sessions === 0) break;
-        await new Promise((done) => setTimeout(done, 100));
+        await delay(100);
     }
 
     await admin.$client.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);

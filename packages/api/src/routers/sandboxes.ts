@@ -359,20 +359,22 @@ export const sandboxesRouter = {
 
             if (!project) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
 
-            const [chosen] =
+            const chosen =
                 input.imageId === BUILT_IN_IMAGE.id
-                    ? [BUILT_IN_IMAGE]
-                    : await db
-                          .select({ image: sandboxImages.image })
-                          .from(sandboxImages)
-                          .where(
-                              and(
-                                  eq(sandboxImages.id, input.imageId),
-                                  eq(sandboxImages.organizationId, organizationId),
-                                  eq(sandboxImages.provider, "uncloud"),
-                              ),
-                          )
-                          .limit(1);
+                    ? BUILT_IN_IMAGE
+                    : (
+                          await db
+                              .select({ image: sandboxImages.image })
+                              .from(sandboxImages)
+                              .where(
+                                  and(
+                                      eq(sandboxImages.id, input.imageId),
+                                      eq(sandboxImages.organizationId, organizationId),
+                                      eq(sandboxImages.provider, "uncloud"),
+                                  ),
+                              )
+                              .limit(1)
+                      )[0];
 
             if (!chosen) throw new ORPCError("NOT_FOUND", { message: "Image not found." });
 

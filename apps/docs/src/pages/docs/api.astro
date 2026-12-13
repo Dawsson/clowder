@@ -8,6 +8,10 @@ import specUrl from '../../../openapi-v1.json?url';
 const tree = await source.serializePageTree(source.getPageTree());
 ---
 
-<Layout title="API reference">
+<Layout
+  title="API reference"
+  description="Manage Clowder over REST with an API key"
+  image="/og/docs/api/image.webp"
+>
   <ApiReference client:load pathname={Astro.url.pathname} params={Astro.params} tree={tree} specUrl={specUrl} repoStats={repoStats} />
 </Layout>

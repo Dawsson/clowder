@@ -59,6 +59,10 @@
         }),
     );
 
+    function count(intervals: { state: keyof typeof states }[], state: keyof typeof states) {
+        return intervals.filter((interval) => interval.state === state).length;
+    }
+
     function time(value: number) {
         return new Date(value).toLocaleString(undefined, {
             month: "short",
@@ -88,7 +92,7 @@
                 <div
                     class="flex h-6 min-w-0 gap-px overflow-hidden rounded-sm"
                     role="img"
-                    aria-label={`${row.label}: ${row.intervals.filter((interval) => interval.state === "ok").length} successful, ${row.intervals.filter((interval) => interval.state === "failed").length} failed, ${row.intervals.filter((interval) => interval.state === "missing").length} missing intervals`}
+                    aria-label={`${row.label}: ${count(row.intervals, "ok")} successful, ${count(row.intervals, "failed")} failed, ${count(row.intervals, "missing")} missing intervals`}
                 >
                     {#each row.intervals as interval (interval.time)}
                         <Tooltip>

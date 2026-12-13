@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, openSync, writeFileSync } from "node:fs";
@@ -52,7 +53,7 @@ async function waitFor(url: string, timeoutMs: number) {
         );
 
         if (ok) return;
-        await new Promise((done) => setTimeout(done, 500));
+        await delay(500);
     }
 
     throw new Error(`Timed out waiting for ${url}`);
