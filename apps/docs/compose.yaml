@@ -3,6 +3,5 @@ services:
     build:
       context: .
       x-railpack: true
-    #image: pkg.bar/clowder-docs
     x-ports:
-      - clowder.run:80/https
+      - clowder.run:8080/https
