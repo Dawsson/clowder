@@ -1,6 +1,6 @@
 services:
   clowder-docs:
     build:
-      context: .
+      context: ../../
     x-ports:
       - clowder.run:80/https
