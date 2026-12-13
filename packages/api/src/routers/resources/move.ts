@@ -67,6 +67,12 @@ export const resourceMoveRouter = {
                     : undefined;
 
             return db.transaction(async (tx) => {
+                // A move locks every resource on its cluster to rewrite references (Variables are
+                // encrypted, so SQL can't find the readers); one move per cluster at a time can't deadlock.
+                await tx.execute(
+                    sql`SELECT pg_advisory_xact_lock(hashtextextended('clowder/move/' || (SELECT cluster_id FROM projects WHERE id = ${input.projectId}), 0))`,
+                );
+
                 const rows = await tx
                     .select({ resource: resources, clusterId: projects.clusterId })
                     .from(resources)
@@ -188,7 +194,6 @@ export const resourceMoveRouter = {
 
                 // Resources elsewhere in the project that referenced the service follow it too, before
                 // an emptied source is removed, which refuses while anything still references it.
-                // Variables are encrypted, so every resource on the cluster is read and the loop skips non-readers.
                 const readers = await tx
                     .select({
                         id: resources.id,

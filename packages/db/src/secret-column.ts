@@ -82,7 +82,10 @@ const VARIABLES = "resource-variables";
  * deployment's copy: encrypted with APP_SECRET when it is set, like `encryptedText`.
  */
 export const encryptVariables = (env: string) =>
-    process.env.APP_SECRET ? encryptColumnValue(VARIABLES, env, "clowder") : env;
+    // Already-encrypted text is stored as it is, so a raw read written back isn't encrypted twice.
+    process.env.APP_SECRET && !isEncryptedColumnValue(env)
+        ? encryptColumnValue(VARIABLES, env, "clowder")
+        : env;
 
 /** Stored Variables as plain text; values saved before encryption read back as they are. */
 export const decryptVariables = (stored: string) =>
@@ -90,11 +93,14 @@ export const decryptVariables = (stored: string) =>
 
 const settingsSchema = v.nullable(v.looseObject({ env: v.optional(v.string()) }));
 
+const withEnv = v.looseObject({ env: v.string() });
+
 /** A resource's `settings`: its Variables in `env`, plus per-type options like `prefixNames`. */
 export type ResourceSettings = v.InferOutput<typeof settingsSchema>;
 
 const mapEnv = (settings: ResourceSettings, map: (env: string) => string): ResourceSettings =>
-    settings?.env === undefined ? settings : { ...settings, env: map(settings.env) };
+    // Settings without a string `env`, like `{"env": null}`, pass as they are; `resourceEnv` reads them as empty.
+    v.is(withEnv, settings) ? { ...settings, env: map(settings.env) } : settings;
 
 /**
  * `resources.settings`: jsonb whose `env`, the resource's Variables, is encrypted at rest. Raw
@@ -106,9 +112,6 @@ export function resourceSettings(name: string) {
         toDriver: (settings) => JSON.stringify(mapEnv(settings, encryptVariables)),
         // node-postgres parses jsonb already; a string only arrives through other drivers.
         fromDriver: (stored) =>
-            mapEnv(
-                v.parse(settingsSchema, v.is(v.string(), stored) ? JSON.parse(stored) : stored),
-                decryptVariables,
-            ),
+            mapEnv(v.is(v.string(), stored) ? JSON.parse(stored) : stored, decryptVariables),
     })(name);
 }

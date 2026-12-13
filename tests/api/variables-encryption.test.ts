@@ -130,6 +130,7 @@ describe("Variables encrypted at rest (PostgreSQL)", () => {
             resourceId,
             name: "DeployResource",
             jobId: deploymentId,
+            status: "ready",
         });
         await db
             .insert(resourceDeploymentInputs)
@@ -148,6 +149,15 @@ describe("Variables encrypted at rest (PostgreSQL)", () => {
             .where(eq(resourceDeploymentInputs.deploymentId, deploymentId));
 
         expect(copy?.env).toBe("DB_PASSWORD=hunter2\n");
+
+        // The deployed copy decrypts through the graph's subqueries, so nothing shows as undeployed.
+        const graph = await client.getProjectGraph({ projectId });
+
+        expect(graph.resources.find(({ id }) => id === resourceId)?.changed).toBe(false);
+        expect((await client.getPendingChanges({ projectId, resourceId })).env).toEqual({
+            live: "DB_PASSWORD=hunter2\n",
+            next: "DB_PASSWORD=hunter2\n",
+        });
     });
 
     it("keeps other settings writable without touching the Variables", async () => {
@@ -160,6 +170,21 @@ describe("Variables encrypted at rest (PostgreSQL)", () => {
         expect((await client.getResource({ projectId, resourceId })).settings).toEqual({
             env: "A=1\n",
             prefixNames: false,
+        });
+    });
+
+    it("reads settings without a string env as they are", async () => {
+        const id = randomUUID();
+
+        await db.$client.query(
+            `INSERT INTO resources (id, project_id, name, slug, spec, settings, created_at, updated_at)
+             VALUES ($1, $2, 'odd', 'odd-p2m8q4', 'services: {}', '{"env": null, "prefixNames": true}', now(), now())`,
+            [id, projectId],
+        );
+
+        expect((await client.getResource({ projectId, resourceId: id })).settings).toEqual({
+            env: null,
+            prefixNames: true,
         });
     });
 });
