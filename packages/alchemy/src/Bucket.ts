@@ -1,9 +1,10 @@
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
+import * as Clowder from "@distilled.cloud/clowder";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers";
-import { ClowderApiError, orUndefined, request, waitUntil } from "./Client";
+import { ClowderApiError, orUndefined, waitUntil } from "./Client";
 
 export interface BucketProps {
     /** The project's id. Changing it replaces the bucket. */
@@ -30,11 +31,7 @@ export interface BucketAttributes {
     quota: number | null;
 }
 
-type ApiBucket = Omit<BucketAttributes, "bucketId"> & {
-    id: string;
-    status: "provisioning" | "ready" | "failed" | "deleting";
-    error: string | null;
-};
+type ApiBucket = Clowder.GetBucketResponse;
 
 /**
  * An S3 bucket Clowder provisions from an S3 connection. Applies wait until it is ready.
@@ -63,12 +60,11 @@ const attributes = (bucket: ApiBucket): BucketAttributes => ({
     quota: bucket.quota,
 });
 
-const get = (bucketId: string) =>
-    request<ApiBucket>("GET", `/buckets/${bucketId}`).pipe(orUndefined);
+const get = (bucketId: string) => Clowder.getBucket({ bucketId }).pipe(orUndefined);
 
 const waitUntilReady = Effect.fn(function* (bucketId: string) {
     const bucket = yield* waitUntil(
-        request<ApiBucket>("GET", `/buckets/${bucketId}`),
+        Clowder.getBucket({ bucketId }),
         ({ status }) => status !== "provisioning",
         "10 minutes",
     );
@@ -85,7 +81,7 @@ const waitUntilReady = Effect.fn(function* (bucketId: string) {
 
 // Deletes the bucket at its provider in the background; it is gone once GET is a 404.
 const remove = Effect.fn(function* (bucketId: string) {
-    const deleted = yield* request("DELETE", `/buckets/${bucketId}`).pipe(orUndefined);
+    const deleted = yield* Clowder.deleteBucket({ bucketId }).pipe(orUndefined);
 
     if (deleted === undefined) return;
 
@@ -106,11 +102,12 @@ const remove = Effect.fn(function* (bucketId: string) {
 const setQuota = Effect.fn(function* (bucket: ApiBucket, quota: number | null) {
     if (bucket.quota === quota) return bucket;
 
-    return yield* request<ApiBucket>("PATCH", `/buckets/${bucket.id}`, { quota });
+    return yield* Clowder.updateBucket({ bucketId: bucket.id, quota });
 });
 
 const create = Effect.fn(function* (props: BucketProps) {
-    const { id } = yield* request<ApiBucket>("POST", `/projects/${props.projectId}/buckets`, {
+    const { id } = yield* Clowder.createBucket({
+        projectId: props.projectId,
         connectionId: props.connectionId,
         name: props.name,
         bucket: props.bucket,

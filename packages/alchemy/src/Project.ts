@@ -1,9 +1,10 @@
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
+import * as Clowder from "@distilled.cloud/clowder";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers";
-import { orUndefined, request } from "./Client";
+import { orUndefined } from "./Client";
 
 export interface ProjectProps {
     name: string;
@@ -18,8 +19,6 @@ export interface ProjectAttributes {
     description: string | null;
     clusterId: string;
 }
-
-type ApiProject = { id: string; name: string; description: string | null; clusterId: string };
 
 /**
  * A Clowder project: a group of resources deployed to one cluster.
@@ -39,15 +38,14 @@ export type Project = Resource<
 
 export const Project = Resource<Project>("Clowder.Project");
 
-const attributes = (project: ApiProject): ProjectAttributes => ({
+const attributes = (project: Clowder.GetProjectResponse): ProjectAttributes => ({
     projectId: project.id,
     name: project.name,
     description: project.description,
     clusterId: project.clusterId,
 });
 
-const get = (projectId: string) =>
-    request<ApiProject>("GET", `/projects/${projectId}`).pipe(orUndefined);
+const get = (projectId: string) => Clowder.getProject({ projectId }).pipe(orUndefined);
 
 export const ProjectProvider = () =>
     Provider.succeed(
@@ -68,7 +66,7 @@ export const ProjectProvider = () =>
 
                 if (!observed)
                     return attributes(
-                        yield* request<ApiProject>("POST", "/projects", {
+                        yield* Clowder.createProject({
                             name: news.name,
                             description: news.description,
                             clusterId: news.clusterId,
@@ -82,7 +80,8 @@ export const ProjectProvider = () =>
                     return attributes(observed);
 
                 return attributes(
-                    yield* request<ApiProject>("PATCH", `/projects/${observed.id}`, {
+                    yield* Clowder.updateProject({
+                        projectId: observed.id,
                         name: news.name,
                         description: news.description ?? null,
                     }),
@@ -91,7 +90,7 @@ export const ProjectProvider = () =>
             // Removes every resource of the project from its cluster, then the volumes they left behind
             // (with their data), then the project.
             delete: Effect.fn(function* ({ output }) {
-                yield* request("DELETE", `/projects/${output.projectId}`).pipe(orUndefined);
+                yield* Clowder.deleteProject({ projectId: output.projectId }).pipe(orUndefined);
             }),
             read: Effect.fn(function* ({ output }) {
                 if (!output?.projectId) return undefined;
@@ -100,7 +99,7 @@ export const ProjectProvider = () =>
                 return project && attributes(project);
             }),
             list: Effect.fn(function* () {
-                const projects = yield* request<ApiProject[]>("GET", "/projects");
+                const projects = yield* Clowder.listProjects({});
 
                 return projects.map(attributes);
             }),

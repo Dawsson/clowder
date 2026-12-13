@@ -46,6 +46,7 @@
         "@clowder/s3": "workspace:*",
         "@clowder/uncloud": "workspace:*",
         "@clowder/workflows": "workspace:*",
+        "@distilled.cloud/clowder": "catalog:",
         "@effect/platform-node": "4.2.1",
         "@effect/vitest": "4.2.1",
         "@orpc/client": "catalog:",

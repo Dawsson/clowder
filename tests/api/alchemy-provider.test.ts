@@ -3,12 +3,13 @@ import { createServer, type Server } from "node:http";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Clowder from "@clowder-run/alchemy";
 import * as Drift from "alchemy/Drift";
-import { ClowderCredentials } from "@clowder-run/alchemy/Client";
+import * as ClowderSdk from "@distilled.cloud/clowder";
 import { composeSpec } from "@clowder-run/alchemy/Container";
 import { clusters, deployments, projects, resources } from "@clowder/db/schema/index";
 import * as runtime from "@clowder/workflows/runtime";
 import { eq, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { afterAll, beforeAll, expect, test as plainTest, vi } from "vite-plus/test";
@@ -451,7 +452,7 @@ test.provider(
         Effect.gen(function* () {
             const error = yield* stack.deploy(app({ spec: "services: [nope" })).pipe(Effect.flip);
 
-            expect(String(error)).toContain("400");
+            expect(String(error)).toContain("BadRequest: Invalid compose YAML");
 
             expect(yield* webRows).toEqual([]);
 
@@ -466,9 +467,12 @@ test.provider(
         Effect.gen(function* () {
             const created = yield* stack.deploy(app());
 
-            const credentials = Layer.succeed(
-                ClowderCredentials,
-                Effect.succeed({ url: process.env.CLOWDER_URL!, apiKey: Redacted.make(apiKey) }),
+            const credentials = Layer.mergeAll(
+                FetchHttpClient.layer,
+                ClowderSdk.credentials({
+                    url: process.env.CLOWDER_URL!,
+                    apiKey: Redacted.make(apiKey),
+                }),
             );
 
             const listed = yield* Effect.gen(function* () {

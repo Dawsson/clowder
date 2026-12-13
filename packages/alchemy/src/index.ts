@@ -2,7 +2,7 @@ export * from "./Bucket";
 
 export type { ContainerProps, Healthcheck, Port, Volume } from "./Container";
 
-export { ClowderApiError, ClowderNotFound } from "./Client";
+export { ClowderApiError } from "./Client";
 
 export * from "./Project";
 
