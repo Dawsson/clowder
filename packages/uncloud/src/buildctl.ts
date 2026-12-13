@@ -103,7 +103,10 @@ export function railpackOptions(
         // Railpack reads these as build arguments only.
         `--opt=build-arg:cache-key=${cacheKey}`,
         `--opt=build-arg:secrets-hash=${secretsHash(secrets)}`,
-        ...Object.keys(secrets).map((key) => `--secret=id=${key},env=${SECRET_ENV}${key}`),
+        // Railpack's plan only asks for variables with a value, and buildctl may refuse an empty one.
+        ...Object.entries(secrets).flatMap(([key, value]) =>
+            value ? [`--secret=id=${key},env=${SECRET_ENV}${key}`] : [],
+        ),
     ];
 }
 

@@ -190,3 +190,12 @@ describe("setEnvVariable with literal", () => {
         expect(setEnvVariable("", "HASH", hash!.value, "HASH", true)).toBe("HASH='$2b$12$abc'\n");
     });
 });
+
+describe("parsePastedVariables quotes", () => {
+    it("keeps a .env single quote, but not YAML's, which Compose still interpolates", () => {
+        const [env, yaml] = parsePastedVariables("HASH='$2b$x'\nURL: '${HOST}/x'\n");
+
+        expect(env).toMatchObject({ key: "HASH", value: "$2b$x", quote: "'" });
+        expect(yaml).toMatchObject({ key: "URL", value: "${HOST}/x", quote: undefined });
+    });
+});

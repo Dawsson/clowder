@@ -223,21 +223,28 @@ export function parsePastedVariables(text: string) {
         return next !== undefined && indent(next) > indent(lines[index] ?? "");
     };
 
-    return parseEnvLines(
-        lines
-            .map((line, index) =>
-                quoted.has(index)
-                    ? line
-                    : line
-                          .replace(/^\s*-\s+(?=[^\s=#][^=]*=)/u, "")
-                          .replace(
-                              /^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:(?:[ \t]+(?=\S)|[ \t]*$)/u,
-                              (match, key: string) =>
-                                  !line.slice(match.length).trim() && opensSection(index)
-                                      ? match
-                                      : `${key}=`,
-                          ),
-            )
-            .join("\n"),
+    // Lines rewritten from YAML: its quotes only delimit a string, which Compose still interpolates.
+    const rewritten = new Set<number>();
+
+    const converted = lines
+        .map((line, index) => {
+            if (quoted.has(index)) return line;
+
+            const next = line
+                .replace(/^\s*-\s+(?=[^\s=#][^=]*=)/u, "")
+                .replace(
+                    /^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:(?:[ \t]+(?=\S)|[ \t]*$)/u,
+                    (match, key: string) =>
+                        !line.slice(match.length).trim() && opensSection(index) ? match : `${key}=`,
+                );
+
+            if (next !== line) rewritten.add(index);
+
+            return next;
+        })
+        .join("\n");
+
+    return parseEnvLines(converted).map((entry) =>
+        rewritten.has(entry.start) ? { ...entry, quote: undefined } : entry,
     );
 }
