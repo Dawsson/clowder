@@ -209,7 +209,7 @@ export const resourceGraphRouter = {
                               gitSource.repositoryUrl,
                               gitSource.branch,
                           ),
-                          gitSource.path,
+                          gitSource,
                           resource.draftSpec ?? "",
                       )
                     : {};

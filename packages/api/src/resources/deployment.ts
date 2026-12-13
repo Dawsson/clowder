@@ -37,17 +37,18 @@ export function configFilePath(composePath: string, file: string) {
 
 /**
  * Reads the relative `configs.*.file` paths of `compose` (or just `files`) from Git, resolved
- * against the Compose file's directory. Call before locking the resource row: it fetches the branch.
+ * against the directory of the source's Compose file. Call before locking the resource row: it
+ * fetches the branch.
  */
 export async function readComposeConfigFiles(
     repo: GitRepository,
-    composePath: string,
+    source: { path: string; app?: boolean },
     compose: string,
     files = composeConfigFiles(compose),
 ): Promise<Record<string, string>> {
     if (files.length === 0) return {};
 
-    const paths = new Map(files.map((file) => [file, configFilePath(composePath, file)]));
+    const paths = new Map(files.map((file) => [file, configFilePath(composePath(source), file)]));
 
     let contents: Record<string, string>;
 

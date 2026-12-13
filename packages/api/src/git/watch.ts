@@ -10,7 +10,7 @@ import {
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
 import { and, eq, sql } from "drizzle-orm";
 
-import { composePath, type GitFileSnapshot, readGitHead, readGitSources } from "./index";
+import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
 import {
     deploymentSource,
     insertResourceDeployment,
@@ -110,7 +110,7 @@ async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "p
             if (file instanceof Error) throw file;
 
             const deploymentId = await syncResource(db, item, file, trigger, async (content) =>
-                readComposeConfigFiles(repo, composePath(item.resource.gitSource!), content),
+                readComposeConfigFiles(repo, item.resource.gitSource!, content),
             );
 
             // The deployment row is the durable outbox if enqueue is temporarily unavailable.

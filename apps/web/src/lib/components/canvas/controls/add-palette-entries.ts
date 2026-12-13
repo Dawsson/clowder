@@ -290,14 +290,15 @@ export function composeEntries(
     const paths = kubernetes
         ? manifestPaths(files)
         : [
-              ".",
+              // Not `.`, which comes back here when Compose files sit deeper.
+              "./",
               ...files.filter((path) => composeFileNames.has(path.split("/").at(-1) ?? "")),
               ...files.filter((path) => dockerfileName.test(path.split("/").at(-1) ?? "")),
           ];
 
     return paths.map((path) => ({
         id: path,
-        label: path === "." ? "Repository root" : path,
+        label: path === "./" ? "Repository root" : path,
         description: undefined,
         logo: null,
         icon: Layers,

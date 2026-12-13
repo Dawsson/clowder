@@ -164,9 +164,10 @@ const APP_PORT = 8080;
 
 /**
  * The Compose file of an app source: one service named after the repository, built from `path`,
- * a Dockerfile or a directory, on HTTPS at the port it sets as `PORT`.
+ * a Dockerfile or a directory, listening on the port it sets as `PORT`. With `ingress`, that port
+ * is on HTTPS at the cluster's reserved domain, which a port without a hostname needs.
  */
-export function appCompose(repositoryUrl: string, path: string, isFile: boolean) {
+export function appCompose(repositoryUrl: string, path: string, isFile: boolean, ingress: boolean) {
     const repository =
         repositoryUrl
             .replace(/\.git$/u, "")
@@ -182,7 +183,7 @@ export function appCompose(repositoryUrl: string, path: string, isFile: boolean)
             [nameComponent(repository)]: {
                 build,
                 environment: { PORT: String(APP_PORT) },
-                "x-ports": [buildHttpSpec(null, APP_PORT, "https")],
+                ...(ingress && { "x-ports": [buildHttpSpec(null, APP_PORT, "https")] }),
             },
         },
     });

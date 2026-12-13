@@ -1,11 +1,12 @@
 import { posix } from "node:path";
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
-import { resources } from "@clowder/db/schema/index";
+import { clusters, projects, resources } from "@clowder/db/schema/index";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { organizationProcedure, requireAuth, resourceMiddleware } from "../..";
+import { clusterUc, organizationProcedure, requireAuth, resourceMiddleware } from "../..";
+import { unwrap } from "@clowder/uncloud";
 import { appCompose } from "@clowder/uncloud/build-spec";
 import { formatComposeFile } from "@clowder/uncloud/compose";
 import {
@@ -43,18 +44,21 @@ export const resourceEditInput = {
 
 const resourceEditSchema = v.object(resourceEditInput);
 
+// The names a directory's Compose file goes by, in the order Compose picks them.
+const composeFileNames = [
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+];
+
 export function resolveComposePath(path: string, files: string[]): string {
     const directory = path === "." ? "" : validateGitPath(path.replace(/\/$/, ""));
 
     if (files.includes(directory)) return directory;
     const prefix = directory ? `${directory}/` : "";
 
-    for (const filename of [
-        "compose.yaml",
-        "compose.yml",
-        "docker-compose.yml",
-        "docker-compose.yaml",
-    ]) {
+    for (const filename of composeFileNames) {
         if (files.includes(`${prefix}${filename}`)) return `${prefix}${filename}`;
     }
 
@@ -64,13 +68,19 @@ export function resolveComposePath(path: string, files: string[]): string {
     });
 }
 
+/** A path as the repository names it: `./api/` is `api`, and `./` the root, `.`. */
+export const gitTarget = (path: string) =>
+    path.replace(/^(?:\.\/)+/u, "").replace(/\/+$/u, "") || ".";
+
 /**
  * What a Git path deploys: a Compose file, or else the repository as the app, built from the
  * Dockerfile it names or from a directory. A directory with a Compose file deploys that file; naming
- * its Dockerfile, such as `./Dockerfile`, builds that instead.
+ * its Dockerfile, such as `./Dockerfile`, builds that instead. A bare `.`, how the dashboard first
+ * adds a repository, finds nothing when the root has neither while Compose files sit deeper, so the
+ * dashboard lists them to pick from; `./` builds the root regardless.
  */
 export function resolveGitSource(path: string, files: string[]) {
-    const target = path.replace(/^(?:\.\/)+/u, "").replace(/\/+$/u, "") || ".";
+    const target = gitTarget(path);
 
     // Any other file than YAML is a Dockerfile, such as `Dockerfile` or `docker/web.Dockerfile`.
     if (files.includes(target) && !/\.ya?ml$/iu.test(target))
@@ -81,9 +91,15 @@ export function resolveGitSource(path: string, files: string[]) {
     } catch (error) {
         const prefix = target === "." ? "" : `${target}/`;
 
+        const nestedCompose =
+            path === "." &&
+            !files.includes("Dockerfile") &&
+            files.some((file) => composeFileNames.includes(posix.basename(file)));
+
         if (
             !(error instanceof ORPCError && error.code === "NOT_FOUND") ||
-            !files.some((file) => file.startsWith(prefix))
+            !files.some((file) => file.startsWith(prefix)) ||
+            nestedCompose
         )
             throw error;
 
@@ -149,12 +165,38 @@ export function validateCompose(spec: string) {
     }
 }
 
-/** Reads a Compose file, or for a `manifests` resource its manifests, as a new Git source. */
+/** Whether the project's cluster has reserved a domain; false when its sidecar doesn't answer. */
+async function hasClusterDomain(db: Database, projectId: string) {
+    const [cluster] = await db
+        .select({
+            sidecarUrl: clusters.sidecarUrl,
+            sidecarToken: clusters.sidecarToken,
+            sidecarCertificate: clusters.sidecarCertificate,
+        })
+        .from(projects)
+        .innerJoin(clusters, eq(projects.clusterId, clusters.id))
+        .where(eq(projects.id, projectId));
+
+    const uc = cluster && clusterUc(cluster);
+
+    if (!uc) return false;
+
+    return unwrap(uc.GET("/api/v1/cluster/domain")).then(
+        () => true,
+        () => false,
+    );
+}
+
+/**
+ * Reads a Compose file, or for a `manifests` resource its manifests, as a new Git source in
+ * `projectId`, which an app source's Compose file needs to know its cluster's domain.
+ */
 export async function loadGitSource(
     db: Database,
     organizationId: string,
     source: v.InferOutput<typeof gitSourceInput>,
     manifests: boolean,
+    projectId: string,
 ) {
     const repo = await getGitConnection(
         db,
@@ -179,7 +221,9 @@ export async function loadGitSource(
     if (!app) validateSpec(file.content, manifests);
 
     return {
-        draftSpec: app ? appCompose(repo.url, path, resolved.dockerfile) : file.content,
+        draftSpec: app
+            ? appCompose(repo.url, path, resolved.dockerfile, await hasClusterDomain(db, projectId))
+            : file.content,
         draftConfigFiles: null,
         gitConnectionId: source.connectionId,
         gitSource: {
@@ -269,6 +313,7 @@ export const resourceGitRouter = {
                 organizationId,
                 input,
                 resource.type === "manifests",
+                input.projectId,
             );
 
             return db.transaction(async (tx) => {

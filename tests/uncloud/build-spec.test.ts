@@ -94,7 +94,7 @@ services:
 describe("appCompose", () => {
     it("builds a directory as one service named after the repository, on HTTPS at its PORT", () => {
         expect(
-            parse(appCompose("git@git.example.com:acme/My_Shop.git", "apps/api", false)),
+            parse(appCompose("git@git.example.com:acme/My_Shop.git", "apps/api", false, true)),
         ).toEqual({
             services: {
                 "my-shop": {
@@ -111,11 +111,13 @@ describe("appCompose", () => {
             "https://git.example.com/acme/shop",
             "docker/web.Dockerfile",
             true,
+            false,
         );
 
-        expect(parse(compose).services.shop.build).toEqual({
-            context: "docker",
-            dockerfile: "web.Dockerfile",
+        expect(parse(compose).services.shop).toEqual({
+            build: { context: "docker", dockerfile: "web.Dockerfile" },
+            // Without a reserved domain, a port without a hostname couldn't deploy.
+            environment: { PORT: "8080" },
         });
         expect(composeBuilds(compose)).toMatchObject([
             { service: "shop", context: "docker", dockerfile: "web.Dockerfile", railpack: false },

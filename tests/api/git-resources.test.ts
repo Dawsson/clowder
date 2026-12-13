@@ -132,6 +132,19 @@ describe("Git source resolution", () => {
         expect(resolveGitSource(".", ["package.json"])).toMatchObject({ path: ".", app: true });
     });
 
+    it("leaves a bare . unresolved when Compose files sit deeper, unless the root has a Dockerfile", () => {
+        const nested = ["README.md", "umami/compose.yaml"];
+
+        expect(() => resolveGitSource(".", nested)).toThrow(
+            expect.objectContaining({ code: "NOT_FOUND" }),
+        );
+        expect(resolveGitSource("./", nested)).toMatchObject({ path: ".", app: true });
+        expect(resolveGitSource(".", [...nested, "Dockerfile"])).toMatchObject({
+            path: ".",
+            app: true,
+        });
+    });
+
     it("refuses a directory or file the repository doesn't have", () => {
         for (const path of ["missing", "missing.yaml", "web/src/index"])
             expect(() => resolveGitSource(path, files)).toThrow(
@@ -1935,7 +1948,8 @@ describe("Git connections/resources (PostgreSQL)", () => {
             { context: memberContext },
         );
 
-        const compose = appCompose(repositoryUrl, ".", false);
+        // The test cluster has no sidecar to reserve a domain.
+        const compose = appCompose(repositoryUrl, ".", false, false);
 
         expect(imported).toMatchObject({
             draftSpec: compose,
@@ -3009,7 +3023,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
         });
 
         it("moves an app source to a push without replacing its Compose file", async () => {
-            const compose = appCompose(repositoryUrl, "api", false);
+            const compose = appCompose(repositoryUrl, "api", false, false);
             const { gitSource } = await storedResource();
 
             await db

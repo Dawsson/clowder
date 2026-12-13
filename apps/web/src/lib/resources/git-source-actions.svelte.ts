@@ -94,7 +94,9 @@ export class GitSourceActions {
             this.savedSpec !== null &&
             !(await this.#confirm(
                 "Replace the Compose draft?",
-                "The Git version replaces the saved draft.",
+                action === "source"
+                    ? "The new source replaces the saved draft, and its edits."
+                    : "The Git version replaces the saved draft.",
                 "Replace",
             ))
         )

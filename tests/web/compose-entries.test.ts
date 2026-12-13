@@ -33,6 +33,7 @@ describe("composeEntries", () => {
             "docker/web.Dockerfile",
             "api/Dockerfile.prod",
         ]);
+        expect(entries[0]?.target).toMatchObject({ create: { git: { path: "./" } } });
         expect(entries[1]?.target).toEqual({
             create: {
                 name: "infrastructure",
