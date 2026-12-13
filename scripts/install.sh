@@ -181,19 +181,40 @@ choose_address() {
         note "Address: $APP_URL (edit APP_URL in that file to change it)"
         return
     fi
-    note "Choose the domain you'll open Clowder at. Caddy gets a trusted HTTPS certificate for it,"
-    note "so the server must be reachable from the internet on ports 80 and 443."
-    note "  1. The cluster's free domain from Uncloud DNS, e.g. clowder.x9tx94.uncld.dev."
+    note "Caddy gets a trusted HTTPS certificate for Clowder's domain, so the server must be"
+    note "reachable from the internet on ports 80 and 443."
+    # 'uc machine init' reserves a new cluster's domain, so it's only known once the cluster exists.
+    local domain="<id>.uncld.dev"
+    if [ -z "$SSH_TARGET" ]; then
+        domain=$(cluster_domain)
+        if [ -z "$domain" ]; then
+            note "This cluster has no Uncloud DNS domain ('uc dns reserve' and 'uc caddy deploy' add one), so enter your own."
+            ask_own_domain
+            return
+        fi
+    fi
+    note "  1. The cluster's free domain from Uncloud DNS: clowder.$domain."
     note "     Uncloud points it at the cluster for you."
     note "  2. Your own domain, e.g. clowder.example.com. You point it at the server."
     while true; do
         prompt "Enter 1 or 2" "1"
         case "$ANSWER" in
-            1) use_cluster_domain && return ;;
-            2) break ;;
+            1) break ;;
+            2)
+                ask_own_domain
+                return
+                ;;
             *) note "Enter 1 for the Uncloud domain or 2 for your own." ;;
         esac
     done
+    if [ -n "$SSH_TARGET" ]; then
+        USE_CLUSTER_DOMAIN=1
+    else
+        APP_URL=clowder.$domain
+    fi
+}
+
+ask_own_domain() {
     while true; do
         prompt "Domain, e.g. clowder.example.com"
         APP_URL=$(normalize_domain "$ANSWER")
@@ -203,22 +224,7 @@ choose_address() {
 }
 
 cluster_domain() {
-    "$UC" dns show 2>/dev/null | tail -n 1
-}
-
-use_cluster_domain() {
-    # 'uc machine init' reserves the domain, so it's only known once the cluster exists.
-    if [ -n "$SSH_TARGET" ]; then
-        USE_CLUSTER_DOMAIN=1
-        return
-    fi
-    local domain
-    domain=$(cluster_domain)
-    if [ -z "$domain" ]; then
-        note "This cluster has no domain. Reserve one with 'uc dns reserve', point it at Caddy with 'uc caddy deploy', then run this script again. Or enter 2 to use your own domain."
-        return 1
-    fi
-    APP_URL=clowder.$domain
+    "$UC" dns show 2>/dev/null | tail -n 1 || true
 }
 
 confirm_plan() {
@@ -297,6 +303,9 @@ init_cluster() {
     fi
     printf '\n'
     notice "The cluster was created, but uc reported an error afterwards (see above)."
+    if [ -n "$USE_CLUSTER_DOMAIN" ]; then
+        notice "If uc couldn't update the DNS records, the Uncloud domain won't open Clowder until the server is reachable on ports 80 and 443 and you run 'uc caddy deploy'."
+    fi
     confirm "Deploy Clowder to the new cluster anyway?" y ||
         stop "The cluster is ready. Run this script again when you want to deploy Clowder."
 }
