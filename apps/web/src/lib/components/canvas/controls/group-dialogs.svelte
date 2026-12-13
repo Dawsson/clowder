@@ -16,7 +16,7 @@
     } from "$lib/components/ui/dialog";
     import { Input } from "$lib/components/ui/input";
     import { client, orpc, queryClient } from "$lib/api/orpc";
-    import { getCanvasActions, type GroupAction } from "../context";
+    import type { GroupAction } from "../context";
     import type { CanvasGroup, CanvasResource } from "../graph";
     import TransferDialog from "./transfer-dialog.svelte";
 
@@ -31,22 +31,18 @@
         projectId: string;
         /** Undefined closes every dialog. */
         action: GroupAction | undefined;
-        /** The frame whose menu opened rename or an icon dialog. */
+        /** The frame whose menu opened an icon dialog. */
         group: CanvasGroup | undefined;
-        /** The card whose menu opened rename, a new group or a transfer. */
+        /** The card whose menu opened a new group or a transfer. */
         resource: CanvasResource | undefined;
         /** The resources in `group`, for a group transfer. */
         members: CanvasResource[];
         onclose: () => void;
     } = $props();
 
-    const actions = getCanvasActions();
-
-    // Rename edits the group's or the resource's name; New group names the group it creates around the resource.
+    // Rename happens in place on the frame or in the settings; only a new group is named here.
     const naming = $derived(
-        (action === "rename" &&
-            (group !== undefined || resource !== undefined)) ||
-            (action === "new-group" && resource !== undefined),
+        action === "new-group" && resource !== undefined,
     );
 
     let name = $state("");
@@ -55,20 +51,8 @@
 
     let error = $state("");
 
-    // Kept while the dialog fades out, when `action` is already cleared.
-    let renaming = $state(false);
-
-    let renamed = $state("");
-
     $effect(() => {
-        if (action === "rename") {
-            renamed = group?.name ?? resource?.name ?? "";
-            name = renamed;
-            renaming = true;
-        } else if (action === "new-group") {
-            name = "";
-            renaming = false;
-        }
+        if (naming) name = "";
     });
 
     async function refresh() {
@@ -100,16 +84,7 @@
         error = "";
 
         try {
-            if (action === "rename" && group)
-                await client.resources.updateGroup({
-                    projectId,
-                    groupId: group.id,
-                    name: name.trim(),
-                    icon: group.icon ?? undefined,
-                });
-            else if (action === "rename" && resource)
-                await actions.rename(resource.id, name.trim());
-            else if (resource)
+            if (resource)
                 await client.resources.createGroup({
                     projectId,
                     name: name.trim(),
@@ -146,16 +121,12 @@
             }}
         >
             <DialogHeader>
-                <DialogTitle>
-                    {renaming ? `Rename ${renamed}` : "New group"}
-                </DialogTitle>
+                <DialogTitle>New group</DialogTitle>
             </DialogHeader>
             <DialogPanel class="space-y-3">
                 <Input
                     bind:value={name}
-                    aria-label={group || action === "new-group"
-                        ? "Group name"
-                        : "Resource name"}
+                    aria-label="Group name"
                     placeholder="Backend"
                     maxlength={100}
                     autofocus
@@ -179,7 +150,7 @@
                     loading={saving}
                     disabled={saving || !name.trim()}
                 >
-                    {renaming ? "Save" : "Create"}
+                    Create
                 </Button>
             </DialogFooter>
         </form>

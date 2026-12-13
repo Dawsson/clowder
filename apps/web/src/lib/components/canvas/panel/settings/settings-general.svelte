@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Button } from "$lib/components/ui/button";
+    import { Input } from "$lib/components/ui/input";
     import { getCanvasActions } from "../../context";
     import type { CanvasResource } from "../../graph";
     import SettingsTitle from "./settings-title.svelte";
@@ -17,24 +18,69 @@
     } = $props();
 
     const actions = getCanvasActions();
+
+    // The name being typed after Rename; null when not editing.
+    let draft = $state<string | null>(null);
+
+    // Shown until the rename is saved and refetched, so the old name doesn't flash back.
+    let saving = $state<string | null>(null);
+
+    function commit() {
+        const name = draft?.trim();
+
+        draft = null;
+
+        if (!name) return;
+
+        saving = name;
+        void actions
+            .rename(resource.id, name)
+            .finally(() => (saving = null));
+    }
 </script>
 
 <div>
     <SettingsTitle text={"Name"} />
-    <div
-        class="mt-3 flex items-center gap-3 rounded-md bg-muted/60 px-4 py-3"
-    >
-        <span class="min-w-0 flex-1 truncate">
-            {resource.name}
-        </span>
-        <Button
-            size="sm"
-            variant="outline"
-            onclick={() => actions.edit("rename", resource.id)}
+    {#if draft === null}
+        <div
+            class="mt-3 flex items-center gap-3 rounded-md bg-muted/60 px-4 py-3"
         >
-            Rename
-        </Button>
-    </div>
+            <span class="min-w-0 flex-1 truncate">
+                {saving ?? resource.name}
+            </span>
+            <Button
+                size="sm"
+                variant="outline"
+                onclick={() => (draft = resource.name)}
+            >
+                Rename
+            </Button>
+        </div>
+    {:else}
+        <form
+            class="mt-3 flex items-center gap-2"
+            onsubmit={(event) => {
+                event.preventDefault();
+                commit();
+            }}
+        >
+            <Input
+                bind:value={draft}
+                aria-label="Resource name"
+                maxlength={100}
+                autofocus
+                onkeydown={(event: KeyboardEvent) => {
+                    if (event.key !== "Escape") return;
+                    // Kept from the panel, whose Escape closes it.
+                    event.stopPropagation();
+                    draft = null;
+                }}
+            />
+            <Button type="submit" disabled={!draft.trim()}>
+                Save
+            </Button>
+        </form>
+    {/if}
 </div>
 <div>
     <SettingsTitle

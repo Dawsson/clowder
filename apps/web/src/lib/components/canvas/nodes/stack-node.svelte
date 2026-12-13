@@ -18,6 +18,7 @@
     import { orpc } from "$lib/api/orpc";
     import { containerInfo } from "$lib/resources/container-info";
     import { createQuery } from "@tanstack/svelte-query";
+    import { parseAsString, useQueryState } from "nuqs-svelte";
     import { getCanvasActions, getCanvasCluster } from "../context";
     import { frameContainers, type GroupData } from "../graph";
     import NodeHandles from "./node-handles.svelte";
@@ -62,7 +63,45 @@
     const allOnline = $derived(
         online > 0 && online === counted.length,
     );
+
+    // The menus' Rename sets `?edit=rename:<id>`, which turns the frame's name into an input.
+    const edit = useQueryState(
+        "edit",
+        parseAsString.withOptions({ shallow: true, scroll: false }),
+    );
+
+    const renaming = $derived(edit.current === `rename:${id}`);
+
+    // Shown until the rename is saved and refetched, so the old name doesn't flash back.
+    let saving = $state<string | null>(null);
+
+    function commit(input: HTMLInputElement) {
+        // Enter, then the blur of the input it unmounts: only the first saves.
+        if (!renaming) return;
+
+        const name = input.value.trim();
+
+        void edit.set(null);
+
+        if (!name || name === data.name) return;
+
+        saving = name;
+        void actions.rename(id, name).finally(() => (saving = null));
+    }
 </script>
+
+<!-- Svelte Flow cancels mousedown on the pane, so the input never blurs; any press outside it saves. -->
+<svelte:window
+    onpointerdowncapture={(event) => {
+        if (!renaming) return;
+
+        const input = document.querySelector<HTMLInputElement>(
+            `input[data-rename-frame="${id}"]`,
+        );
+
+        if (input && event.target !== input) commit(input);
+    }}
+/>
 
 <NodeHandles />
 
@@ -76,6 +115,46 @@
         />
     {:else}
         <Group class={cn(size, "shrink-0")} aria-hidden="true" />
+    {/if}
+{/snippet}
+
+{#snippet title()}
+    {#if renaming}
+        <input
+            value={data.name}
+            aria-label={data.group ? "Group name" : "Resource name"}
+            maxlength={100}
+            data-rename-frame={id}
+            {@attach (input) => {
+                // After the menu that opened it hands focus back to its trigger.
+                requestAnimationFrame(() => {
+                    input.focus();
+                    input.select();
+                });
+            }}
+            class="nodrag nopan min-w-0 flex-1 rounded-sm bg-transparent text-base font-semibold ring-1 ring-ring outline-none"
+            onblur={(event) => commit(event.currentTarget)}
+            onkeydown={(event) => {
+                // Kept from the canvas, whose Escape closes the panel.
+                event.stopPropagation();
+                if (event.key === "Enter")
+                    commit(event.currentTarget);
+                if (event.key === "Escape") void edit.set(null);
+            }}
+        />
+    {:else}
+        <p
+            class="min-w-0 flex-1 truncate text-base font-semibold"
+            title={saving ?? data.name}
+            data-renamable=""
+            ondblclick={(event) => {
+                // Keeps Svelte Flow from zooming in on the double-click.
+                event.stopPropagation();
+                void edit.set(`rename:${id}`);
+            }}
+        >
+            {saving ?? data.name}
+        </p>
     {/if}
 {/snippet}
 
@@ -175,12 +254,7 @@
     >
         <header class="flex h-[26px] min-w-0 items-center gap-3">
             {@render icon("size-6")}
-            <span
-                class="min-w-0 flex-1 truncate text-base font-semibold"
-                title={data.name}
-            >
-                {data.name}
-            </span>
+            {@render title()}
             {@render menu()}
         </header>
         <div
@@ -247,12 +321,7 @@
     >
         <header class="flex h-[26px] min-w-0 items-center gap-3">
             {@render icon("size-5")}
-            <span
-                class="min-w-0 flex-1 truncate text-base font-semibold"
-                title={data.name}
-            >
-                {data.name}
-            </span>
+            {@render title()}
             {@render menu()}
         </header>
     </div>

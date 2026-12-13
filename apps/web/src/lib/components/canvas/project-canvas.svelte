@@ -442,28 +442,36 @@
         ]);
     }
 
-    // updateDetails replaces every field, so the ones not being renamed are sent unchanged.
-    async function rename(resourceId: string, name: string) {
-        const resource = resources.find(
-            (item) => item.id === resourceId,
-        );
+    // updateDetails and updateGroup replace every field, so the ones not being renamed are sent unchanged.
+    async function rename(id: string, name: string) {
+        const group = groups.find((item) => item.id === id);
 
-        if (!resource || name === resource.name) return;
+        const resource = resources.find((item) => item.id === id);
+
+        if (name === (group ?? resource)?.name) return;
 
         try {
-            await client.resources.updateDetails({
-                projectId,
-                resourceId,
-                name,
-                description: resource.description ?? undefined,
-                icon: resource.icon ?? undefined,
-            });
+            if (group)
+                await client.resources.updateGroup({
+                    projectId,
+                    groupId: id,
+                    name,
+                    icon: group.icon ?? undefined,
+                });
+            else if (resource)
+                await client.resources.updateDetails({
+                    projectId,
+                    resourceId: id,
+                    name,
+                    description: resource.description ?? undefined,
+                    icon: resource.icon ?? undefined,
+                });
         } catch (error) {
             moveNotice = {
                 message:
                     error instanceof Error
                         ? error.message
-                        : "The resource could not be renamed.",
+                        : "It could not be renamed.",
                 warnings: [],
             };
         }
