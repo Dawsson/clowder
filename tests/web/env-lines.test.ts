@@ -167,6 +167,10 @@ describe("parsePastedVariables", () => {
     });
 
     it("keeps invalid names for the caller to refuse, and quoted lines as pasted", () => {
+        expect(read("environment:\n  FIRST: one\n  EMPTY:\n")).toEqual([
+            ["FIRST", "one"],
+            ["EMPTY", ""],
+        ]);
         expect(read("GOOD: one\n1BAD: three\n")).toEqual([
             ["GOOD", "one"],
             ["1BAD", "three"],

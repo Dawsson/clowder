@@ -203,15 +203,29 @@ export function parsePastedVariables(text: string) {
         ),
     );
 
+    const lines = text.split("\n");
+
+    const indent = (line: string) => line.length - line.trimStart().length;
+
+    // A bare `KEY:` with deeper-indented lines after it opens a section, like `environment:`.
+    const opensSection = (index: number) => {
+        const next = lines.slice(index + 1).find((line) => line.trim());
+
+        return next !== undefined && indent(next) > indent(lines[index] ?? "");
+    };
+
     return parseEnvLines(
-        text
-            .split("\n")
+        lines
             .map((line, index) =>
                 quoted.has(index)
                     ? line
                     : line
                           .replace(/^\s*-\s+(?=[^\s=#][^=]*=)/u, "")
-                          .replace(/^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:[ \t]+(?=\S)/u, "$1="),
+                          .replace(
+                              /^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:(?:[ \t]+(?=\S)|[ \t]*$)/u,
+                              (match, key: string) =>
+                                  !line.slice(match.length).trim() && opensSection(index) ? match : `${key}=`,
+                          ),
             )
             .join("\n"),
     );

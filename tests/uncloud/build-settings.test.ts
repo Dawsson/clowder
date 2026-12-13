@@ -163,3 +163,21 @@ ${environment}
         expect(railpackPortWarning("not: [yaml", "app", 80, undefined)).toBeNull();
     });
 });
+
+describe("setServiceBuildSettings with a block command", () => {
+    it("keeps an unedited block command as written", () => {
+        const block = `services:
+  web:
+    build:
+      context: .
+      x-railpack:
+        build: |
+          npm run \${BUILD_SCRIPT}
+`;
+        const saved = serviceBuildSettings(block, "web")!;
+
+        expect(setServiceBuildSettings(block, "web", { ...saved, context: "app" })).toContain(
+            "npm run ${BUILD_SCRIPT}",
+        );
+    });
+});

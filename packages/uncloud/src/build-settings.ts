@@ -103,7 +103,7 @@ export function setServiceBuildSettings(
         return [
             [
                 key,
-                command === saved?.[key] && raw !== undefined
+                command === saved?.[key].trim() && raw !== undefined
                     ? String(raw)
                     : escapeDollars(command),
             ] as const,
