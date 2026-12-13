@@ -45,15 +45,38 @@ import { s3Router } from "./routers/s3";
  * column never leaks into a response.
  */
 
-// API keys only: a session cookie is ambient, so accepting one would invite CSRF.
-const organizationProcedure = organizationScoped.use(({ context, next }) => {
-    if (!context.apiKey)
-        throw new ORPCError("UNAUTHORIZED", {
-            message: "Send a valid API key in the x-api-key header.",
-        });
+// Each route declares the errors it can return, so the spec lists them and generated SDKs
+// (distilled's among them) type them. A thrown ORPCError with a declared code is sent as declared.
+const UNAUTHORIZED = { message: "Send a valid API key in the x-api-key header." };
 
-    return next();
+const BAD_REQUEST = { message: "The request is invalid." };
+
+const NOT_FOUND = { message: "Not found." };
+
+const CONFLICT = { message: "The request conflicts with the current state." };
+
+const PRECONDITION_FAILED = { message: "The cluster isn't ready for this." };
+
+// Git reads and pushes fail with these when the Git host does.
+const BAD_GATEWAY = { message: "The cluster, Git host or S3 provider didn't answer." };
+
+const TIMEOUT = { message: "The Git host took too long to answer." };
+
+const PAYLOAD_TOO_LARGE = { message: "The Git repository exceeds Clowder's limits." };
+
+// Marks a secret for SDKs generated from the spec, which then redact it.
+const sensitive = v.metadata<Record<string, string>, { "x-sensitive": true }>({
+    "x-sensitive": true,
 });
+
+// API keys only: a session cookie is ambient, so accepting one would invite CSRF.
+const organizationProcedure = organizationScoped
+    .errors({ UNAUTHORIZED })
+    .use(({ context, next }) => {
+        if (!context.apiKey) throw new ORPCError("UNAUTHORIZED", UNAUTHORIZED);
+
+        return next();
+    });
 
 const id = v.pipe(v.string(), v.uuid());
 
@@ -73,6 +96,7 @@ const variableName = v.pipe(
 const variables = v.optional(
     v.pipe(
         v.record(variableName, v.string()),
+        sensitive,
         v.description(
             "Every Variable of the resource. Values interpolate like Compose at deploy: `${NAME}` reads another Variable and `$$` is a literal `$`.",
         ),
@@ -137,13 +161,14 @@ const resourceSchema = v.object({
     spec: v.nullable(v.string()),
     /** What the last successful deployment shipped. */
     deployedSpec: v.nullable(v.string()),
-    variables: v.record(v.string(), v.string()),
+    variables: v.pipe(v.record(v.string(), v.string()), sensitive),
     /**
      * The variables Clowder adds, like `<SERVICE>_INTERNAL_HOST` and `CLOWDER_DOMAIN`, as the
      * deployed spec (else the saved one) sees them. Read-only; a Variable of the same name wins.
      * Compose resources only.
      */
-    builtins: v.record(v.string(), v.string()),
+    // Resolved `{{ id.KEY }}` references can carry another resource's secrets.
+    builtins: v.pipe(v.record(v.string(), v.string()), sensitive),
     git: v.nullable(gitSourceSchema),
     latestDeployment: v.nullable(v.object({ id, status: deploymentStatus })),
     createdAt: v.date(),
@@ -563,6 +588,7 @@ export const publicRouter = {
                     tags: ["Clusters"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ clusterId: id }))
             .output(clusterSchema)
             .handler(async ({ context: { db, organizationId }, input }) => {
@@ -624,6 +650,7 @@ export const publicRouter = {
                     tags: ["Projects"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, PRECONDITION_FAILED })
             .input(v.object({ name, description, clusterId: id }))
             .output(projectSchema)
             .handler(async ({ context, input }) => {
@@ -645,6 +672,7 @@ export const publicRouter = {
                     tags: ["Projects"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ projectId: id }))
             .output(projectSchema)
             .handler(({ context, input }) => getPublicProject(context, input.projectId)),
@@ -659,6 +687,7 @@ export const publicRouter = {
                     tags: ["Projects"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ projectId: id, name: v.optional(name), description }))
             .output(projectSchema)
             .handler(async ({ context, input }) => {
@@ -691,6 +720,7 @@ export const publicRouter = {
                     tags: ["Projects"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, PRECONDITION_FAILED, BAD_GATEWAY })
             .input(v.object({ projectId: id }))
             .output(v.object({ id }))
             .handler(({ context, input }) =>
@@ -708,6 +738,7 @@ export const publicRouter = {
                     tags: ["Resources"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ projectId: id }))
             .output(v.array(resourceSchema))
             .handler(async ({ context, input }) => {
@@ -738,6 +769,7 @@ export const publicRouter = {
                     description: `\`spec\` is a Compose file, or manifests on a Kubernetes cluster; \`git\` reads it from a repository instead. Nothing runs until a deployment is created. ${specNote}`,
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, BAD_GATEWAY, TIMEOUT, PAYLOAD_TOO_LARGE })
             .input(
                 v.object({
                     projectId: id,
@@ -802,6 +834,7 @@ export const publicRouter = {
                     tags: ["Resources"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ resourceId: id }))
             .output(resourceSchema)
             .handler(({ context: { db, organizationId }, input }) =>
@@ -818,6 +851,7 @@ export const publicRouter = {
                     description: `Saves changes for the next deployment. Fields left out keep their value; \`git: null\` detaches the Git source, and \`variables\` replaces every Variable. Each part saves on its own, so a failed part leaves the ones before it saved. ${specNote}`,
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, BAD_GATEWAY, TIMEOUT, PAYLOAD_TOO_LARGE })
             .input(
                 v.object({
                     resourceId: id,
@@ -951,6 +985,7 @@ export const publicRouter = {
                     tags: ["Resources"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, BAD_GATEWAY })
             .input(v.object({ resourceId: id }))
             .output(v.object({ id }))
             .handler(async ({ context, input }) => {
@@ -981,6 +1016,7 @@ export const publicRouter = {
                     tags: ["Deployments"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, BAD_GATEWAY, TIMEOUT, PAYLOAD_TOO_LARGE })
             .input(v.object({ resourceId: id, recreate: v.optional(v.boolean(), false) }))
             .output(v.object({ id, status: deploymentStatus }))
             .handler(async ({ context, input }) => {
@@ -1013,6 +1049,7 @@ export const publicRouter = {
                     tags: ["Deployments"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ deploymentId: id }))
             .output(deploymentSchema)
             .handler(async ({ context: { db, organizationId }, input }) => {
@@ -1072,6 +1109,7 @@ export const publicRouter = {
                     tags: ["S3 connections"],
                 }),
             )
+            .errors({ BAD_REQUEST, CONFLICT })
             .input(v.object({ name, connection: s3ConnectionInput }))
             .output(s3ConnectionSchema)
             .handler(({ context, input }) => call(s3Router.create, input, { context })),
@@ -1085,6 +1123,7 @@ export const publicRouter = {
                     tags: ["S3 connections"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ connectionId: id }))
             .output(s3ConnectionSchema)
             .handler(({ context, input }) => getS3Connection(context, input.connectionId)),
@@ -1099,6 +1138,7 @@ export const publicRouter = {
                     tags: ["S3 connections"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
             .input(v.object({ connectionId: id, name, connection: s3ConnectionInput }))
             .output(s3ConnectionSchema)
             .handler(async ({ context, input }) => {
@@ -1117,6 +1157,7 @@ export const publicRouter = {
                     tags: ["S3 connections"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
             .input(v.object({ connectionId: id }))
             .output(v.object({ id }))
             .handler(async ({ context, input }) => {
@@ -1140,6 +1181,7 @@ export const publicRouter = {
                     tags: ["Buckets"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
             .input(
                 v.object({
                     projectId: id,
@@ -1169,6 +1211,7 @@ export const publicRouter = {
                     tags: ["Buckets"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ bucketId: id }))
             .output(bucketSchema)
             .handler(({ context, input }) =>
@@ -1185,6 +1228,7 @@ export const publicRouter = {
                     tags: ["Buckets"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, BAD_GATEWAY })
             .input(
                 v.object({
                     bucketId: id,
@@ -1218,6 +1262,7 @@ export const publicRouter = {
                     tags: ["Buckets"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
             .input(v.object({ bucketId: id }))
             .output(v.object({ id, status: v.literal("deleting") }))
             .handler(async ({ context, input }) => {
@@ -1245,6 +1290,7 @@ export const publicRouter = {
                     tags: ["Buckets"],
                 }),
             )
+            .errors({ BAD_REQUEST, NOT_FOUND })
             .input(v.object({ bucketId: id }))
             .output(v.object({ accessKey: v.string(), secretKey: v.string() }))
             .handler(async ({ context, input }) => {

@@ -49,7 +49,13 @@ describe("public API v1 (PostgreSQL)", () => {
             { prefix: "/api/v1", context },
         );
 
-        return { status: response?.status, body: await response?.json() };
+        const result = { status: response?.status, body: await response?.json() };
+
+        // An undeclared error is sent with `defined: false` and is missing from the spec, so SDKs
+        // generated from it (distilled's) can't type it. Declare it on the route with `.errors()`.
+        if (result.status! >= 400) expect(result.body).toMatchObject({ defined: true });
+
+        return result;
     }
 
     beforeAll(async () => {
@@ -558,6 +564,22 @@ describe("public API v1 (PostgreSQL)", () => {
             name: "app",
             spec: created.body.spec,
         });
+    });
+
+    it("returns the declared 502 when the Git host can't be reached", async () => {
+        const project = await request(owner, "POST", "/projects", { name: "Git", clusterId });
+
+        // `.invalid` never resolves (RFC 2606), so the host lookup fails with or without network.
+        const created = await request(owner, "POST", `/projects/${project.body.id}/resources`, {
+            name: "app",
+            git: {
+                repositoryUrl: "https://git.invalid/app.git",
+                branch: "main",
+                path: "compose.yaml",
+            },
+        });
+
+        expect(created).toMatchObject({ status: 502, body: { code: "BAD_GATEWAY" } });
     });
 
     // Providers are generated from this. Regenerate with `pnpm exec vp test run tests/api/public-api.test.ts -u`
