@@ -156,6 +156,37 @@ test.describe("resources", () => {
         ).toEqual([]);
     });
 
+    test("a service moves out of its resource's frame into a new resource", async ({ page }) => {
+        const { id: projectId } = await project(page);
+
+        const name = unique("stack");
+
+        const { id: resourceId } = await rpc(page, "resources/createResource", {
+            projectId,
+            name,
+            type: "compose",
+            compose: "services:\n  web:\n    image: nginx:alpine\n  cache:\n    image: redis\n",
+        });
+
+        await page.goto(`/projects/${projectId}`);
+
+        await page.getByRole("button", { name: `${name} options` }).click();
+        await page.getByRole("menuitem", { name: "Move service…" }).click();
+        // Several services default to the first one and a new resource.
+        await dialog(page).getByRole("button", { name: "Move", exact: true }).click();
+        await expect(dialog(page)).toHaveCount(0);
+
+        await expect
+            .poll(() =>
+                sql<{ name: string }>(
+                    "SELECT name FROM resources WHERE project_id = $1 AND id <> $2",
+                    [projectId, resourceId],
+                ),
+            )
+            .toEqual([{ name: "web" }]);
+        expect(await draftSpec(resourceId)).not.toContain("web:");
+    });
+
     test("a template creates a ready-to-deploy resource", async ({ page }) => {
         const { id: projectId } = await project(page);
         const name = unique("notify");
