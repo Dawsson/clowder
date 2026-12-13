@@ -173,6 +173,29 @@ test.describe("resources", () => {
         await expect(page.getByRole("button", { name: "Deploy", exact: true })).toBeEnabled();
     });
 
+    test("a resource's icon is set from a link in its settings", async ({ page }) => {
+        const { id: projectId } = await project(page);
+
+        const { id: resourceId } = await rpc(page, "resources/createResource", {
+            projectId,
+            name: unique("iconless"),
+            type: "compose",
+        });
+
+        const icon = "https://example.com/icon.png";
+        await page.goto(resourcePath(projectId, resourceId, "settings"));
+
+        await page.getByRole("button", { name: "Use a link" }).click();
+        await dialog(page).getByLabel("Image URL").fill(icon);
+        await dialog(page).getByRole("button", { name: "Use icon" }).click();
+        await expect(dialog(page)).toHaveCount(0);
+        await expect(page.locator(`.svelte-flow img[src="${icon}"]`)).toHaveCount(1);
+
+        expect(await sql("SELECT icon FROM resources WHERE id = $1", [resourceId])).toEqual([
+            { icon },
+        ]);
+    });
+
     test("a database template opens with its database tabs", async ({ page }) => {
         const { id: projectId } = await project(page);
         const name = unique("db");
