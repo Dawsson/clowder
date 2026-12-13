@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { createDb } from "@clowder/db";
 import { OpenAPIHandler } from "@orpc/openapi/node";
+import { ORPCError, onError } from "@orpc/server";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { publicRouter } from "../packages/api/src/public-api";
 import { dropTestDatabase } from "./database";
@@ -47,7 +48,18 @@ export async function serveClowderApi(prefix: string) {
         "owner@example.test",
     );
 
-    const handler = new OpenAPIHandler(publicRouter);
+    // Errors a route doesn't declare are missing from the spec, so SDKs generated from it
+    // (distilled's) can't type them; `stop` fails the suite on any.
+    const undeclared = new Set<string>();
+
+    const handler = new OpenAPIHandler(publicRouter, {
+        clientInterceptors: [
+            onError((error, { path, errors }) => {
+                if (error instanceof ORPCError && !Object.hasOwn(errors, error.code))
+                    undeclared.add(`${path.join(".")} returned an undeclared ${error.code}`);
+            }),
+        ],
+    });
 
     const server = await listen(
         createServer((req, res) => {
@@ -77,6 +89,8 @@ export async function serveClowderApi(prefix: string) {
             await db.$client.end();
             await dropTestDatabase(admin, databaseName);
             await admin.$client.end();
+
+            if (undeclared.size) throw new Error([...undeclared].join("\n"));
         },
     };
 }

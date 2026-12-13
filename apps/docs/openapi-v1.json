@@ -25,6 +25,155 @@
                 "in": "header",
                 "name": "x-api-key"
             }
+        },
+        "schemas": {
+            "UndefinedError": {
+                "title": "UndefinedError",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": false
+                    },
+                    "code": {
+                        "type": "string"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "Unauthorized": {
+                "title": "UNAUTHORIZED",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "UNAUTHORIZED"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "BadRequest": {
+                "title": "BAD_REQUEST",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "BAD_REQUEST"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "NotFound": {
+                "title": "NOT_FOUND",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "NOT_FOUND"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "PreconditionFailed": {
+                "title": "PRECONDITION_FAILED",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "PRECONDITION_FAILED"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "Conflict": {
+                "title": "CONFLICT",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "CONFLICT"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "BadGateway": {
+                "title": "BAD_GATEWAY",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "BAD_GATEWAY"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            }
         }
     },
     "openapi": "3.1.1",
@@ -107,6 +256,23 @@
                                             "updatedAt"
                                         ]
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -203,6 +369,57 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -257,6 +474,23 @@
                                             "updatedAt"
                                         ]
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -322,6 +556,23 @@
                                             "updatedAt"
                                         ]
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -421,6 +672,74 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "412": {
+                        "description": "The cluster is still being set up.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PreconditionFailed"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -490,6 +809,57 @@
                                         "clusterId",
                                         "createdAt",
                                         "updatedAt"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -592,6 +962,57 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -637,6 +1058,91 @@
                                     },
                                     "required": [
                                         "id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The cluster or S3 provider didn't answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadGateway"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -729,7 +1235,8 @@
                                                 },
                                                 "additionalProperties": {
                                                     "type": "string"
-                                                }
+                                                },
+                                                "x-sensitive": true
                                             },
                                             "builtins": {
                                                 "type": "object",
@@ -738,7 +1245,8 @@
                                                 },
                                                 "additionalProperties": {
                                                     "type": "string"
-                                                }
+                                                },
+                                                "x-sensitive": true
                                             },
                                             "git": {
                                                 "anyOf": [
@@ -842,6 +1350,57 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -934,6 +1493,7 @@
                                         "additionalProperties": {
                                             "type": "string"
                                         },
+                                        "x-sensitive": true,
                                         "description": "Every Variable of the resource. Values interpolate like Compose at deploy: `${NAME}` reads another Variable and `$$` is a literal `$`."
                                     }
                                 },
@@ -1008,7 +1568,8 @@
                                             },
                                             "additionalProperties": {
                                                 "type": "string"
-                                            }
+                                            },
+                                            "x-sensitive": true
                                         },
                                         "builtins": {
                                             "type": "object",
@@ -1017,7 +1578,8 @@
                                             },
                                             "additionalProperties": {
                                                 "type": "string"
-                                            }
+                                            },
+                                            "x-sensitive": true
                                         },
                                         "git": {
                                             "anyOf": [
@@ -1120,6 +1682,57 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1206,7 +1819,8 @@
                                             },
                                             "additionalProperties": {
                                                 "type": "string"
-                                            }
+                                            },
+                                            "x-sensitive": true
                                         },
                                         "builtins": {
                                             "type": "object",
@@ -1215,7 +1829,8 @@
                                             },
                                             "additionalProperties": {
                                                 "type": "string"
-                                            }
+                                            },
+                                            "x-sensitive": true
                                         },
                                         "git": {
                                             "anyOf": [
@@ -1314,6 +1929,57 @@
                                         "latestDeployment",
                                         "createdAt",
                                         "updatedAt"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -1416,6 +2082,7 @@
                                         "additionalProperties": {
                                             "type": "string"
                                         },
+                                        "x-sensitive": true,
                                         "description": "Every Variable of the resource. Values interpolate like Compose at deploy: `${NAME}` reads another Variable and `$$` is a literal `$`."
                                     }
                                 }
@@ -1487,7 +2154,8 @@
                                             },
                                             "additionalProperties": {
                                                 "type": "string"
-                                            }
+                                            },
+                                            "x-sensitive": true
                                         },
                                         "builtins": {
                                             "type": "object",
@@ -1496,7 +2164,8 @@
                                             },
                                             "additionalProperties": {
                                                 "type": "string"
-                                            }
+                                            },
+                                            "x-sensitive": true
                                         },
                                         "git": {
                                             "anyOf": [
@@ -1599,6 +2268,74 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -1644,6 +2381,91 @@
                                     },
                                     "required": [
                                         "id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The cluster or S3 provider didn't answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadGateway"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -1711,6 +2533,74 @@
                                     "required": [
                                         "id",
                                         "status"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -1813,6 +2703,57 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1885,6 +2826,23 @@
                                             "updatedAt"
                                         ]
                                     }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
                                 }
                             }
                         }
@@ -2067,6 +3025,57 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2146,6 +3155,57 @@
                                         "forcePathStyle",
                                         "accountId",
                                         "updatedAt"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -2340,6 +3400,74 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -2385,6 +3513,74 @@
                                     },
                                     "required": [
                                         "id"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -2544,6 +3740,74 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2654,6 +3918,57 @@
                                         "status",
                                         "error",
                                         "quota"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }
@@ -2797,6 +4112,74 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The cluster or S3 provider didn't answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadGateway"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             },
@@ -2850,6 +4233,74 @@
                                 }
                             }
                         }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2890,6 +4341,57 @@
                                     "required": [
                                         "accessKey",
                                         "secretKey"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The request is invalid.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadRequest"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Send a valid API key in the x-api-key header.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Unauthorized"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
                                     ]
                                 }
                             }

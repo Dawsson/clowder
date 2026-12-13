@@ -49,7 +49,13 @@ describe("public API v1 (PostgreSQL)", () => {
             { prefix: "/api/v1", context },
         );
 
-        return { status: response?.status, body: await response?.json() };
+        const result = { status: response?.status, body: await response?.json() };
+
+        // An undeclared error is sent with `defined: false` and is missing from the spec, so SDKs
+        // generated from it (distilled's) can't type it. Declare it on the route with `.errors()`.
+        if (result.status! >= 400) expect(result.body).toMatchObject({ defined: true });
+
+        return result;
     }
 
     beforeAll(async () => {
