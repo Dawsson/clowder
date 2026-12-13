@@ -18,6 +18,7 @@ CLOWDER_DIR=""
 EXISTING_ENV=""
 APP_URL=""
 SSH_TARGET=""
+USE_CLUSTER_DOMAIN=""
 CLUSTER_SUMMARY=""
 ANSWER=""
 
@@ -77,21 +78,7 @@ normalize_domain() {
 }
 
 is_valid_domain() {
-    printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$'
-}
-
-is_ipv4() {
-    local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
-    printf '%s' "$1" | grep -Eq "^($octet\.){3}$octet\$"
-}
-
-# LAN (RFC 1918) addresses, which the internet can't reach.
-is_private_ipv4() {
-    local a b
-    IFS=. read -r a b _ <<<"$1"
-    [ "$a" -eq 10 ] ||
-        { [ "$a" -eq 172 ] && [ "$b" -ge 16 ] && [ "$b" -le 31 ]; } ||
-        { [ "$a" -eq 192 ] && [ "$b" -eq 168 ]; }
+    printf '%s' "$1" | grep -Eq '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?$'
 }
 
 print_intro() {
@@ -194,65 +181,63 @@ choose_address() {
         note "Address: $APP_URL (edit APP_URL in that file to change it)"
         return
     fi
-    note "Choose how you'll open Clowder in your browser:"
-    note "  1. A domain, e.g. clowder.example.com. Caddy gets a trusted HTTPS certificate for it,"
-    note "     so the server must be reachable from the internet on ports 80 and 443."
-    note "  2. An IP address, e.g. a server on your LAN. Caddy signs its own"
-    note "     certificate, which browsers warn about until you trust it."
+    note "Choose the domain you'll open Clowder at. Caddy gets a trusted HTTPS certificate for it,"
+    note "so the server must be reachable from the internet on ports 80 and 443."
+    note "  1. The cluster's free domain from Uncloud DNS, e.g. clowder.x9tx94.uncld.dev."
+    note "     Uncloud points it at the cluster for you."
+    note "  2. Your own domain, e.g. clowder.example.com. You point it at the server."
     while true; do
-        prompt "Domain or IP address? Enter 1 or 2" "1"
+        prompt "Enter 1 or 2" "1"
         case "$ANSWER" in
-            1 | 2) break ;;
-            *) note "Enter 1 for a domain or 2 for an IP address." ;;
+            1) use_cluster_domain && return ;;
+            2) break ;;
+            *) note "Enter 1 for the Uncloud domain or 2 for your own." ;;
         esac
     done
+    while true; do
+        prompt "Domain, e.g. clowder.example.com"
+        APP_URL=$(normalize_domain "$ANSWER")
+        is_valid_domain "$APP_URL" && return
+        note "'$ANSWER' isn't a valid domain. Enter something like clowder.example.com."
+    done
+}
 
-    if [ "$ANSWER" = 1 ]; then
-        while true; do
-            prompt "Domain, e.g. clowder.example.com"
-            APP_URL=$(normalize_domain "$ANSWER")
-            if is_ipv4 "$APP_URL"; then
-                note "Using $APP_URL as an IP address."
-                break
-            fi
-            if is_valid_domain "$APP_URL"; then
-                break
-            fi
-            note "'$ANSWER' isn't a valid domain. Enter something like clowder.example.com."
-        done
+cluster_domain() {
+    "$UC" dns show 2>/dev/null | tail -n 1
+}
+
+use_cluster_domain() {
+    # 'uc machine init' reserves the domain, so it's only known once the cluster exists.
+    if [ -n "$SSH_TARGET" ]; then
+        USE_CLUSTER_DOMAIN=1
         return
     fi
-
-    # The server you're setting up is the likely answer.
-    local server=${SSH_TARGET#*@}
-    server=${server%:*}
-    is_ipv4 "$server" || server=""
-    while true; do
-        prompt "IP address" "$server"
-        APP_URL=$(normalize_domain "$ANSWER")
-        if is_ipv4 "$APP_URL"; then
-            break
-        fi
-        note "'$ANSWER' isn't an IPv4 address. Enter something like 192.168.1.10."
-    done
+    local domain
+    domain=$(cluster_domain)
+    if [ -z "$domain" ]; then
+        note "This cluster has no domain. Reserve one with 'uc dns reserve', point it at Caddy with 'uc caddy deploy', then run this script again. Or enter 2 to use your own domain."
+        return 1
+    fi
+    APP_URL=clowder.$domain
 }
 
 confirm_plan() {
     step "Ready to install"
     note "Cluster:    $CLUSTER_SUMMARY"
-    note "Address:    https://$APP_URL"
+    if [ -n "$USE_CLUSTER_DOMAIN" ]; then
+        note "Address:    https://clowder.<the domain Uncloud reserves for the cluster>"
+    else
+        note "Address:    https://$APP_URL"
+    fi
     note "Directory:  $CLOWDER_DIR"
     if [ -z "$EXISTING_ENV" ]; then
         note "Secrets:    generated into $CLOWDER_DIR/.env"
     fi
     printf '\n'
-    if ! is_ipv4 "$APP_URL"; then
-        notice "$APP_URL needs a DNS record (A or AAAA) pointing to your server's public IP, so Caddy can issue its HTTPS certificate."
+    if [ -n "$USE_CLUSTER_DOMAIN" ] || [[ "$APP_URL" == *.uncld.dev ]]; then
+        notice "Uncloud DNS only points the domain at servers reachable from the internet on ports 80 and 443."
     else
-        notice "Browsers will warn about Caddy's own certificate for $APP_URL until you trust its root certificate. The installer saves it for you."
-        if [ -n "$SSH_TARGET" ] && is_private_ipv4 "$APP_URL"; then
-            notice "$APP_URL is a private address, so the new cluster gets no public uncld.dev domain."
-        fi
+        notice "$APP_URL needs a DNS record (A or AAAA) pointing to your server's public IP, so Caddy can issue its HTTPS certificate."
     fi
     printf '\n'
     confirm "Continue?" y || stop "Cancelled."
@@ -300,24 +285,30 @@ init_cluster() {
         return
     fi
     step "Creating the cluster on $SSH_TARGET"
-    local before after args=("$SSH_TARGET")
-    # Uncloud's public domain needs the server reachable from the internet, which a private address isn't.
-    if is_ipv4 "$APP_URL" && is_private_ipv4 "$APP_URL"; then
-        args+=(--no-dns)
-    fi
+    local before after
     before=$("$UC" ctx show 2>/dev/null || true)
-    if "$UC" machine init "${args[@]}" </dev/tty; then
+    if "$UC" machine init "$SSH_TARGET" </dev/tty; then
         return
     fi
     # uc switches to the new cluster's context as soon as the cluster exists.
     after=$("$UC" ctx show 2>/dev/null || true)
     if [ -z "$after" ] || [ "$after" = "$before" ] || ! "$UC" machine ls >/dev/null 2>&1; then
-        die "Creating the cluster failed. Fix the error above and run this script again; your .env is kept."
+        die "Creating the cluster failed. Fix the error above and run this script again."
     fi
     printf '\n'
     notice "The cluster was created, but uc reported an error afterwards (see above)."
     confirm "Deploy Clowder to the new cluster anyway?" y ||
-        stop "The cluster is ready. Run this script again, or 'uc deploy' in $CLOWDER_DIR, when you want to deploy Clowder."
+        stop "The cluster is ready. Run this script again when you want to deploy Clowder."
+}
+
+resolve_cluster_domain() {
+    [ -n "$USE_CLUSTER_DOMAIN" ] || return 0
+    local domain
+    domain=$(cluster_domain)
+    [ -n "$domain" ] ||
+        die "Uncloud didn't reserve a domain for the cluster (see uc's output above). Make sure the server is reachable on ports 80 and 443, run 'uc dns reserve' and 'uc caddy deploy', then run this script again."
+    APP_URL=clowder.$domain
+    note "Clowder's address: https://$APP_URL"
 }
 
 deploy() {
@@ -325,56 +316,6 @@ deploy() {
     note "uc shows the deployment plan next. Type y to confirm it."
     (cd "$CLOWDER_DIR" && "$UC" deploy </dev/tty) ||
         die "Clowder wasn't deployed (see uc's message above). When you're ready, run 'uc deploy' in $CLOWDER_DIR or run this script again."
-}
-
-# Browsers send no server name (SNI) for an IP address, so Caddy has to be told which certificate to serve.
-configure_caddy_for_ip() {
-    is_ipv4 "$APP_URL" || return 0
-    local global="{
-    default_sni $APP_URL
-}"
-    step "Configuring Caddy for $APP_URL"
-    local esc
-    esc=$(printf '\033')
-    # A re-run, or a cluster someone already set up for this address.
-    if "$UC" caddy config 2>/dev/null | sed "s/${esc}\[[0-9;]*m//g" |
-        awk -v ip="$APP_URL" '$1 == "default_sni" && $2 == ip { found = 1 } END { exit !found }'; then
-        note "Caddy already serves $APP_URL."
-        return
-    fi
-    if [ -z "$SSH_TARGET" ]; then
-        notice "This cluster's global Caddy config is left as is. Add this to it, e.g. under Configure Caddy in Clowder, or HTTPS on $APP_URL won't work:"
-        printf '%s\n' "$global" | sed 's/^/        /'
-        return
-    fi
-    local caddyfile
-    caddyfile=$(mktemp)
-    printf '%s\n' "$global" >"$caddyfile"
-    note "uc shows Caddy's deployment plan next. Type y to confirm it."
-    if ! "$UC" caddy deploy --caddyfile "$caddyfile" </dev/tty; then
-        rm -f "$caddyfile"
-        die "Configuring Caddy failed (see uc's message above). Run 'uc caddy deploy --caddyfile <file>' with the config above, then open https://$APP_URL."
-    fi
-    rm -f "$caddyfile"
-}
-
-# Caddy signs IP addresses with its own certificate authority; trusting its root removes the browser warning.
-save_root_certificate() {
-    is_ipv4 "$APP_URL" || return 0
-    step "Caddy's root certificate"
-    local cert="$CLOWDER_DIR/caddy-root.crt" path=/data/caddy/pki/authorities/local/root.crt
-    # Caddy creates the authority once it starts serving the address, a few seconds after the deploy.
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
-        if "$UC" exec -T caddy cat "$path" >"$cert.tmp" 2>/dev/null && grep -q "BEGIN CERTIFICATE" "$cert.tmp"; then
-            mv "$cert.tmp" "$cert"
-            note "Saved to $cert"
-            note "Import it as a trusted root certificate on each device you open Clowder from to remove the browser warning."
-            return
-        fi
-        sleep 3
-    done
-    rm -f "$cert.tmp"
-    notice "Caddy hasn't created it yet. Fetch it later with: uc exec -T caddy cat $path > caddy-root.crt"
 }
 
 print_next_steps() {
@@ -408,11 +349,11 @@ main() {
     choose_cluster
     choose_address
     confirm_plan
-    write_config
+    # The cluster comes first: an Uncloud domain is only known once it exists.
     init_cluster
+    resolve_cluster_domain
+    write_config
     deploy
-    configure_caddy_for_ip
-    save_root_certificate
     print_next_steps
 }
 
