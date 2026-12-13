@@ -4,8 +4,15 @@ icon: ChartLine
 description: The GreptimeDB and Alloy stack behind metrics and logs
 ---
 
-## Monitoring stack
+Metrics and stored logs come from a monitoring stack Clowder deploys on each Uncloud cluster:
 
-The monitoring stack is made up of [GreptimeDB](https://greptime.com/product/db), which is one engine for metrics, logs and traces, and [Grafana Alloy](https://grafana.com/docs/alloy/latest/).
+- [GreptimeDB](https://greptime.com/product/db), one engine for metrics, logs and traces, on the machine you pick.
+- [Grafana Alloy](https://grafana.com/docs/alloy/latest/) on every machine, collecting container metrics, logs and Caddy's request metrics.
 
-Uses about ~1gb memory on "larger" clusters.
+Set it up in the setup wizard or from the cluster's page by picking GreptimeDB's machine and how long to keep data; 14 days is a good default. It uses about 1 GB of memory on larger clusters.
+
+Clowder updates the stack by itself when a new version needs it. Services whose name ends in `-metrics` are scraped as Prometheus exporters, which is how the database templates report their metrics.
+
+Without monitoring, resources still show live logs, but no metrics and no log history.
+
+For Kubernetes clusters, see [Kubernetes monitoring](/docs/clusters/kubernetes#monitoring).

@@ -1,0 +1,62 @@
+---
+title: Deployments
+icon: RocketLaunch
+description: How changes are staged, deployed, cancelled and redeployed
+---
+
+A deployment ships a resource's saved configuration to its cluster. Every resource has a list of them under its **Deployments** tab.
+
+## Staged changes
+
+Editing a resource never deploys it. Changes to its Compose file, Variables, volumes, configs and name prefix are staged, and the bar at the top of the canvas counts them:
+
+- **Deploy** deploys every staged resource in the project.
+- **Discard** puts each resource back to what it last deployed, undoes staged deletions and removes resources that were never deployed.
+- The change count opens a list of what changed in each resource.
+
+If a deployment removes services or resources, Clowder asks first. Their volumes are kept.
+
+Resources deploy together. A [reference](/docs/deploy/configs#reference-another-resource) to a resource that has never been deployed reads its saved Variables and staged Compose file, so a new app and its new database can be deployed at once.
+
+For a [Git resource](/docs/deploy/git), **Deploy** first commits the staged Compose and config files to the branch, with the message `Deploy <name> from Clowder`.
+
+## Status
+
+| Status      | Meaning                                                   |
+| ----------- | --------------------------------------------------------- |
+| `queued`    | Waiting for Clowder's background worker to pick it up     |
+| `running`   | Deploying; the dashboard shows it as **Deploying**        |
+| `ready`     | Deployed successfully. The latest ready one is **Active** |
+| `failed`    | Stopped with an error; nothing retries it                 |
+| `cancelled` | Cancelled before it finished                              |
+
+A resource has one deployment at a time. Starting another while one is queued or running is refused with "This resource already has an active deployment." Different resources deploy in parallel.
+
+The deployment's **Details** tab shows its steps and **Logs** every line, including [image builds](/docs/deploy/builds). Values of variables whose names look secret are hidden in the logs.
+
+## When one fails
+
+`ready` doesn't mean the app works: check its **Logs** and URL. When it fails, the error says what went wrong, such as an invalid Compose file, a missing required variable or an image Uncloud couldn't pull. Fix the resource and deploy again: a failed deployment is never retried.
+
+On Uncloud the deploy step times out after 15 minutes; on Kubernetes a rollout times out after 10. See [Troubleshooting](/docs/troubleshooting) for common errors.
+
+## Cancel
+
+**Cancel** in the deployment's menu stops a queued or running deployment. What it already changed on the cluster stays; there is no rollback.
+
+## Redeploy
+
+**Redeploy** recreates the resource's containers from its live configuration, even if nothing changed. It's offered on the active deployment when nothing is staged. Services can be briefly unavailable while they restart.
+
+There is no rollback to an older deployment. To go back, change the configuration back and deploy, or, for a Git resource, revert the commit.
+
+**Remove** deletes an old deployment and its logs from Clowder without touching the containers.
+
+## From the API
+
+```bash
+curl -X POST -H "x-api-key: $CLOWDER_API_KEY" \
+    "$CLOWDER_URL/api/v1/resources/$RESOURCE_ID/deployments"
+```
+
+It deploys the saved configuration and returns the deployment's `id` and `status`. Poll `GET /api/v1/deployments/{id}` until `status` is `ready`, `failed` or `cancelled`; a failed one has its reason in `error`. Send `{"recreate": true}` to redeploy. Unlike the dashboard, the API doesn't ask before removing services the Compose file no longer has. See the [API reference](/docs/api).

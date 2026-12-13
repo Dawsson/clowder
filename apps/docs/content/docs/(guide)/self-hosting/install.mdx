@@ -6,33 +6,37 @@ description: Install Clowder with the script or manually on an Uncloud cluster
 
 ## Quick install
 
-Go to [Quickstart](/docs/quickstart)
+The install script sets up Uncloud and Clowder on a server; see the [Quickstart](/docs/quickstart).
 
 ## Manual installation
 
 ### Prerequisites
 
-1. Have [Uncloud CLI](https://uncloud.run/docs/getting-started/install-cli) installed.
-2. An [Uncloud cluster](https://uncloud.run/docs/getting-started/deploy-demo-app#set-up-your-server) ready.
+1. The [Uncloud CLI](https://uncloud.run/docs/getting-started/install-cli) on your computer.
+2. An [Uncloud cluster](https://uncloud.run/docs/getting-started/deploy-demo-app#set-up-your-server).
+3. A domain for Clowder, like `clowder.example.com`, with a DNS record pointing at the cluster's machines, and ports `80` and `443` open on them.
 
 ### Instructions
 
-1. Download the [`compose.yml`](https://github.com/clowder-run/clowder/blob/master/compose.yml) and [`.env.example`](https://github.com/clowder-run/clowder/blob/master/.env.example)
+1. Download [`compose.yml`](https://github.com/clowder-run/clowder/blob/master/compose.yml) and [`.env.example`](https://github.com/clowder-run/clowder/blob/master/.env.example) into a new directory:
 
-```bash
-curl -o .env https://raw.githubusercontent.com/clowder-run/clowder/refs/heads/master/.env.example && curl -o compose.yml https://raw.githubusercontent.com/clowder-run/clowder/refs/heads/master/compose.yml
-```
+    ```bash
+    curl -o .env https://raw.githubusercontent.com/clowder-run/clowder/refs/heads/master/.env.example
+    curl -o compose.yml https://raw.githubusercontent.com/clowder-run/clowder/refs/heads/master/compose.yml
+    ```
 
-2. Seed `APP_SECRET`, `POSTGRES_PASSWORD` and `SIDECAR_TOKEN` each with their own 32 char minimum secret
+2. In `.env`, set `APP_URL` to your domain, without `https://`, and give `APP_SECRET`, `POSTGRES_PASSWORD` and `SIDECAR_TOKEN` each their own random secret of at least 32 characters:
 
-```bash
-openssl rand -hex 32
-```
+    ```bash
+    openssl rand -hex 32
+    ```
 
-3. Start the stack
+3. Start the stack:
 
-```bash
-uc deploy -f compose.yml
-```
+    ```bash
+    uc deploy -f compose.yml
+    ```
 
-4. Open the dashboard and go ahead with the initial setup. It will be accessible from the `APP_URL` you set.
+4. Open `https://<APP_URL>` and follow the setup wizard. When it asks for the cluster, use the Sidecar URL `http://sidecar.internal` and the `SIDECAR_TOKEN` from `.env`.
+
+All the variables are listed in [Configuration](/docs/self-hosting/configuration).

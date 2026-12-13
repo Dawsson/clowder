@@ -4,6 +4,11 @@ icon: Lego
 description: The Go service Clowder uses to talk to your cluster
 ---
 
-## How does the sidecar work
+The sidecar is a small Go service that runs on every machine of an Uncloud cluster. Clowder talks to it over HTTP with a token, using HTTPS when it's outside the cluster, and it talks to Uncloud through the machine's local socket using [Uncloud's Go API](https://pkg.go.dev/github.com/psviderski/uncloud/api/pb). That's faster than SSH, which the `uc` CLI uses from your computer.
 
-The sidecar is a small Go app that uses [Uncloud's go bindings](https://pkg.go.dev/github.com/psviderski/uncloud/api/pb) over the socket running on the cluster, this is faster than ssh which is what uncloud cli does from your system.
+- On a cluster Clowder [creates](/docs/clusters/create), it listens on port `51443` with a self-signed certificate Clowder pins, so open that port to Clowder.
+- On a cluster you [connect](/docs/clusters/connect-existing), you deploy it yourself and choose how Clowder reaches it.
+
+It runs as root, privileged and in the host's PID namespace, because it uses the Uncloud socket and runs commands on the machine, such as installing the GeoIP database the monitoring stack reads. Keep its port firewalled to Clowder and its token secret: anyone with both controls the cluster.
+
+Kubernetes clusters have no sidecar; Clowder uses the API server directly.

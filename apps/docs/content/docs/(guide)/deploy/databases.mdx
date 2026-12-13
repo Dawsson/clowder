@@ -1,5 +1,80 @@
 ---
 title: Databases
 icon: Database
-description: Deploy and manage databases
+description: Run PostgreSQL, MariaDB, MongoDB, Redis, Dragonfly or ClickHouse, and connect apps to them
 ---
+
+Click **Add → Database** and pick an engine. Clowder creates it from a [template](/docs/deploy/templates) with generated credentials, stores its data in a [volume](/docs/deploy/volumes) and deploys it like any other resource.
+
+## Credentials
+
+The credentials are the database's [Variables](/docs/deploy/configs):
+
+| Engine     | Variables                                                                                            |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| PostgreSQL | `POSTGRES_USER` (`postgres`), `POSTGRES_PASSWORD`, `POSTGRES_DB` (`app`)                             |
+| MariaDB    | `MARIADB_ROOT_PASSWORD`, `MARIADB_USER` (`app`), `MARIADB_PASSWORD`, `MARIADB_DATABASE` (`app`)      |
+| MongoDB    | `MONGO_INITDB_ROOT_USERNAME` (`root`), `MONGO_INITDB_ROOT_PASSWORD`, `MONGO_INITDB_DATABASE` (`app`) |
+| Redis      | `REDIS_PASSWORD`                                                                                     |
+| Dragonfly  | `DRAGONFLY_PASSWORD`                                                                                 |
+| ClickHouse | `CLICKHOUSE_USER` (`clickhouse`), `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_DB` (`app`)                     |
+
+PostgreSQL, MariaDB and MongoDB only create the user when their data directory is empty, so changing a password Variable after the first deploy doesn't change it in the database. Use PostgreSQL's **Regenerate password** in its **Config** tab, or change it in the database yourself.
+
+## Connect an app
+
+Reference the database's variables from the app's Variables, so the app always gets the current values. Type `{{` in the app's Variables and pick the database:
+
+```properties title=".env"
+DATABASE_URL=postgres://{{ db.POSTGRES_USER }}:{{ db.POSTGRES_PASSWORD }}@{{ db.POSTGRES_INTERNAL_HOST }}:5432/{{ db.POSTGRES_DB }}
+```
+
+The dashboard shows `db` as the database's name and saves its id. Through the [API](/docs/api), write the database's resource id in place of `db`. `<SERVICE>_INTERNAL_HOST` is the database's address inside the cluster; the service of a PostgreSQL template is `postgres`, so its built-in is `POSTGRES_INTERNAL_HOST`. Check a database's keys under **Added by Clowder** in the `{{` picker.
+
+A database isn't reachable from outside the cluster until you publish a port.
+
+## Connect from your computer
+
+For PostgreSQL, open **Config → Connection** and turn on the **External URL**: Clowder picks a free port, adds it to the Compose file and shows the URL once you deploy. For the other engines, publish the port yourself:
+
+```yaml
+x-ports:
+    - 6379:6379/tcp@host
+```
+
+The port opens on the machine that runs the database, which is the machine holding its [volume](/docs/deploy/volumes). Connect to that machine's public IP. The traffic isn't encrypted unless the engine is set up for TLS, so firewall the port to your own IP, or connect over an SSH tunnel instead.
+
+## PostgreSQL tools
+
+PostgreSQL gets two extra tabs, **Tables** and **Config**:
+
+- **Tables** browses tables and runs SQL in the container. A query stops after 30 seconds, and a result over 1 MiB is refused; add a `LIMIT`.
+- **Config** shows the internal connection URL and can open an **External URL** on a free port of the machines (deploy to apply it), adds **Connection Pooling** with PgDog, and manages extensions.
+- **Regenerate password**, in **Config**, changes the password in the database and its Variables. Resources that reference it keep the old one until you redeploy them.
+- Its metrics show connections, cache hit rate and, with `pg_stat_statements`, query statistics.
+
+## Any Compose file as a database
+
+`x-clowder.engine` on a service marks a Compose resource as a database of that engine after its next deploy, so it gets the database icon and tools:
+
+```yaml
+services:
+    postgres:
+        image: postgres:18
+        x-clowder:
+            engine: postgres
+```
+
+The engine is one of `postgresql` (or `postgres`), `mariadb`, `mongodb`, `redis`, `dragonfly` or `clickhouse`.
+
+## Backups
+
+Clowder doesn't back up databases yet. Run the engine's own dump tool on a schedule and keep the dumps off the machine.
+
+For PostgreSQL, with [`uc`](/docs/self-hosting/leaving-clowder#take-over-with-uc) connected to the cluster, a daily cron job on any computer can dump it. Use the database's service name, the value of its `POSTGRES_SERVICE_NAME` built-in, like `shop-k3f9x2-postgres`:
+
+```bash title="crontab"
+0 3 * * * uc exec -T shop-k3f9x2-postgres pg_dump -U postgres -Fc app > /backups/app-$(date +\%F).dump
+```
+
+Restore with `pg_restore` the same way. Copy the dumps somewhere safe, such as a [bucket](/docs/deploy/buckets).

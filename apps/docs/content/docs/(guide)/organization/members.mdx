@@ -1,5 +1,32 @@
 ---
 title: Members
 icon: Users
-description: Invite people to your organization and manage their roles
+description: Invite people to an organization and remove them
 ---
+
+An organization is a team's shared space: its clusters, projects, connections and API keys. A person can belong to several and switch between them from the sidebar.
+
+## Invite someone
+
+Owners invite people under **Settings → Members → Invite member**:
+
+1. Enter their email and pick a role, **Member** or **Admin**.
+2. Click **Create invite** and send them the link. Clowder doesn't send emails.
+3. They open the link and sign in, or sign up, with the invited email, then click **Accept invitation**.
+
+An invited email can sign up even when sign-ups are closed. Pending invites show under the members list, where you can copy the link again or cancel them.
+
+## Roles
+
+- **Owner**: the person who creates the organization. Only owners manage members and [API keys](/docs/organization/api-keys) in the dashboard, and delete the organization.
+- **Admin** and **Member**: full access to the organization's clusters, projects, resources, connections and buckets.
+
+Everyone in an organization can change its infrastructure, so only invite people you'd trust with your clusters.
+
+## Remove someone
+
+**Remove member** in their row takes away their access right away. You can't remove yourself.
+
+## Delete the organization
+
+Owners can delete it under **Settings → Danger zone**, after deleting its clusters and [S3 connections](/docs/connections/s3). This can't be undone.

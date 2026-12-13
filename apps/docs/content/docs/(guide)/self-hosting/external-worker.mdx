@@ -4,26 +4,31 @@ icon: Cpu
 description: Run the background worker as its own service
 ---
 
-Setup external workers by adding this service to the compose stack:
+Clowder runs its background jobs (deployments, builds, cluster setup, monitoring) inside the `clowder` container by default. To run them in their own container instead, uncomment the `clowder-worker` service in your `compose.yml`, or add it under `services:`:
 
 ```yaml title="compose.yml"
-clowder-worker:
-    image: ghcr.io/clowder-run/worker
-    env_file: .env
-    scale: 1
-    environment:
-        APP_URL: https://${APP_URL:-clowder.example.com}
-        DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@clowder-db.internal:5432/${POSTGRES_DB:-clowder}}
-        REDIS_URL: ${REDIS_URL:-redis://clowder-cache.internal:6379}
-    # Waits for clowder, whose pre-deploy hook runs the migrations this worker's jobs need.
-    depends_on:
-        clowder:
-            condition: service_healthy
-    restart: unless-stopped
+services:
+    # ...the existing services
+    clowder-worker:
+        image: ghcr.io/clowder-run/worker:latest
+        pull_policy: always
+        env_file: .env
+        scale: 1
+        environment:
+            APP_URL: https://${APP_URL:-clowder.example.com}
+            DATABASE_URL: ${DATABASE_URL:-postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@clowder-db.internal:5432/${POSTGRES_DB:-clowder}}
+            REDIS_URL: ${REDIS_URL:-redis://clowder-cache.internal:6379}
+        # Waits for clowder, whose pre-deploy hook runs the migrations this worker's jobs need.
+        depends_on:
+            clowder:
+                condition: service_healthy
+        restart: unless-stopped
 ```
 
-Update `scale` to how many replicas you want running(1 is plenty)
+Set `USE_INTERNAL_WORKER=false` in the `.env`, so the `clowder` container stops running jobs, then `uc deploy`.
 
-## Why would I want it separated
+`scale` is how many workers run; one is plenty, and each runs up to four deployments at a time.
 
-Becuase we plan on making these build dockerfiles aswell.
+## Why separate it
+
+Deployments and [image builds](/docs/deploy/builds) can take minutes and use CPU. A separate worker keeps that work off the dashboard, can run on another machine, and lets you restart either without interrupting the other.

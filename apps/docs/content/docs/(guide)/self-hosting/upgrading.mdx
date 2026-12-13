@@ -4,12 +4,20 @@ icon: ArrowCircleUp
 description: Upgrade Clowder by redeploying its stack
 ---
 
-You upgrade clowder by redeploying the stack from the directory where your `compose.yml` and `.env` is.
+Clowder's image uses the `latest` tag and `pull_policy: always`, so redeploying the stack upgrades it. From the directory with your `compose.yml` and `.env`:
 
 ```bash
 uc deploy
 ```
 
-We also recommend reinitializing monitoring on the clusters.
+The deploy runs the database migrations before the new version starts. [Back up](/docs/self-hosting/backups) the database first.
 
-In the future this will be from the dashboard but I've yet to find a solution that would work.
+After the upgrade, Clowder updates the [monitoring stack](/docs/clusters/monitoring) on your clusters by itself when the new version needs it.
+
+## The sidecar
+
+The [sidecar](/docs/clusters/sidecar) in `compose.yml` has `pull_policy: always`, so `uc deploy` updates it too. In a `compose.yml` from before that, add `pull_policy: always` to the `sidecar` service once.
+
+On a [connected cluster](/docs/clusters/connect-existing), do the same in the sidecar's `compose.yaml` and run `uc deploy` there. Clusters Clowder created over SSH can't update their sidecar from the dashboard yet.
+
+If you run an [external worker](/docs/self-hosting/external-worker), give it `pull_policy: always` too, so it upgrades with Clowder and runs against the same database schema.

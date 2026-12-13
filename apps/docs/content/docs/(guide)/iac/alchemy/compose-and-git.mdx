@@ -26,7 +26,7 @@ It's a regular [Compose resource](/docs/deploy/compose): `x-ports`, `x-caddy` an
 
 ## Variables
 
-`variables` are the resource's [Variables](/docs/deploy/configs). Each service's `environment` moves into them when the spec is saved, so the saved `spec` attribute has no `environment` left. Leaving `variables` out keeps the saved ones.
+`variables` are the resource's [Variables](/docs/deploy/configs). When the spec has one service, its literal `environment` entries move into them when it's saved, so the saved `spec` attribute can differ from the one sent; see [Compose](/docs/deploy/compose#variables). Leaving `variables` out keeps the saved ones, unlike a [container](/docs/iac/alchemy/containers#set-variables) with `image`, where it clears them.
 
 ## Make it a database
 

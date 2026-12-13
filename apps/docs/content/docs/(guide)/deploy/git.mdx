@@ -1,9 +1,48 @@
 ---
 title: Git repositories
 icon: GitBranch
-description: Deploy a compose stack from a Git repository, optionally on every push
+description: Deploy a Compose file or manifests from a Git repository, optionally on every push
 ---
 
-A Git resource is the same as a [compose resource](/docs/deploy/compose) just that the compose spec and configs are from a [Git connection](/docs/connections/git). Every change triggers a push if `Deploy on push` is enabled. You can also edit the compose from the dashboard, it's commited when you deploy.
+A Git resource is a [Compose resource](/docs/deploy/compose) whose Compose file and config files live in a Git repository. On a [Kubernetes cluster](/docs/clusters/kubernetes), it holds manifests instead.
 
 ![git resource](/screenshots/deploy/git/git.png)
+
+The repository needs a Compose file; Clowder doesn't deploy a bare Dockerfile. For an app with a Dockerfile, a minimal one is:
+
+```yaml title="compose.yaml"
+services:
+    app:
+        build: .
+        env_file: .env
+        x-ports:
+            - app.example.com:3000/https
+```
+
+Building needs a builder on the cluster; see [Image builds](/docs/deploy/builds).
+
+## Add one
+
+1. Click **Add → Git Repository**.
+2. Pick a repository from a [Git connection](/docs/connections/git), or paste the URL of a public repository.
+3. Pick the branch and the Compose file, such as `compose.yaml` or `deploy/compose.yaml`.
+4. Click **Deploy**.
+
+## Edit from the dashboard
+
+You can edit the Compose file, Variables and config files in the dashboard. Compose and config file edits are committed to the branch when you deploy, as `Deploy <name> from Clowder`. To commit with your own message without deploying, use **Commit & push** under **Settings → Source → Sync**. If someone pushed to the branch since you started editing, Clowder asks before overwriting.
+
+Edits can only be committed through a [Git connection](/docs/connections/git) and by a signed-in person. A public repository added by URL can't take commits, and an [API key](/docs/organization/api-keys) can't deploy uncommitted edits: commit them in Git and pull instead.
+
+[Variables](/docs/deploy/configs) are stored in Clowder, not in the repository, so secrets stay out of Git. Unlike other Compose resources, a Git resource's `environment` entries stay in the Compose file.
+
+**Pull from Git** under **Settings → Source → Sync** replaces the staged Compose file with the branch's.
+
+## Deploy on push
+
+Turn on **Deploy on push** under **Settings → Source → Auto Deploy**, and every push to the branch that changes the Compose file or the **Watch Directory** deploys it.
+
+- With a GitHub, Forgejo or other connection that has a token, Clowder registers a push webhook on the repository and deploys right away. `APP_URL` must be Clowder's public domain, reachable from the Git host.
+- Otherwise, as for generic Git servers, Clowder checks the branch every minute. To deploy right away, add the push webhook to the repository yourself; see [Git connections](/docs/connections/git#push-webhook).
+- The watch directory is the Compose file's directory by default. Set it to the repository root, `.`, if the code a build uses lives elsewhere.
+- It pauses while the resource has staged changes that aren't in Git yet. Deploy or discard them to resume.

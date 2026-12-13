@@ -1,0 +1,76 @@
+---
+title: AI agents
+icon: Robot
+description: Give coding agents the docs, an API key and the rules for working with Clowder
+---
+
+Coding agents like Claude Code, Codex or Cursor can deploy to Clowder through its [MCP server](/docs/mcp), its API or [Alchemy](/docs/iac/alchemy). This page is what to give them.
+
+## Docs for agents
+
+- [`/llms.txt`](/llms.txt) lists every page with a one-line summary.
+- [`/llms-full.txt`](/llms-full.txt) is all the docs in one file.
+- Every page is also markdown: add `.md` to its URL, like [`/docs/deploy/compose.md`](/docs/deploy/compose.md).
+- The API's OpenAPI document is at `/api/v1/openapi.json` on your install; see the [API reference](/docs/api).
+
+## Access
+
+Create an [API key](/docs/organization/api-keys) for the agent and give it the install's URL:
+
+```bash
+export CLOWDER_URL=https://clowder.example.com
+export CLOWDER_API_KEY=clowder_…
+```
+
+The key has full access to its organization, so give the agent its own key and delete it when you're done.
+
+The [Clowder skill](/docs/mcp#agent-skill) gives Claude Code these rules up front.
+
+## Which interface
+
+- **The repository has an `alchemy.run.ts`**: change the code and run `alchemy deploy`. Don't change those resources through the API or the dashboard; Alchemy owns them, and [`alchemy drift`](/docs/iac/alchemy/drift) finds and can revert outside edits.
+- **An agent working with you**: the [MCP server](/docs/mcp) at `/mcp`. Its tools are the `/api/v1` routes.
+- **Scripts, CI or one-off changes**: the [`/api/v1`](/docs/api) REST API.
+- **Logs and debugging**: `/api/v1` and MCP have no logs, and the terminal and live logs refuse API keys. Ask a person to check the resource's **Logs** tab, or use `uc logs <service name>` with Uncloud's CLI; service names are prefixed, like `shop-k3f9x2-web`.
+
+## A first deployment
+
+```bash
+# --fail-with-body keeps the error message; --json sends JSON (curl 7.82 or newer).
+api() { curl -sS --fail-with-body -H "x-api-key: $CLOWDER_API_KEY" "$@"; }
+
+# 1. Pick a cluster. Use one with "kind": "uncloud" for Compose; "kubernetes" takes manifests.
+api "$CLOWDER_URL/api/v1/clusters"
+
+# 2. Create a project on it.
+api --json '{"name": "shop", "clusterId": "<cluster id>"}' "$CLOWDER_URL/api/v1/projects"
+
+# 3. Create a resource with a Compose file and Variables. Nothing runs yet.
+api --json '{
+    "name": "web",
+    "spec": "services:\n  web:\n    image: traefik/whoami\n    x-ports:\n      - 80/https\n",
+    "variables": {"LOG_LEVEL": "info"}
+}' "$CLOWDER_URL/api/v1/projects/<project id>/resources"
+
+# 4. Deploy it, then poll every few seconds until status is ready, failed or cancelled.
+api -X POST "$CLOWDER_URL/api/v1/resources/<resource id>/deployments"
+api "$CLOWDER_URL/api/v1/deployments/<deployment id>"
+```
+
+`80/https` (or just `80`) without a hostname serves the app on the cluster's domain, at `<service name>.<cluster domain>`. A cluster without a domain needs a hostname instead, like `app.example.com:80/https`; see [Networking](/docs/deploy/networking).
+
+Keep polling until one of those statuses: builds can take a while, and Clowder fails a deployment itself if it runs past 60 minutes. One that stays `queued` for minutes means no worker is running jobs, which a person has to fix.
+
+Every route and field is in the [API reference](/docs/api).
+
+## Rules that save time
+
+1. **Saving doesn't deploy.** Creating or updating a resource saves its configuration. Deploy with `POST /api/v1/resources/{id}/deployments`, then poll `GET /api/v1/deployments/{id}` until `status` is `ready`, `failed` or `cancelled`, and read `error` when it fails. One deployment per resource runs at a time. See [Deployments](/docs/deploy/deployments).
+2. **Compose is Uncloud's dialect.** Publish ports with `x-ports`, not `ports`; `env_file` only takes `.env`. See [Compose](/docs/deploy/compose) and [Networking](/docs/deploy/networking).
+3. **Variables, not literals.** Put configuration and secrets in the resource's `variables` and use `${NAME}` in Compose. An unset `${NAME}` deploys as empty; use `${NAME:?}` for required values. See [Variables](/docs/deploy/configs).
+4. **Services are renamed.** Clowder prefixes service names, so use the built-ins `<SERVICE>_INTERNAL_HOST` and `<SERVICE>_SERVICE_NAME` instead of guessing hostnames. Every service has them in its environment, and Compose can use them as `${NAME}`.
+5. **Reference other resources by id.** `{{ <resource id>.<KEY> }}` in a Variable reads another resource's variable on the same cluster. It resolves when the referencing resource deploys, so redeploy it after the other one changes.
+6. **Git resources live in Git.** Commit Compose changes to the repository instead of updating a Git resource's `spec`: an API key can't commit dashboard edits, and staged edits pause deploy on push.
+7. **Volumes pin services to a machine** and are never deleted by a deploy. See [Volumes](/docs/deploy/volumes).
+8. **Deleting is permanent.** Deleting a project through the API also deletes its volumes and their data. Confirm with a person first.
+9. **Errors say what to do.** Most errors name the fix; look them up in [Troubleshooting](/docs/troubleshooting).

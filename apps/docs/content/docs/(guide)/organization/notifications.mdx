@@ -1,0 +1,57 @@
+---
+title: Notifications
+icon: BellRinging
+description: Get told when deployments, cluster setups and sandboxes finish
+---
+
+Clowder can send a message when a deployment fails or succeeds. Deployments include cluster setups, added machines, monitoring setups and sandboxes. Set it up under **Settings → Notifications → Add channel**.
+
+Any member can add one. Channels: **Discord** and **Google Chat** (a webhook URL from the channel's settings), **Telegram** (a bot token and chat ID), **ntfy** (server URL, topic and an optional access token) and a generic **Webhook**. Each one picks its events, failures, successes or both, and **Test** sends a sample message.
+
+Messages link to the deployment's page. Clowder won't call URLs that resolve to loopback, link-local or cloud metadata addresses, such as `localhost`; private LAN addresses work.
+
+## Webhook
+
+A webhook channel `POST`s JSON to your URL:
+
+```json
+{
+    "event": "deployment.failed",
+    "title": "web failed to deploy",
+    "detail": "Required variable DATABASE_URL is missing a value. Set it in the resource's Variables.",
+    "url": "https://clowder.example.com/…",
+    "timestamp": "2026-12-13T10:00:00.000Z",
+    "deployment": {
+        "id": "…",
+        "kind": "DeployResource",
+        "status": "failed",
+        "error": "Required variable DATABASE_URL is missing a value. Set it in the resource's Variables.",
+        "cluster": { "id": "…", "name": "prod" },
+        "project": { "id": "…", "name": "shop" },
+        "resource": { "id": "…", "name": "web" },
+        "trigger": "webhook",
+        "commit": { "sha": "…", "message": "Fix login" },
+        "createdAt": "…",
+        "finishedAt": "…"
+    }
+}
+```
+
+`event` is `deployment.failed` or `deployment.succeeded` (or `test` with `deployment: null` for **Test**), and is also sent in the `X-Clowder-Event` header. `deployment.kind` says what finished: `DeployResource`, `ProvisionCluster`, `AddMachine`, `InitializeCluster` (monitoring), `ProvisionSandbox` or `DestroySandbox`. `trigger` is `manual`, `webhook`, `poll` or `null`, and `project`, `resource` and `commit` are `null` when they don't apply.
+
+Every request carries `X-Clowder-Timestamp` (Unix seconds). With a **Signing secret**, it also carries `X-Clowder-Signature: sha256=<hex>`, an HMAC-SHA256 of `<timestamp>.<body>` with the secret. Recompute it to check a request came from Clowder, and reject old timestamps to stop replays:
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+function verify(body: string, timestamp: string, signature: string, secret: string) {
+    const expected = `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
+    const fresh = Math.abs(Date.now() / 1000 - Number(timestamp)) < 300;
+
+    return (
+        fresh &&
+        expected.length === signature.length &&
+        timingSafeEqual(Buffer.from(expected), Buffer.from(signature))
+    );
+}
+```

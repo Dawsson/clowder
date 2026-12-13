@@ -1,9 +1,33 @@
 ---
 title: Domains
 icon: Globe
-description: See the cluster's DNS and replace it with your own domain
+description: The cluster's domain, and how to replace it with your own
 ---
 
-This card sits in the cluster overview page and it shows the current Cluster DNS. If you want to set your own you have to release the current uncloud provided DNS and set it to your own.
+A cluster's domain is where services published [without a hostname](/docs/deploy/networking#serve-over-https) are served, and the value of `CLOWDER_DOMAIN`. The **Domain** card on the cluster's page shows it.
 
 ![domains](/screenshots/clusters/machines/domains.png)
+
+## The reserved domain
+
+A cluster Clowder creates gets a free domain from Uncloud DNS, like `x9tx94.uncld.dev`. Uncloud points it at the cluster's public machines whose Caddy answers on port `80`, and keeps it up to date as machines join and leave. Nothing to configure.
+
+## Use your own domain
+
+1. Click **Change** (or **Set domain**) on the **Domain** card and enter a domain, such as `apps.example.com`.
+2. At your DNS host, add a wildcard record `*.apps.example.com` pointing at the machines that run Caddy: `A` records to their public IPs. Clowder doesn't change your DNS records.
+3. Redeploy services published without a hostname to move them to the new domain.
+
+<Callout type="warn">
+    Replacing a reserved `uncld.dev` domain releases it, and Uncloud DNS can't give it back.
+    Services keep their old hostnames until they're redeployed, but Uncloud stops pointing the old
+    name at your machines.
+</Callout>
+
+Removing the domain stops services without a hostname from getting one on their next deploy.
+
+## Hostnames of your own
+
+Each service can also publish on its own hostname, like `shop.example.com`, whatever the cluster's domain is. See [Networking](/docs/deploy/networking#serve-over-https).
+
+Kubernetes clusters have no cluster domain.
