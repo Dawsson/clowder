@@ -19,7 +19,7 @@ export function createMcpServer(version: string, logError: (error: Error) => voi
         ],
     });
 
-    return async (request: Request, context: Context) => {
+    return async (request: Request, context: Context): Promise<Response> => {
         // API keys only, like /api/v1: a session cookie is ambient, so accepting one would invite CSRF.
         if (!context.apiKey)
             return Response.json(
