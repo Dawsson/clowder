@@ -45,6 +45,8 @@
     let error = $state("");
 
     async function save(service: string, settings: BuildSettings) {
+        error = "";
+
         try {
             error =
                 (await saveDraft(
@@ -60,6 +62,8 @@
                     ? cause.message
                     : "Unable to update the Compose file.";
         }
+
+        return !error;
     }
 </script>
 

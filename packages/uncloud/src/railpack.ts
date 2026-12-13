@@ -15,20 +15,33 @@ const prepareInfo = v.object({
  * The Dockerfile that runs `railpack prepare` on the builder. Railpack runs mise on the repository's
  * own config, which can run commands, so it runs where the repository's Dockerfiles would, never on
  * the worker. It always succeeds, so the info file can say why Railpack couldn't plan the app.
- * Build variables come in as a secret, which BuildKit leaves out of its cache key; their hash, a
+ * Build variables come in as secrets, which BuildKit leaves out of its cache key; their hash, a
  * no-op `:` command, puts them back.
  */
 export function prepareDockerfile(env: Record<string, string>) {
-    const secret = Object.keys(env).length > 0;
+    const keys = Object.keys(env);
+
+    // One secret a variable, so a value keeps its newlines; `$(cat)` only drops trailing ones.
+    const mounts = keys.map((_, index) => ` --mount=type=secret,id=env${index}`).join("");
+
+    const args = keys
+        .map(
+            (key, index) =>
+                `--env ${shellQuote(key)}"=$(cat /run/secrets/env${index} 2>/dev/null)" `,
+        )
+        .join("");
 
     return `FROM ${RAILPACK_IMAGE} AS prepare
-RUN --mount=type=bind,target=/app,rw${secret ? " --mount=type=secret,id=env" : ""} \\
-    : ${secretsHash(env)}; set --; \\
-    ${secret ? 'while IFS= read -r line; do set -- "$@" --env "$line"; done < /run/secrets/env; ' : ""}\\
-    mkdir /out && /railpack prepare /app "$@" --plan-out /out/railpack-plan.json --info-out /out/railpack-info.json > /out/railpack.log 2>&1 || true
+RUN --mount=type=bind,target=/app,rw${mounts} \\
+    : ${secretsHash(env)}; \\
+    mkdir /out && /railpack prepare /app ${args}--plan-out /out/railpack-plan.json --info-out /out/railpack-info.json > /out/railpack.log 2>&1 || true
 FROM scratch
 COPY --from=prepare /out /
 `;
+}
+
+function shellQuote(text: string) {
+    return `'${text.replaceAll("'", "'\\''")}'`;
 }
 
 /**
@@ -50,8 +63,8 @@ export async function prepareRailpack(
     await mkdir(dockerfile, { recursive: true });
     await writeFile(join(dockerfile, "Dockerfile"), prepareDockerfile(env));
 
-    // One `KEY=value` a line; shortcut: a value with a newline is cut there, read a file per key if one needs it.
-    const lines = Object.entries(env).map(([key, value]) => `${key}=${value}\n`);
+    // An empty value has no secret, so its file is missing and reads as empty.
+    const secrets = Object.values(env).flatMap((value, index) => (value ? [{ value, index }] : []));
 
     await runBuild(
         workspace,
@@ -60,10 +73,14 @@ export async function prepareRailpack(
             "--frontend=dockerfile.v0",
             `--local=context=${context}`,
             `--local=dockerfile=${dockerfile}`,
-            ...(lines.length ? ["--secret=id=env,env=RAILPACK_PREPARE_ENV"] : []),
+            ...secrets.map(
+                ({ index }) => `--secret=id=env${index},env=RAILPACK_PREPARE_ENV_${index}`,
+            ),
             `--output=type=local,dest=${plan}`,
         ],
-        lines.length ? { RAILPACK_PREPARE_ENV: lines.join("") } : {},
+        Object.fromEntries(
+            secrets.map(({ value, index }) => [`RAILPACK_PREPARE_ENV_${index}`, value]),
+        ),
         log,
         signal,
     );

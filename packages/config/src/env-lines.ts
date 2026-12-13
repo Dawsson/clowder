@@ -192,11 +192,27 @@ export function parseAllAssignments(text: string) {
     return entries;
 }
 
-/** Variables in pasted text: `.env` lines, or a Compose `environment` as a map or a list. */
+/**
+ * Variables in pasted text: `.env` lines, or a Compose `environment` as a map or a list. Lines inside
+ * a quoted value stay as pasted, and names are kept as written so the caller can reject bad ones.
+ */
 export function parsePastedVariables(text: string) {
+    const quoted = new Set(
+        parseAllAssignments(text).flatMap(({ start, end }) =>
+            Array.from({ length: end - start }, (_, offset) => start + 1 + offset),
+        ),
+    );
+
     return parseEnvLines(
         text
-            .replaceAll(/^\s*-\s+(?=[A-Za-z_][\w.-]*\s*=)/gmu, "")
-            .replaceAll(/^(\s*(?:export\s+)?[A-Za-z_][\w.-]*)\s*:[ \t]+(?=\S)/gmu, "$1="),
+            .split("\n")
+            .map((line, index) =>
+                quoted.has(index)
+                    ? line
+                    : line
+                          .replace(/^\s*-\s+(?=[^\s=#][^=]*=)/u, "")
+                          .replace(/^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:[ \t]+(?=\S)/u, "$1="),
+            )
+            .join("\n"),
     );
 }

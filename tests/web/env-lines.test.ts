@@ -165,4 +165,15 @@ describe("parsePastedVariables", () => {
             ["URL", "http://x"],
         ]);
     });
+
+    it("keeps invalid names for the caller to refuse, and quoted lines as pasted", () => {
+        expect(read("GOOD: one\n1BAD: three\n")).toEqual([
+            ["GOOD", "one"],
+            ["1BAD", "three"],
+        ]);
+        expect(read('TEXT="first\nHOST: value\nlast"\nNEXT: 1\n')).toEqual([
+            ["TEXT", "first\nHOST: value\nlast"],
+            ["NEXT", "1"],
+        ]);
+    });
 });

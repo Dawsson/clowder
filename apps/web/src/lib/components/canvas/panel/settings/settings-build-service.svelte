@@ -33,7 +33,8 @@
         /** The service's build settings as saved. */
         settings: BuildSettings;
         disabled: boolean;
-        save: (settings: BuildSettings) => Promise<void>;
+        /** Resolves to whether it saved. */
+        save: (settings: BuildSettings) => Promise<boolean>;
     } = $props();
 
     const builders: {
@@ -90,8 +91,9 @@
 
         if (value === undefined) return;
 
-        await save({ ...settings, [key]: value });
-        delete edits[key];
+        // A failed save keeps the edit, so nothing typed is lost.
+        if (await save({ ...settings, [key]: value }))
+            delete edits[key];
     }
 </script>
 
