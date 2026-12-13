@@ -19,7 +19,7 @@ A repository without a Compose file is the app itself: Clowder builds it with it
     - a Dockerfile, such as `./Dockerfile` or `docker/web.Dockerfile`, built from its own directory;
     - a directory without a Compose file, such as `.` or `apps/api`, built with its `Dockerfile`, else with Railpack.
 
-    Picking a repository whose default branch is known deploys its root. A Compose file there wins over a Dockerfile; name the Dockerfile to build it instead.
+    Picking a repository whose default branch is known deploys its root. A Compose file there wins over a Dockerfile; name the Dockerfile to build it instead. When the root has neither but Compose files sit deeper, Clowder lists them to pick from, along with the repository's Dockerfiles and **Repository root**.
 
 4. Click **Deploy**.
 
@@ -35,7 +35,23 @@ Edits can only be committed through a [Git connection](/docs/connections/git) an
 
 ### Repositories built without a Compose file
 
-Clowder writes their Compose file: one service named after the repository, built from what you picked, with `PORT: 8080` and HTTPS on that port at the cluster's domain. Edit it like any Compose resource's; it stays in Clowder, so there is nothing to commit, and pulling only moves to the branch's latest commit. Build contexts are relative to the repository root.
+Clowder writes their Compose file. For `apps/api` in `acme/shop`, it is:
+
+```yaml title="compose.yaml"
+services:
+    shop:
+        build:
+            context: apps/api
+        environment:
+            PORT: "8080"
+        x-ports:
+            - 8080/https
+```
+
+- The service is named after the repository, and builds what you picked: a directory with its Dockerfile or Railpack, or the Dockerfile you named, from its own directory.
+- The app listens on `PORT`, and `8080/https` serves it at a hostname under the cluster's domain. The port is only added when the cluster has a reserved domain; otherwise add a hostname under **Networking**.
+- Edit it like any Compose resource's, or set how it builds under **Settings → Deploy → Build With**; see [Image builds](/docs/deploy/builds). It stays in Clowder, so there is nothing to commit, and **Pull from Git** only moves to the branch's latest commit.
+- Build contexts are relative to the repository root, and pushes that change the built directory deploy it.
 
 ## Deploy on push
 
