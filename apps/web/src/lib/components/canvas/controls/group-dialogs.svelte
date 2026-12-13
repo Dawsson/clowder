@@ -66,16 +66,24 @@
         ]);
     }
 
-    // updateGroup replaces both fields, so the one not being edited is sent unchanged.
+    // updateGroup and updateDetails replace every field, so the ones not being edited are sent unchanged.
     async function updateIcon(icon: string) {
-        if (!group) return;
+        if (group)
+            await client.resources.updateGroup({
+                projectId,
+                groupId: group.id,
+                name: group.name,
+                icon,
+            });
+        else if (resource)
+            await client.resources.updateDetails({
+                projectId,
+                resourceId: resource.id,
+                name: resource.name,
+                description: resource.description ?? undefined,
+                icon,
+            });
 
-        await client.resources.updateGroup({
-            projectId,
-            groupId: group.id,
-            name: group.name,
-            icon,
-        });
         await refresh();
     }
 
@@ -180,7 +188,9 @@
 
 <ResourceIconUploadDialog
     bind:open={
-        () => action === "icon-upload" && group !== undefined,
+        () =>
+            action === "icon-upload" &&
+            (group !== undefined || resource !== undefined),
         (open) => {
             if (!open) onclose();
         }
@@ -190,11 +200,13 @@
 
 <ResourceIconLinkDialog
     bind:open={
-        () => action === "icon-link" && group !== undefined,
+        () =>
+            action === "icon-link" &&
+            (group !== undefined || resource !== undefined),
         (open) => {
             if (!open) onclose();
         }
     }
-    currentIcon={group?.icon ?? ""}
+    currentIcon={group?.icon ?? resource?.icon ?? ""}
     onselect={updateIcon}
 />
