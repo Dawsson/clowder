@@ -181,3 +181,12 @@ describe("parsePastedVariables", () => {
         ]);
     });
 });
+
+describe("setEnvVariable with literal", () => {
+    it("single-quotes a pasted literal value so its $ isn't expanded at deploy", () => {
+        const [hash] = parsePastedVariables("HASH='$2b$12$abc'");
+
+        expect(hash?.quote).toBe("'");
+        expect(setEnvVariable("", "HASH", hash!.value, "HASH", true)).toBe("HASH='$2b$12$abc'\n");
+    });
+});

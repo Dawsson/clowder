@@ -465,11 +465,13 @@
 
         const [only] = pasted;
 
-        // The value field holds one line, so a multi-line value is saved like several variables are.
+        // The value field holds one line and drops single quotes, so a multi-line or single-quoted
+        // value is saved like several variables are.
         if (
             pasted.length === 1 &&
             only &&
-            !only.value.includes("\n")
+            !only.value.includes("\n") &&
+            only.quote !== "'"
         ) {
             newKey = only.key;
             newValue = only.value;
@@ -496,8 +498,14 @@
         if (
             await save((current) =>
                 pasted.reduce(
-                    (text, { key, value }) =>
-                        setEnvVariable(text, key, value),
+                    (text, { key, value, quote }) =>
+                        setEnvVariable(
+                            text,
+                            key,
+                            value,
+                            key,
+                            quote === "'",
+                        ),
                     current,
                 ),
             )

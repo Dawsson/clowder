@@ -201,7 +201,8 @@ async function syncResource(
                     trigger,
                     commit: { sha: file.revision, message: file.message },
                 },
-                configFiles,
+                // An app source's config file edits are Clowder's, like its Compose file, so they ship.
+                source.app ? { ...configFiles, ...locked.draftConfigFiles } : configFiles,
             );
         } catch (error) {
             // An invalid Compose file stays pulled but undeployed, like a manual pull would.

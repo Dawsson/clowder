@@ -89,8 +89,17 @@ function withoutLines(text: string, ranges: { start: number; end: number }[]) {
         .join("\n");
 }
 
-/** Sets `key`, replacing its last assignment in place, or appending it. Earlier duplicates are dropped. */
-export function setEnvVariable(text: string, key: string, value: string, previousKey = key) {
+/**
+ * Sets `key`, replacing its last assignment in place, or appending it. Earlier duplicates are dropped.
+ * `literal` single-quotes the value, like a pasted `KEY='...'`, so its `$` isn't expanded at deploy.
+ */
+export function setEnvVariable(
+    text: string,
+    key: string,
+    value: string,
+    previousKey = key,
+    literal = false,
+) {
     const all = parseAllAssignments(text);
 
     const own = all.filter((entry) => entry.key === previousKey);
@@ -98,17 +107,17 @@ export function setEnvVariable(text: string, key: string, value: string, previou
     const last = own.at(-1);
 
     // Single quotes keep `$` literal at deploy, so an edit must not drop them.
-    const literal = last?.quote === "'";
+    const quoted = literal || last?.quote === "'";
 
     // Any other quoting would let `$` expand, silently changing the deployed value.
-    if (literal && value.includes("'") && value.includes("$"))
+    if (quoted && value.includes("'") && value.includes("$"))
         throw new Error(
             "This value is single-quoted so its $ stays literal, so it can't also contain '.",
         );
 
     const formatted = formatEnvValue(value);
 
-    const line = `${key}=${literal && !value.includes("'") ? `'${value}'` : formatted}`;
+    const line = `${key}=${quoted && !value.includes("'") ? `'${value}'` : formatted}`;
 
     // A rename must not leave a second assignment of the new key behind.
     const stale = all.filter(

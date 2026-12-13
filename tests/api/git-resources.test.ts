@@ -119,6 +119,11 @@ describe("Git source resolution", () => {
             app: true,
             dockerfile: true,
         });
+        // A Compose file with another name stays one.
+        expect(resolveGitSource("deploy/stack.compose", ["deploy/stack.compose"])).toEqual({
+            path: "deploy/stack.compose",
+            app: false,
+        });
     });
 
     it("builds a directory without a Compose file, from its Dockerfile or with Railpack", () => {
@@ -3055,6 +3060,47 @@ describe("Git connections/resources (PostgreSQL)", () => {
                 draftSpec: compose,
                 gitSource: { app: true, revision: nextRevision, tree: "d".repeat(40) },
             });
+        });
+
+        it("ships an app source's config file edits with its auto-deploy", async () => {
+            const { gitSource } = await storedResource();
+
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: "services:\n  api:\n    image: app\n",
+                    gitSource: {
+                        ...gitSource!,
+                        path: "api",
+                        app: true,
+                        blob: "",
+                        watchPath: "api",
+                    },
+                    // Edited in the dashboard; Git doesn't have it.
+                    draftConfigFiles: { "site.css": "edited in Clowder" },
+                })
+                .where(eq(resources.id, resourceId));
+            head.mockResolvedValue(nextRevision);
+            read.mockResolvedValue({
+                revision: nextRevision,
+                message: "Update API",
+                path: "api",
+                content: "",
+                blob: "",
+                tree: "d".repeat(40),
+            });
+            await watch();
+
+            const [deployment] = await resourceDeployments();
+
+            expect(
+                (
+                    await db
+                        .select()
+                        .from(resourceDeploymentInputs)
+                        .where(eq(resourceDeploymentInputs.deploymentId, deployment!.id))
+                )[0],
+            ).toMatchObject({ configFiles: { "site.css": "edited in Clowder" } });
         });
 
         it("only checks the branch head while nothing was pushed", async () => {

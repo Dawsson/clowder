@@ -82,8 +82,9 @@ export const gitTarget = (path: string) =>
 export function resolveGitSource(path: string, files: string[]) {
     const target = gitTarget(path);
 
-    // Any other file than YAML is a Dockerfile, such as `Dockerfile` or `docker/web.Dockerfile`.
-    if (files.includes(target) && !/\.ya?ml$/iu.test(target))
+    // A file named like a Dockerfile, such as `Dockerfile` or `docker/web.Dockerfile`, as the palette lists them.
+    // Any other file stays a Compose file, whatever its extension.
+    if (files.includes(target) && /^(?:.+\.)?Dockerfile(?:\..+)?$/iu.test(posix.basename(target)))
         return { path: target, app: true as const, dockerfile: true };
 
     try {
