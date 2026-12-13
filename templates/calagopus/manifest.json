@@ -3,6 +3,7 @@
     "description": "Open-source game server management panel built in Rust.",
     "type": "compose",
     "tags": ["gaming"],
+    "defaultVersion": "latest",
     "resources": {
         "db": {
             "name": "Database",

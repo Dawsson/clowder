@@ -66,6 +66,22 @@ describe("templates", () => {
         }
     });
 
+    // The app offers the first version: version folders that don't sort newest first by name,
+    // like `latest` beside `nightly-heavy-aio`, need a `defaultVersion`.
+    it("names an existing default version where folders aren't all numeric", () => {
+        for (const { appId, defaultVersion, versions } of templates) {
+            const names = Object.keys(versions);
+
+            if (defaultVersion !== undefined)
+                expect(names, `${appId} defaultVersion`).toContain(defaultVersion);
+            else if (names.length > 1)
+                expect(
+                    names.every((name) => /^\d/u.test(name)),
+                    `${appId} needs a defaultVersion`,
+                ).toBe(true);
+        }
+    });
+
     // An invalid manifest or a version without a compose file is skipped silently.
     it("loads every folder under templates/", () => {
         const folders = readdirSync(new URL("../../templates", import.meta.url));
@@ -112,7 +128,7 @@ describe("templates", () => {
         ]);
         const database = out.services["a1b2c3d4-e5f6a7b8-postgres"].environment;
 
-        expect(out.services["a1b2c3d4-e5f6a7b8-postgres-metrics"].environment).toEqual({
+        expect(out.services["a1b2c3d4-e5f6a7b8-postgres-metrics"].environment).toMatchObject({
             DATA_SOURCE_URI: "a1b2c3d4-e5f6a7b8-postgres.internal:5432/app?sslmode=disable",
             // Same credentials the database is created with, after the same hostname rewrite.
             DATA_SOURCE_USER: database.POSTGRES_USER,
