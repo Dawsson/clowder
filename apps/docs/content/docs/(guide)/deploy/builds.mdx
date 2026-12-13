@@ -150,8 +150,9 @@ With `Deploy on push`, Clowder watches the Compose file's directory. If the code
 
 ## Troubleshooting
 
-- **Railpack could not determine how to build the app.** The context has nothing Railpack knows, often because it's the wrong directory. Check **Directory**, or set the commands.
+- **Railpack could not determine how to build the app.** The context has nothing Railpack knows, often because it's the wrong directory. Check **Root Directory**, or set the commands.
 - **The install step fails in a monorepo**, as with `prepare: svelte-kit sync exited with exit status 1`: another package's install script ran without what it needs. Set `install` with `--ignore-scripts`, or filter to the app; see [Monorepos](#monorepos).
+- **A static site runs its dev server**, like `astro dev`. Railpack serves Vite, Astro and other static builds with Caddy unless there's a start command, and a `start` script in `package.json` counts as one. Remove the script, or set `RAILPACK_SPA_OUTPUT_DIR` in `args` to the build's output directory. Caddy listens on `PORT`, else 80.
 - **The app deploys but answers nothing.** It doesn't listen on the port in `x-ports`. Set `PORT` to that port, or point `x-ports` at the port it uses.
 - **Nothing deploys on push.** The code changed outside the watched directory; see [Deploy](#deploy).
 
