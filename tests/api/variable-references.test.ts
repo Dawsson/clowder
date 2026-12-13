@@ -190,6 +190,7 @@ describe("variable references API (PostgreSQL)", () => {
             expect(listed.find((target) => target.id === postgresId)).toEqual({
                 id: postgresId,
                 name: "postgres",
+                type: "compose",
                 projectId,
                 projectName: "Shop",
                 keys: [

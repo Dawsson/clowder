@@ -81,7 +81,7 @@
                 <DialogDescription>
                     {manifests
                         ? "Clowder reads the manifests from this branch. Nothing is built."
-                        : "Clowder reads the Compose file and the files its configs point to from this branch. Nothing is built."}
+                        : "Clowder deploys the Compose file from this branch, or builds the repository with its Dockerfile or Railpack."}
                 </DialogDescription>
             </DialogHeader>
             <DialogPanel>

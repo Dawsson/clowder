@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -62,43 +63,95 @@ export async function serveBuildkit(workspace: Workspace, service: string) {
     };
 }
 
-export type DockerfileBuild = {
-    /** Directories on this machine. */
-    context: string;
-    dockerfileDirectory: string;
-    dockerfile: string;
-    target: string | undefined;
-    args: Record<string, string>;
-    /** Every reference the image is pushed to. */
-    destinations: string[];
-};
+/** Railpack's BuildKit frontend: Alpine with the static `railpack` binary, which also prepares plans. */
+export const RAILPACK_IMAGE =
+    "ghcr.io/railwayapp/railpack-frontend:v0.46.1@sha256:b496b103f716c43992c61bb525411f505942136811c336b30329421a038a59ef";
 
-/** Builds a Dockerfile on the builder at `address`, which pushes the image straight to the machines. */
+/** The options that build a Dockerfile; directories are on this machine. */
+export function dockerfileOptions(
+    context: string,
+    dockerfileDirectory: string,
+    dockerfile: string,
+    target: string | undefined,
+    args: Record<string, string>,
+) {
+    return [
+        "--frontend=dockerfile.v0",
+        `--local=context=${context}`,
+        `--local=dockerfile=${dockerfileDirectory}`,
+        `--opt=filename=${dockerfile}`,
+        ...(target ? [`--opt=target=${target}`] : []),
+        ...Object.entries(args).map(([key, value]) => `--opt=build-arg:${key}=${value}`),
+    ];
+}
+
+/**
+ * The options that build a Railpack plan in `planDirectory`. `cacheKey` keeps its cache mounts
+ * apart from other resources' on the same builder, which could otherwise poison them.
+ */
+export function railpackOptions(
+    context: string,
+    planDirectory: string,
+    cacheKey: string,
+    secrets: Record<string, string>,
+) {
+    return [
+        "--frontend=gateway.v0",
+        `--opt=source=${RAILPACK_IMAGE}`,
+        `--local=context=${context}`,
+        `--local=dockerfile=${planDirectory}`,
+        // Railpack reads these as build arguments only.
+        `--opt=build-arg:cache-key=${cacheKey}`,
+        `--opt=build-arg:secrets-hash=${secretsHash(secrets)}`,
+        // Railpack's plan only asks for variables with a value, and buildctl may refuse an empty one.
+        ...Object.entries(secrets).flatMap(([key, value]) =>
+            value ? [`--secret=id=${key},env=${SECRET_ENV}${key}`] : [],
+        ),
+    ];
+}
+
+// Secrets reach buildctl under a prefix, so one named like PATH or HOME can't change its own environment.
+const SECRET_ENV = "CLOWDER_SECRET_";
+
+/** `secrets` as the environment the `--secret` options of `railpackOptions` read. */
+export function secretEnv(secrets: Record<string, string>) {
+    return Object.fromEntries(
+        Object.entries(secrets).map(([key, value]) => [`${SECRET_ENV}${key}`, value]),
+    );
+}
+
+/** Changes when a secret's value does, so the steps that read it run again. */
+export function secretsHash(secrets: Record<string, string>) {
+    const pairs = Object.entries(secrets)
+        .map(([key, value]) => `${key}=${value}`)
+        .toSorted();
+
+    return createHash("sha256").update(pairs.join("\n")).digest("hex");
+}
+
+/** Pushes the image straight to every machine in `destinations`. */
+export function pushOutput(destinations: string[]) {
+    // Uncloud's registry speaks plain HTTP on the machines' private network.
+    return `--output=type=image,"name=${destinations.join(",")}",push=true,registry.insecure=true`;
+}
+
+/**
+ * Runs `buildctl build` with `options` on the builder at `address`. `secrets` are its environment,
+ * for the `--secret id=KEY,env=KEY` options to read.
+ */
 export function runBuild(
     workspace: Workspace,
     address: string,
-    build: DockerfileBuild,
+    options: string[],
+    secrets: Record<string, string>,
     log: (line: string) => void,
     signal: AbortSignal,
 ) {
-    const args = [
-        "--addr",
-        address,
-        "build",
-        "--progress=plain",
-        "--frontend=dockerfile.v0",
-        `--local=context=${build.context}`,
-        `--local=dockerfile=${build.dockerfileDirectory}`,
-        `--opt=filename=${build.dockerfile}`,
-        ...(build.target ? [`--opt=target=${build.target}`] : []),
-        ...Object.entries(build.args).map(([key, value]) => `--opt=build-arg:${key}=${value}`),
-        // Uncloud's registry speaks plain HTTP on the machines' private network.
-        `--output=type=image,"name=${build.destinations.join(",")}",push=true,registry.insecure=true`,
-    ];
+    const args = ["--addr", address, "build", "--progress=plain", ...options];
 
     return new Promise<void>((resolve, reject) => {
         const child = spawn("buildctl", args, {
-            env: toolEnv(workspace),
+            env: { ...secrets, ...toolEnv(workspace) },
             stdio: ["ignore", "ignore", "pipe"],
             signal,
         });

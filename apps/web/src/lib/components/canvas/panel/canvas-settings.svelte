@@ -10,6 +10,7 @@
     import { Skeleton } from "$lib/components/ui/skeleton";
     import { GitSourceActions } from "$lib/resources/git-source-actions.svelte";
     import Code from "phosphor-svelte/lib/CodeIcon";
+    import Cube from "phosphor-svelte/lib/CubeIcon";
     import Flame from "phosphor-svelte/lib/FireIcon";
     import HardDrive from "$lib/components/shared/hard-drive-icon.svelte";
     import Network from "phosphor-svelte/lib/TreeStructureIcon";
@@ -22,6 +23,7 @@
     import * as v from "valibot";
     import type { CanvasResource, CanvasService } from "../graph";
     import { composeHasBuilds } from "./compose-environment";
+    import SettingsBuild from "./settings/settings-build.svelte";
     import SettingsBuilder from "./settings/settings-builder.svelte";
     import SettingsDanger from "./settings/settings-danger.svelte";
     import SettingsDeploy from "./settings/settings-deploy.svelte";
@@ -222,6 +224,24 @@
                 shows("volumes", "storage", "mount", "persistent"),
         },
         {
+            id: "build",
+            title: "Build",
+            icon: Cube,
+            visible:
+                builds &&
+                shows(
+                    "build",
+                    "builder",
+                    "railpack",
+                    "dockerfile",
+                    "root directory",
+                    "install command",
+                    "build command",
+                    "start command",
+                    "build server",
+                ),
+        },
+        {
             id: "deploy",
             title: "Deploy",
             icon: Rocket,
@@ -236,7 +256,6 @@
                     "start first",
                     "replicas",
                     "scale",
-                    "builder",
                 ),
         },
         {
@@ -339,7 +358,15 @@
             {savingDraft}
             {saveDraft}
         />
-        {#if builds && projectQuery.data}
+    {:else if id === "build"}
+        <SettingsBuild
+            {services}
+            {draftCompose}
+            {readOnly}
+            {savingDraft}
+            {saveDraft}
+        />
+        {#if projectQuery.data}
             <SettingsBuilder
                 clusterId={projectQuery.data.clusterId}
                 projectId={resource.projectId}

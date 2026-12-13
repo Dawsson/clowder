@@ -34,7 +34,7 @@ import { bucketsRouter } from "./routers/buckets";
 import { projectsRouter } from "./routers/projects";
 import { resourcesRouter } from "./routers/resources";
 import { editableResource } from "./routers/resources/access";
-import { gitSourceInput, validateSpec } from "./routers/resources/git";
+import { gitSourceInput, gitTarget, validateSpec } from "./routers/resources/git";
 import { gitText } from "./routers/connections";
 import { s3Router } from "./routers/s3";
 
@@ -292,7 +292,10 @@ function snapshot(resource: Resource) {
     };
 }
 
-/** Whether `git` names the repository file the resource already reads. */
+/**
+ * Whether `git` names the repository file the resource already reads. An app source's path is
+ * compared as resolved, so `./` re-sent never re-imports it over its edited Compose file.
+ */
 function sameGitSource(resource: Resource, git: v.InferOutput<typeof gitSourceInput>) {
     const source = resource.gitSource;
 
@@ -300,7 +303,7 @@ function sameGitSource(resource: Resource, git: v.InferOutput<typeof gitSourceIn
         resource.gitConnectionId === git.connectionId &&
         source?.repositoryUrl === git.repositoryUrl &&
         source.branch === git.branch &&
-        source.path === git.path
+        (source.path === git.path || (source.app === true && source.path === gitTarget(git.path)))
     );
 }
 
@@ -899,8 +902,11 @@ export const publicRouter = {
                 const newSpec =
                     input.spec === resource.draftSpec && newGit !== null ? undefined : input.spec;
 
+                // An app source's Compose file is Clowder's own, so it takes a spec.
                 const fromGit =
-                    newGit === undefined ? Boolean(resource.gitSource) : Boolean(newGit);
+                    newGit === undefined
+                        ? Boolean(resource.gitSource && !resource.gitSource.app)
+                        : Boolean(newGit);
 
                 // API keys can't commit a draft to Git, so it could never be deployed.
                 if (newSpec !== undefined && fromGit)

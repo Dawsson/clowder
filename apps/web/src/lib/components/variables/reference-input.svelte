@@ -79,6 +79,9 @@
                         "&.cm-focused": { outline: "none" },
                         ".cm-scroller": {
                             fontFamily: "var(--font-mono)",
+                            // Like mono inputs (app.css): no `..` ligature that reads as ` .`.
+                            fontFeatureSettings:
+                                'var(--font-mono--font-feature-settings), "calt" 0',
                             lineHeight: "1.875rem",
                             overflowY: "hidden",
                         },
@@ -99,10 +102,22 @@
         return () => editor.destroy();
     });
 
+    // A value set from outside, like a pasted `KEY=value`, replaces what the editor shows.
+    $effect(() => {
+        if (view && value !== view.state.doc.toString())
+            view.dispatch({
+                changes: {
+                    from: 0,
+                    to: view.state.doc.length,
+                    insert: value,
+                },
+            });
+    });
+
     let picker: VariableReferencePicker;
 
     // The picked reference replaces the selection, or lands at the cursor.
-    function openPicker() {
+    export function openPicker() {
         if (!view) return;
         const { from, to } = view.state.selection.main;
 

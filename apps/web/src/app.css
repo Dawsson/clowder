@@ -376,3 +376,12 @@ html.dark {
         @apply font-sans;
     }
 }
+
+/* Maple Mono draws `../` as a blank and a `..` ligature, so a typed path read as ` ./`; inputs show what was typed. */
+.font-mono input,
+input.font-mono,
+textarea.font-mono {
+    font-feature-settings:
+        var(--font-mono--font-feature-settings),
+        "calt" 0;
+}

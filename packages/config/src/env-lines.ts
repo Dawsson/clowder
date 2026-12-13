@@ -89,8 +89,17 @@ function withoutLines(text: string, ranges: { start: number; end: number }[]) {
         .join("\n");
 }
 
-/** Sets `key`, replacing its last assignment in place, or appending it. Earlier duplicates are dropped. */
-export function setEnvVariable(text: string, key: string, value: string, previousKey = key) {
+/**
+ * Sets `key`, replacing its last assignment in place, or appending it. Earlier duplicates are dropped.
+ * `literal` single-quotes the value, like a pasted `KEY='...'`, so its `$` isn't expanded at deploy.
+ */
+export function setEnvVariable(
+    text: string,
+    key: string,
+    value: string,
+    previousKey = key,
+    literal = false,
+) {
     const all = parseAllAssignments(text);
 
     const own = all.filter((entry) => entry.key === previousKey);
@@ -98,17 +107,17 @@ export function setEnvVariable(text: string, key: string, value: string, previou
     const last = own.at(-1);
 
     // Single quotes keep `$` literal at deploy, so an edit must not drop them.
-    const literal = last?.quote === "'";
+    const quoted = literal || last?.quote === "'";
 
     // Any other quoting would let `$` expand, silently changing the deployed value.
-    if (literal && value.includes("'") && value.includes("$"))
+    if (quoted && value.includes("'") && value.includes("$"))
         throw new Error(
             "This value is single-quoted so its $ stays literal, so it can't also contain '.",
         );
 
     const formatted = formatEnvValue(value);
 
-    const line = `${key}=${literal && !value.includes("'") ? `'${value}'` : formatted}`;
+    const line = `${key}=${quoted && !value.includes("'") ? `'${value}'` : formatted}`;
 
     // A rename must not leave a second assignment of the new key behind.
     const stale = all.filter(
@@ -190,4 +199,52 @@ export function parseAllAssignments(text: string) {
     }
 
     return entries;
+}
+
+/**
+ * Variables in pasted text: `.env` lines, or a Compose `environment` as a map or a list. Lines inside
+ * a quoted value stay as pasted, and names are kept as written so the caller can reject bad ones.
+ */
+export function parsePastedVariables(text: string) {
+    const quoted = new Set(
+        parseAllAssignments(text).flatMap(({ start, end }) =>
+            Array.from({ length: end - start }, (_, offset) => start + 1 + offset),
+        ),
+    );
+
+    const lines = text.split("\n");
+
+    const indent = (line: string) => line.length - line.trimStart().length;
+
+    // A bare `KEY:` with deeper-indented lines after it opens a section, like `environment:`.
+    const opensSection = (index: number) => {
+        const next = lines.slice(index + 1).find((line) => line.trim());
+
+        return next !== undefined && indent(next) > indent(lines[index] ?? "");
+    };
+
+    // Lines rewritten from YAML: its quotes only delimit a string, which Compose still interpolates.
+    const rewritten = new Set<number>();
+
+    const converted = lines
+        .map((line, index) => {
+            if (quoted.has(index)) return line;
+
+            const next = line
+                .replace(/^\s*-\s+(?=[^\s=#][^=]*=)/u, "")
+                .replace(
+                    /^(\s*(?:export\s+)?[^\s=#:][^=:]*?)\s*:(?:[ \t]+(?=\S)|[ \t]*$)/u,
+                    (match, key: string) =>
+                        !line.slice(match.length).trim() && opensSection(index) ? match : `${key}=`,
+                );
+
+            if (next !== line) rewritten.add(index);
+
+            return next;
+        })
+        .join("\n");
+
+    return parseEnvLines(converted).map((entry) =>
+        rewritten.has(entry.start) ? { ...entry, quote: undefined } : entry,
+    );
 }

@@ -120,7 +120,7 @@ async function readGitConfigFile(
         source.branch,
     );
 
-    const contents = await readComposeConfigFiles(repo, source.path, compose);
+    const contents = await readComposeConfigFiles(repo, source, compose);
 
     return contents[file] ?? "";
 }

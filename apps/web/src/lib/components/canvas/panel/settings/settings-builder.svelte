@@ -87,7 +87,7 @@
 
 <div>
     <div class="flex items-center justify-between gap-4">
-        <SettingsTitle text="Builder" />
+        <SettingsTitle text="Build Server" />
         {#if buildersQuery.isSuccess && builders.length === 0}
             <a
                 class="text-sm underline underline-offset-2"
@@ -110,7 +110,10 @@
                             !next || next === DEFAULT ? null : next,
                     })}
             >
-                <SelectTrigger class="max-w-72" aria-label="Builder">
+                <SelectTrigger
+                    class="max-w-72"
+                    aria-label="Build server"
+                >
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

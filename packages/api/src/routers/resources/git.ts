@@ -1,11 +1,13 @@
 import { posix } from "node:path";
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
-import { resources } from "@clowder/db/schema/index";
+import { clusters, projects, resources } from "@clowder/db/schema/index";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
-import { organizationProcedure, requireAuth, resourceMiddleware } from "../..";
+import { clusterUc, organizationProcedure, requireAuth, resourceMiddleware } from "../..";
+import { unwrap } from "@clowder/uncloud";
+import { appCompose } from "@clowder/uncloud/build-spec";
 import { formatComposeFile } from "@clowder/uncloud/compose";
 import {
     gitBlobId,
@@ -42,18 +44,21 @@ export const resourceEditInput = {
 
 const resourceEditSchema = v.object(resourceEditInput);
 
+// The names a directory's Compose file goes by, in the order Compose picks them.
+const composeFileNames = [
+    "compose.yaml",
+    "compose.yml",
+    "docker-compose.yml",
+    "docker-compose.yaml",
+];
+
 export function resolveComposePath(path: string, files: string[]): string {
     const directory = path === "." ? "" : validateGitPath(path.replace(/\/$/, ""));
 
     if (files.includes(directory)) return directory;
     const prefix = directory ? `${directory}/` : "";
 
-    for (const filename of [
-        "compose.yaml",
-        "compose.yml",
-        "docker-compose.yml",
-        "docker-compose.yaml",
-    ]) {
+    for (const filename of composeFileNames) {
         if (files.includes(`${prefix}${filename}`)) return `${prefix}${filename}`;
     }
 
@@ -61,6 +66,46 @@ export function resolveComposePath(path: string, files: string[]): string {
         message:
             "No Compose file found. Choose a file or a directory containing compose.yaml, compose.yml, docker-compose.yml, or docker-compose.yaml.",
     });
+}
+
+/** A path as the repository names it: `./api/` is `api`, and `./` the root, `.`. */
+export const gitTarget = (path: string) =>
+    path.replace(/^(?:\.\/)+/u, "").replace(/\/+$/u, "") || ".";
+
+/**
+ * What a Git path deploys: a Compose file, or else the repository as the app, built from the
+ * Dockerfile it names or from a directory. A directory with a Compose file deploys that file; naming
+ * its Dockerfile, such as `./Dockerfile`, builds that instead. A bare `.`, how the dashboard first
+ * adds a repository, finds nothing when the root has neither while Compose files sit deeper, so the
+ * dashboard lists them to pick from; `./` builds the root regardless.
+ */
+export function resolveGitSource(path: string, files: string[]) {
+    const target = gitTarget(path);
+
+    // A file named like a Dockerfile, such as `Dockerfile` or `docker/web.Dockerfile`, as the palette lists them.
+    // Any other file stays a Compose file, whatever its extension.
+    if (files.includes(target) && /^(?:.+\.)?Dockerfile(?:\..+)?$/iu.test(posix.basename(target)))
+        return { path: target, app: true as const, dockerfile: true };
+
+    try {
+        return { path: resolveComposePath(target, files), app: false as const };
+    } catch (error) {
+        const prefix = target === "." ? "" : `${target}/`;
+
+        const nestedCompose =
+            path === "." &&
+            !files.includes("Dockerfile") &&
+            files.some((file) => composeFileNames.includes(posix.basename(file)));
+
+        if (
+            !(error instanceof ORPCError && error.code === "NOT_FOUND") ||
+            !files.some((file) => file.startsWith(prefix)) ||
+            nestedCompose
+        )
+            throw error;
+
+        return { path: target, app: true as const, dockerfile: false };
+    }
 }
 
 /** A manifests file, or a directory ("." is the root) holding `*.yaml` or `*.yml` files. */
@@ -82,7 +127,13 @@ export function resolveManifestsPath(path: string, files: string[]): string {
  * Manifests read from a directory join several files, so there is no one file to commit edits to.
  * `resolveManifestsPath` only resolves files named `.yaml` or `.yml`.
  */
-export function assertPushable(type: string | null, path: string) {
+export function assertPushable(type: string | null, path: string, app = false) {
+    if (app)
+        throw new ORPCError("BAD_REQUEST", {
+            message:
+                "Clowder keeps this resource's Compose file, so there is nothing to commit. Deploy to use the draft.",
+        });
+
     if (type === "manifests" && !/\.ya?ml$/iu.test(path))
         throw new ORPCError("BAD_REQUEST", {
             message:
@@ -115,12 +166,38 @@ export function validateCompose(spec: string) {
     }
 }
 
-/** Reads a Compose file, or for a `manifests` resource its manifests, as a new Git source. */
+/** Whether the project's cluster has reserved a domain; false when its sidecar doesn't answer. */
+async function hasClusterDomain(db: Database, projectId: string) {
+    const [cluster] = await db
+        .select({
+            sidecarUrl: clusters.sidecarUrl,
+            sidecarToken: clusters.sidecarToken,
+            sidecarCertificate: clusters.sidecarCertificate,
+        })
+        .from(projects)
+        .innerJoin(clusters, eq(projects.clusterId, clusters.id))
+        .where(eq(projects.id, projectId));
+
+    const uc = cluster && clusterUc(cluster);
+
+    if (!uc) return false;
+
+    return unwrap(uc.GET("/api/v1/cluster/domain", { signal: AbortSignal.timeout(5_000) })).then(
+        () => true,
+        () => false,
+    );
+}
+
+/**
+ * Reads a Compose file, or for a `manifests` resource its manifests, as a new Git source in
+ * `projectId`, which an app source's Compose file needs to know its cluster's domain.
+ */
 export async function loadGitSource(
     db: Database,
     organizationId: string,
     source: v.InferOutput<typeof gitSourceInput>,
     manifests: boolean,
+    projectId: string,
 ) {
     const repo = await getGitConnection(
         db,
@@ -132,23 +209,29 @@ export async function loadGitSource(
 
     const tree = await listGitFiles(repo);
 
-    const path = manifests
-        ? resolveManifestsPath(source.path, tree.files)
-        : resolveComposePath(source.path, tree.files);
+    const resolved = manifests
+        ? { path: resolveManifestsPath(source.path, tree.files), app: false as const }
+        : resolveGitSource(source.path, tree.files);
 
-    // A directory of manifests watches itself.
+    const { path, app } = resolved;
+
+    // A directory, of manifests or to build, watches itself.
     const watchPath = tree.files.includes(path) ? posix.dirname(path) : path;
-    const file = await readGitFile(repo, path, watchPath);
-    validateSpec(file.content, manifests);
+    const file = await readGitFile(repo, app ? null : path, watchPath);
+
+    if (!app) validateSpec(file.content, manifests);
 
     return {
-        draftSpec: file.content,
+        draftSpec: app
+            ? appCompose(repo.url, path, resolved.dockerfile, await hasClusterDomain(db, projectId))
+            : file.content,
         draftConfigFiles: null,
         gitConnectionId: source.connectionId,
         gitSource: {
             repositoryUrl: repo.url,
             branch: repo.branch,
             path,
+            ...(app && { app }),
             revision: file.revision,
             message: file.message,
             blob: file.blob,
@@ -163,7 +246,8 @@ export async function loadGitSource(
 export function unpushedGitSource(resource: typeof resources.$inferSelect) {
     const { gitConnectionId: connectionId, gitSource: source, draftSpec: content } = resource;
 
-    if (!source || content === null) return null;
+    // An app source's Compose file is never in Git.
+    if (!source || source.app || content === null) return null;
 
     const files = resource.draftConfigFiles ?? {};
 
@@ -230,6 +314,7 @@ export const resourceGitRouter = {
                 organizationId,
                 input,
                 resource.type === "manifests",
+                input.projectId,
             );
 
             return db.transaction(async (tx) => {
@@ -262,8 +347,15 @@ export const resourceGitRouter = {
                 source.branch,
             );
 
-            const file = await readGitFile(repo, source.path, resource.gitSource?.watchPath);
-            validateSpec(file.content, resource.type === "manifests");
+            const app = resource.gitSource?.app === true;
+
+            const file = await readGitFile(
+                repo,
+                app ? null : source.path,
+                resource.gitSource?.watchPath,
+            );
+
+            if (!app) validateSpec(file.content, resource.type === "manifests");
 
             return db.transaction(async (tx) => {
                 const resource = await lockedComposeResource(tx, input);
@@ -276,8 +368,11 @@ export const resourceGitRouter = {
                 const [updated] = await tx
                     .update(resources)
                     .set({
-                        draftSpec: file.content,
-                        draftConfigFiles: null,
+                        // An app source's Compose file is Clowder's, so only the commit moves.
+                        ...(!resource.gitSource.app && {
+                            draftSpec: file.content,
+                            draftConfigFiles: null,
+                        }),
                         gitSource: {
                             ...resource.gitSource,
                             revision: file.revision,
@@ -337,7 +432,11 @@ export const resourceGitRouter = {
             );
 
             // The watched tree is recorded at the synced revision, so newer commits are pulled first.
-            const file = await readGitFile(repo, source.path, watchPath);
+            const file = await readGitFile(
+                repo,
+                resource.gitSource?.app ? null : source.path,
+                watchPath,
+            );
 
             if (file.revision !== source.revision)
                 throw new ORPCError("CONFLICT", {
@@ -400,7 +499,7 @@ export const resourceGitRouter = {
                 throw new ORPCError("BAD_REQUEST", { message: "This resource has no Git source." });
 
             const source = input.expectedSource;
-            assertPushable(resource.type, source.path);
+            assertPushable(resource.type, source.path, resource.gitSource?.app);
             assertConnected(source.connectionId);
             validateSpec(input.spec, resource.type === "manifests");
 

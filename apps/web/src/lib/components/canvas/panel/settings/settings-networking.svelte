@@ -15,7 +15,10 @@
     import Pencil from "phosphor-svelte/lib/PencilSimpleIcon";
     import Plus from "phosphor-svelte/lib/PlusIcon";
     import Trash2 from "phosphor-svelte/lib/TrashIcon";
+    import Warning from "phosphor-svelte/lib/WarningIcon";
+    import { railpackPortWarning } from "@clowder/uncloud/build-settings";
     import {
+        parseEnvText,
         parseIngressCompose,
         removeIngressFromCompose,
         removeServiceCaddy,
@@ -82,6 +85,19 @@
     });
 
     const ingressEntries = $derived(ingress?.entries ?? []);
+
+    const variablesPort = $derived(parseEnvText(env).get("PORT"));
+
+    // A Railpack app listens on $PORT, so a domain on another port reaches nothing.
+    const portWarning = (entry: IngressEntry) =>
+        entry.kind === "http"
+            ? railpackPortWarning(
+                  draftCompose,
+                  entry.service,
+                  entry.containerPort,
+                  variablesPort,
+              )
+            : null;
 
     let ingressEditor = $state.raw<{
         mode: IngressMode;
@@ -311,6 +327,18 @@
                                 : undefined),
                         entry,
                     )}
+                    {@const warning = portWarning(entry)}
+                    {#if warning}
+                        <p
+                            class="flex items-start gap-1.5 px-1 text-xs text-warning-foreground"
+                        >
+                            <Warning
+                                class="mt-px size-3.5 shrink-0"
+                                aria-hidden="true"
+                            />
+                            {warning}
+                        </p>
+                    {/if}
                 {/if}
             {:else}
                 {#if !ingressEditor}

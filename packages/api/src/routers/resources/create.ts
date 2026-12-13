@@ -181,7 +181,7 @@ export const resourceCreateRouter = {
             const description = input.description?.trim() ? input.description.trim() : null;
 
             const source = input.git
-                ? await loadGitSource(db, organizationId, input.git, kubernetes)
+                ? await loadGitSource(db, organizationId, input.git, kubernetes, project.id)
                 : {};
 
             const pasted = input.compose ? moveComposeEnvironment(input.compose, "") : undefined;

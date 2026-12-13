@@ -23,7 +23,7 @@ import {
     resourceComposePrefix,
     resourceEnv,
 } from "@clowder/uncloud/compose";
-import { readGitFiles, validateGitPath, type GitRepository } from "../git";
+import { composePath, readGitFiles, validateGitPath, type GitRepository } from "../git";
 
 type Transaction = Pick<Database, "select" | "insert">;
 
@@ -37,17 +37,18 @@ export function configFilePath(composePath: string, file: string) {
 
 /**
  * Reads the relative `configs.*.file` paths of `compose` (or just `files`) from Git, resolved
- * against the Compose file's directory. Call before locking the resource row: it fetches the branch.
+ * against the directory of the source's Compose file. Call before locking the resource row: it
+ * fetches the branch.
  */
 export async function readComposeConfigFiles(
     repo: GitRepository,
-    composePath: string,
+    source: { path: string; app?: boolean },
     compose: string,
     files = composeConfigFiles(compose),
 ): Promise<Record<string, string>> {
     if (files.length === 0) return {};
 
-    const paths = new Map(files.map((file) => [file, configFilePath(composePath, file)]));
+    const paths = new Map(files.map((file) => [file, configFilePath(composePath(source), file)]));
 
     let contents: Record<string, string>;
 
@@ -165,7 +166,7 @@ export async function insertResourceDeployment(
               connectionId: resource.gitConnectionId,
               repositoryUrl: resource.gitSource.repositoryUrl,
               branch: resource.gitSource.branch,
-              path: resource.gitSource.path,
+              path: composePath(resource.gitSource),
               revision: resource.gitSource.revision,
           }
         : undefined;

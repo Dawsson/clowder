@@ -102,7 +102,7 @@ export const resourceDeployRouter = {
                                   gitSource.repositoryUrl,
                                   gitSource.branch,
                               )),
-                          gitSource.path,
+                          gitSource,
                           draft,
                       )
                     : {};

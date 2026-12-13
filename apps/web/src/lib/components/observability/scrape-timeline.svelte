@@ -59,8 +59,13 @@
         }),
     );
 
-    function count(intervals: { state: keyof typeof states }[], state: keyof typeof states) {
-        return intervals.filter((interval) => interval.state === state).length;
+    function count(
+        intervals: { state: keyof typeof states }[],
+        state: keyof typeof states,
+    ) {
+        return intervals.filter(
+            (interval) => interval.state === state,
+        ).length;
     }
 
     function time(value: number) {

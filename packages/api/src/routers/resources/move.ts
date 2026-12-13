@@ -59,7 +59,7 @@ export const resourceMoveRouter = {
                               gitSource.repositoryUrl,
                               gitSource.branch,
                           ),
-                          gitSource.path,
+                          gitSource,
                           draft,
                           files,
                       )

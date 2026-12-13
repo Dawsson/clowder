@@ -88,12 +88,15 @@ export class GitSourceActions {
     ) {
         if (this.pending || !this.#resource()) return false;
 
+        // Pulling an app source only moves its commit; Clowder keeps its Compose file.
         if (
-            (action === "source" || action === "pull") &&
+            (action === "source" || (action === "pull" && !this.savedSource?.app)) &&
             this.savedSpec !== null &&
             !(await this.#confirm(
                 "Replace the Compose draft?",
-                "The Git version replaces the saved draft.",
+                action === "source"
+                    ? "The new source replaces the saved draft, and its edits."
+                    : "The Git version replaces the saved draft.",
                 "Replace",
             ))
         )
@@ -177,7 +180,10 @@ export class GitSourceActions {
                     input: { projectId: input.projectId },
                 }),
             });
-            this.status = statusMessages[action];
+            this.status =
+                updated.gitSource?.app && (action === "source" || action === "pull")
+                    ? "Synced with Git."
+                    : statusMessages[action];
 
             return true;
         } catch (cause) {

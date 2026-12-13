@@ -13,19 +13,28 @@ const repository = {
 };
 
 describe("composeEntries", () => {
-    it("lists only Compose files, each creating the resource from it", () => {
+    it("lists the root, Compose files and Dockerfiles, each creating the resource from it", () => {
         const entries = composeEntries(repository, "main", [
             "README.md",
             "umami/compose.yaml",
             "deploy/docker-compose.yml",
             "notcompose.yaml",
+            "Dockerfile",
+            "docker/web.Dockerfile",
+            "api/Dockerfile.prod",
+            "docs/dockerfiles.md",
         ]);
 
         expect(entries.map((entry) => entry.label)).toEqual([
+            "Repository root",
             "umami/compose.yaml",
             "deploy/docker-compose.yml",
+            "Dockerfile",
+            "docker/web.Dockerfile",
+            "api/Dockerfile.prod",
         ]);
-        expect(entries[0]?.target).toEqual({
+        expect(entries[0]?.target).toMatchObject({ create: { git: { path: "./" } } });
+        expect(entries[1]?.target).toEqual({
             create: {
                 name: "infrastructure",
                 git: { ...repository, branch: "main", path: "umami/compose.yaml" },

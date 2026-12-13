@@ -6,6 +6,7 @@ import { composeEnvironment } from "../../apps/web/src/lib/components/canvas/pan
 import {
     formatEnvValue,
     parseEnvLines,
+    parsePastedVariables,
     removeEnvVariable,
     setEnvVariable,
 } from "../../packages/config/src/env-lines";
@@ -132,5 +133,69 @@ describe("composeEnvironment", () => {
 
     it("returns nothing for an unparsable draft", () => {
         expect(composeEnvironment("services: [")).toEqual([]);
+    });
+});
+
+describe("parsePastedVariables", () => {
+    const read = (text: string) => parsePastedVariables(text).map(({ key, value }) => [key, value]);
+
+    it("reads .env and YAML-style lines alike", () => {
+        expect(
+            read('RAILPACK_SPA_OUTPUT_DIR: dist\nexport URL=postgres://a:b@db\nNAME: "x y"\n'),
+        ).toEqual([
+            ["RAILPACK_SPA_OUTPUT_DIR", "dist"],
+            ["URL", "postgres://a:b@db"],
+            ["NAME", "x y"],
+        ]);
+    });
+
+    it("finds nothing in a bare name", () => {
+        expect(read("JUST_A_NAME")).toEqual([]);
+        expect(read("https://example.com")).toEqual([]);
+        expect(read("localhost:5432")).toEqual([]);
+    });
+
+    it("reads a pasted Compose environment, map or list, without its section keys", () => {
+        expect(read('environment:\n  FOO: bar\n  BAZ: ""\n')).toEqual([
+            ["FOO", "bar"],
+            ["BAZ", ""],
+        ]);
+        expect(read("environment:\n  - FOO=bar\n  - URL=http://x\n")).toEqual([
+            ["FOO", "bar"],
+            ["URL", "http://x"],
+        ]);
+    });
+
+    it("keeps invalid names for the caller to refuse, and quoted lines as pasted", () => {
+        expect(read("environment:\n  FIRST: one\n  EMPTY:\n")).toEqual([
+            ["FIRST", "one"],
+            ["EMPTY", ""],
+        ]);
+        expect(read("GOOD: one\n1BAD: three\n")).toEqual([
+            ["GOOD", "one"],
+            ["1BAD", "three"],
+        ]);
+        expect(read('TEXT="first\nHOST: value\nlast"\nNEXT: 1\n')).toEqual([
+            ["TEXT", "first\nHOST: value\nlast"],
+            ["NEXT", "1"],
+        ]);
+    });
+});
+
+describe("setEnvVariable with literal", () => {
+    it("single-quotes a pasted literal value so its $ isn't expanded at deploy", () => {
+        const [hash] = parsePastedVariables("HASH='$2b$12$abc'");
+
+        expect(hash?.quote).toBe("'");
+        expect(setEnvVariable("", "HASH", hash!.value, "HASH", true)).toBe("HASH='$2b$12$abc'\n");
+    });
+});
+
+describe("parsePastedVariables quotes", () => {
+    it("keeps a .env single quote, but not YAML's, which Compose still interpolates", () => {
+        const [env, yaml] = parsePastedVariables("HASH='$2b$x'\nURL: '${HOST}/x'\n");
+
+        expect(env).toMatchObject({ key: "HASH", value: "$2b$x", quote: "'" });
+        expect(yaml).toMatchObject({ key: "URL", value: "${HOST}/x", quote: undefined });
     });
 });

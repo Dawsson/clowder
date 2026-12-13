@@ -13,7 +13,6 @@
     } from "$lib/components/ui/empty";
     import { logTime } from "$lib/format";
     import {
-        highlightParts,
         logActivity,
         logBucketIndex,
         logSeries,
@@ -30,6 +29,7 @@
     import { createVirtualizer } from "@tanstack/svelte-virtual";
     import { tick, untrack, type Snippet } from "svelte";
     import LogActivity from "./log-activity.svelte";
+    import LogText from "./log-text.svelte";
 
     let {
         logs,
@@ -419,11 +419,12 @@
                             <span
                                 class="log-message min-w-0 whitespace-pre-wrap wrap-anywhere"
                             >
-                                {#each highlightParts(clean ? stripLogPrefix(log.message) : log.message, highlight) as part, index (index)}{#if index % 2}<mark
-                                            class="rounded-xs bg-warning/40 text-inherit"
-                                        >
-                                            {part}
-                                        </mark>{:else}{part}{/if}{/each}
+                                <LogText
+                                    text={clean
+                                        ? stripLogPrefix(log.message)
+                                        : log.message}
+                                    {highlight}
+                                />
                             </span>
                         {/snippet}
                         {#if !details}

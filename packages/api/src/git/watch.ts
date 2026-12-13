@@ -94,9 +94,13 @@ async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "p
 
     if (behind.length === 0) return;
 
+    // An app source has no Compose file in Git, only a directory to watch.
     const files = await readGitSources(
         repo,
-        behind.map((item) => item.resource.gitSource!),
+        behind.map(({ resource }) => ({
+            path: resource.gitSource!.app ? null : resource.gitSource!.path,
+            watchPath: resource.gitSource!.watchPath,
+        })),
     );
 
     for (const [index, item] of behind.entries()) {
@@ -106,7 +110,7 @@ async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "p
             if (file instanceof Error) throw file;
 
             const deploymentId = await syncResource(db, item, file, trigger, async (content) =>
-                readComposeConfigFiles(repo, item.resource.gitSource!.path, content),
+                readComposeConfigFiles(repo, item.resource.gitSource!, content),
             );
 
             // The deployment row is the durable outbox if enqueue is temporarily unavailable.
@@ -133,7 +137,9 @@ async function syncResource(
 
     if (changed) {
         try {
-            configFiles = await readConfigFiles(file.content);
+            configFiles = await readConfigFiles(
+                source.app ? (resource.draftSpec ?? "") : file.content,
+            );
         } catch (error) {
             if (!(error instanceof ORPCError && error.code === "BAD_REQUEST")) throw error;
             configFiles = null;
@@ -175,7 +181,8 @@ async function syncResource(
 
         const [pulled] = await tx
             .update(resources)
-            .set({ draftSpec: file.content, gitSource })
+            // An app source's Compose file is Clowder's; only its commit moves.
+            .set(source.app ? { gitSource } : { draftSpec: file.content, gitSource })
             .where(eq(resources.id, resource.id))
             .returning();
 
@@ -194,7 +201,8 @@ async function syncResource(
                     trigger,
                     commit: { sha: file.revision, message: file.message },
                 },
-                configFiles,
+                // An app source's config file edits are Clowder's, like its Compose file, so they ship.
+                source.app ? { ...configFiles, ...locked.draftConfigFiles } : configFiles,
             );
         } catch (error) {
             // An invalid Compose file stays pulled but undeployed, like a manual pull would.

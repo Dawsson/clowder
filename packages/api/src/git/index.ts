@@ -119,6 +119,13 @@ export function validateGitUrl(url: string): string {
     return parsed.toString();
 }
 
+/**
+ * Where a source's Compose file sits, which its relative paths resolve against. An app source's
+ * Compose file is Clowder's own and counts as at the repository root.
+ */
+export const composePath = (source: { path: string; app?: boolean }) =>
+    source.app ? "." : source.path;
+
 export function validateGitPath(path: string): string {
     if (
         !v.is(v.string(), path) ||
@@ -760,26 +767,30 @@ async function readSource(run: Run, tree: Entry[], revision: string, path: strin
     return { content, blob: gitBlobId(content, revision) };
 }
 
-/** A file, or a directory of manifests ("." is the root), and its watched directory's tree. */
+// An app source's Git has no Compose file to read, only the commit and the watched tree.
+const noFile = { content: "", blob: "" };
+
+/**
+ * A file, or a directory of manifests ("." is the root), and its watched directory's tree. A null
+ * path, an app source's, reads no file.
+ */
 export async function readGitFile(
     repo: GitRepository,
-    path: string,
-    watchPath = posix.dirname(path),
+    path: string | null,
+    watchPath = posix.dirname(path ?? "."),
 ): Promise<GitFileSnapshot> {
-    if (path !== ".") validateGitPath(path);
+    if (path && path !== ".") validateGitPath(path);
 
     return withRepository(repo, async (run, revision) => {
-        const { content, blob } = await readSource(
-            run,
-            await entries(run, revision),
-            revision,
-            path,
-        );
+        const { content, blob } =
+            path === null
+                ? noFile
+                : await readSource(run, await entries(run, revision), revision, path);
 
         const tree = await directoryTree(run, revision, watchPath);
         const message = await commitMessage(run, revision);
 
-        return { revision, message, path, content, blob, tree };
+        return { revision, message, path: path ?? watchPath, content, blob, tree };
     });
 }
 
@@ -789,7 +800,7 @@ export async function readGitFile(
  */
 export async function readGitSources(
     repo: GitRepository,
-    sources: { path: string; watchPath: string }[],
+    sources: { path: string | null; watchPath: string }[],
 ): Promise<(GitFileSnapshot | Error)[]> {
     return withRepository(repo, async (run, revision) => {
         const tree = await entries(run, revision);
@@ -798,11 +809,21 @@ export async function readGitSources(
 
         for (const { path, watchPath } of sources) {
             try {
-                if (path !== ".") validateGitPath(path);
-                const { content, blob } = await readSource(run, tree, revision, path);
+                if (path && path !== ".") validateGitPath(path);
+
+                const { content, blob } =
+                    path === null ? noFile : await readSource(run, tree, revision, path);
+
                 const watchTree = await directoryTree(run, revision, watchPath);
 
-                results.push({ revision, message, path, content, blob, tree: watchTree });
+                results.push({
+                    revision,
+                    message,
+                    path: path ?? watchPath,
+                    content,
+                    blob,
+                    tree: watchTree,
+                });
             } catch (error) {
                 results.push(error instanceof Error ? error : new Error("Git file not readable"));
             }

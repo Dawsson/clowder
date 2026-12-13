@@ -209,7 +209,7 @@ export const resourceGraphRouter = {
                               gitSource.repositoryUrl,
                               gitSource.branch,
                           ),
-                          gitSource.path,
+                          gitSource,
                           resource.draftSpec ?? "",
                       )
                     : {};
@@ -358,6 +358,7 @@ export const resourceGraphRouter = {
                           {
                               id: target.id,
                               name: target.name,
+                              type: target.type,
                               projectId: target.projectId,
                               projectName: target.projectName,
                               keys: referenceKeys(target),

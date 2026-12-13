@@ -1,4 +1,4 @@
-<!-- Railway's masked value, with reveal and copy on hover. -->
+<!-- Railway's masked value, with reveal and copy on hover; a revealed value sits in a box that wraps. -->
 <script lang="ts">
     import { Button } from "$lib/components/ui/button";
     import Copy from "phosphor-svelte/lib/CopyIcon";
@@ -24,19 +24,23 @@
 </script>
 
 <div class="flex min-w-0 items-center gap-2">
-    <span
-        class="min-w-0 truncate font-mono text-sm"
-        title={visible ? value : undefined}
-    >
-        {visible ? value || "(empty)" : "*******"}
-    </span>
-    <span
-        class="flex shrink-0 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-    >
+    {#if visible}
+        <span
+            class="min-w-0 rounded-md border bg-background px-2 py-1 font-mono text-sm break-all whitespace-pre-wrap"
+        >
+            {value || "(empty)"}
+        </span>
+    {:else}
+        <span class="font-mono text-sm">*******</span>
+    {/if}
+    <span class="flex shrink-0">
         <Button
             size="icon-xs"
             variant="ghost"
             aria-label={visible ? `Hide ${name}` : `Show ${name}`}
+            class={visible
+                ? undefined
+                : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"}
             {disabled}
             onclick={ontoggle}
         >
@@ -50,6 +54,7 @@
             size="icon-xs"
             variant="ghost"
             aria-label="Copy {name}"
+            class="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"
             {disabled}
             onclick={oncopy}
         >

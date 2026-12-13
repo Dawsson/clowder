@@ -1,14 +1,16 @@
 ---
 title: Image builds
 icon: Hammer
-description: Build images from the Dockerfiles in your Git repository
+description: Build images from your Git repository with its Dockerfiles or Railpack
 ---
 
 A [Git resource](/docs/deploy/git) can build its images instead of pulling them. Builds run in [BuildKit](https://github.com/moby/buildkit) on your own cluster, and the images go straight to the machines that run them, so you need no registry.
 
+A service builds from a Dockerfile, or with [Railpack](https://railpack.com), which works out how to build the app from its code. A repository without a Compose file builds too: see [Git repositories](/docs/deploy/git#repositories-built-without-a-compose-file).
+
 ## Add a builder
 
-Open the cluster and click **Add builder**. Pick the machine it runs on; the first builder is the cluster's default. Add more to spread the work, and choose one for a resource under **Settings → Deploy → Builder**.
+Open the cluster and click **Add builder**. Pick the machine it runs on; the first builder is the cluster's default. Add more to spread the work, and choose one for a resource under **Settings → Build → Build Server**.
 
 - **Runtime** is the Docker runtime the builder runs with, such as `runsc` for [gVisor](https://gvisor.dev). Install it on the machine and register it with Docker as described in [alternative runtimes](https://docs.docker.com/engine/daemon/alternative-runtimes/). The cluster must run an Uncloud release newer than 0.22.
 - **Cache limit** is how much build cache the builder keeps. It deletes the oldest first.
@@ -25,27 +27,134 @@ Give the service a `build` section and no `image`:
 ```yaml title="compose.yaml"
 services:
     web:
-        build:
-            context: .
-            dockerfile: Dockerfile
-            target: production
-            args:
-                VERSION: "2"
+        build: .
         x-ports:
             - example.com:3000/https
 ```
 
-Paths are relative to the Compose file and must stay inside the repository. `context`, `dockerfile`, `target` and `args` are supported; anything else stops the deployment with an error.
-
 A service with both `build` and `image` pulls its image. Set `pull_policy: build` to build it instead.
 
-Arguments can use the resource's variables, as in `TOKEN: ${TOKEN}`. They end up in the image's history, so don't pass secrets the image's users shouldn't see.
+Paths are relative to the Compose file and must stay inside the repository. `build` supports `context`, `dockerfile`, `target`, `args` and `x-railpack`; anything else stops the deployment with an error.
+
+Each build picks how to build like this:
+
+| `build` sets | Builds with                                                     |
+| :----------- | :-------------------------------------------------------------- |
+| `x-railpack` | Railpack, even if the context has a Dockerfile                  |
+| `dockerfile` | That Dockerfile, relative to the context                        |
+| neither      | The context's `Dockerfile` if the commit has one, else Railpack |
+
+Setting both `dockerfile` and `x-railpack` is an error.
+
+### From a Dockerfile
+
+```yaml title="compose.yaml"
+services:
+    web:
+        build:
+            context: .
+            dockerfile: docker/web.Dockerfile
+            target: production
+            args:
+                VERSION: "2"
+```
+
+`target` picks a stage of a multi-stage Dockerfile. `args` are its build arguments, and can use the resource's variables, as in `TOKEN: ${TOKEN}`. Arguments end up in the image's history, so don't pass secrets the image's users shouldn't see.
+
+### With Railpack
+
+Railpack detects the language and framework, such as Node, Python, Go or a static site, and how to install, build and start the app. Railpack apps listen on `$PORT`, so set it to the port in `x-ports`:
+
+```yaml title="compose.yaml"
+services:
+    web:
+        build:
+            context: .
+            x-railpack: true
+        environment:
+            PORT: "8080"
+        x-ports:
+            - example.com:8080/https
+```
+
+To run your own commands, give `x-railpack` a map of them instead of `true`. Railpack still detects any you leave out.
+
+| Key       | Runs                                           | Railpack variable      |
+| :-------- | :--------------------------------------------- | :--------------------- |
+| `install` | in the install step, with every file copied in | `RAILPACK_INSTALL_CMD` |
+| `build`   | in the build step                              | `RAILPACK_BUILD_CMD`   |
+| `start`   | when the container starts                      | `RAILPACK_START_CMD`   |
+
+```yaml title="compose.yaml"
+services:
+    web:
+        build:
+            context: .
+            x-railpack:
+                build: npm run build:prod
+                start: node dist/server.js
+```
+
+Railpack reads the rest of its settings from `args` and from a `railpack.json` in the context:
+
+- `args` such as `RAILPACK_NODE_VERSION`, `RAILPACK_PACKAGES` or `RAILPACK_SPA_OUTPUT_DIR` configure the build. See Railpack's [environment variables](https://railpack.com/config/environment-variables) and its pages for each language.
+- Every argument is also a secret the build steps can read. Unlike with a Dockerfile, none ends up in the image.
+- [`railpack.json`](https://railpack.com/config/file) configures anything else, such as steps, packages and caches.
+
+The build log shows what Railpack detected, the steps it plans and the command the image starts with. If it can't tell how to build the app, the deployment fails with its reasons; add a Dockerfile, set the commands, or add a `railpack.json`.
+
+Railpack plans the build on the builder, where your build steps run, never on Clowder's own servers. It needs internet access there to look up versions, as builds usually do to download packages.
+
+### Monorepos
+
+Railpack builds the whole context as one app. In a monorepo, build from its root and pick the app with your package manager, or the install step runs every package's install scripts, and the build builds all of them:
+
+```yaml title="apps/web/compose.yaml"
+services:
+    web:
+        build:
+            context: ../..
+            x-railpack:
+                install: pnpm install --frozen-lockfile --ignore-scripts
+                build: pnpm --filter web build
+                start: pnpm --filter web start
+        environment:
+            PORT: "8080"
+        x-ports:
+            - example.com:8080/https
+```
+
+- `--ignore-scripts` skips install scripts that need things the build doesn't have, such as other apps' variables.
+- For an app built to static files, set `RAILPACK_SPA_OUTPUT_DIR` in `args` to its output directory, such as `apps/web/dist`, and leave `start` out: Railpack serves the files itself.
+- For Nx, set `RAILPACK_NX_APP` in `args` instead.
+
+## Build settings
+
+**Settings → Build** sets each service's build without editing the Compose file:
+
+- **Builder** is **Auto**, **Railpack** or **Dockerfile**, as in the table above.
+- **Root Directory** is the context, the directory to build, relative to the Compose file.
+- **Dockerfile Path**, with Dockerfile, is relative to the root directory; empty means `Dockerfile`.
+- **Custom Install Command**, **Custom Build Command** and **Custom Start Command**, with Railpack, are `x-railpack`'s commands; empty ones are detected.
+- **Build Server** is the builder the resource builds on.
+
+A field saves with its check button or Enter. Changes are staged like any Compose edit and apply on the next deploy.
+
+Under **Settings → Networking**, a domain on a service Railpack builds warns when its port isn't the service's `PORT`, since that's the port the app listens on. For a Git resource whose Compose file is in the repository, deploying commits them to the branch.
 
 ## Deploy
 
 Every deployment builds the resource's commit and shows the build in its logs. **View build spec** in the deployment's menu shows what was built, from which commit and on which builder. Clowder keeps the images of the last three deployments.
 
 With `Deploy on push`, Clowder watches the Compose file's directory. If the code is elsewhere, as with `context: ../..`, change the watched directory under **Settings → Source**, or pushes to it won't deploy.
+
+## Troubleshooting
+
+- **Railpack could not determine how to build the app.** The context has nothing Railpack knows, often because it's the wrong directory. Check **Root Directory**, or set the commands.
+- **The install step fails in a monorepo**, as with `prepare: svelte-kit sync exited with exit status 1`: another package's install script ran without what it needs. Set `install` with `--ignore-scripts`, or filter to the app; see [Monorepos](#monorepos).
+- **A static site runs its dev server**, like `astro dev`. Railpack serves Vite, Astro and other static builds with Caddy unless there's a start command, and a `start` script in `package.json` counts as one. Remove the script, or set `RAILPACK_SPA_OUTPUT_DIR` in `args` to the build's output directory. Caddy listens on `PORT`, else 80.
+- **The app deploys but answers nothing.** It doesn't listen on the port in `x-ports`. Set `PORT` to that port, or point `x-ports` at the port it uses.
+- **Nothing deploys on push.** The code changed outside the watched directory; see [Deploy](#deploy).
 
 ## Requirements
 
