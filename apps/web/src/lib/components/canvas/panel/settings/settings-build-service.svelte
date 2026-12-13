@@ -18,6 +18,9 @@
     } from "@clowder/uncloud/build-settings";
     import ArrowSquareOut from "phosphor-svelte/lib/ArrowSquareOutIcon";
     import Check from "phosphor-svelte/lib/CheckIcon";
+    import MagicWand from "phosphor-svelte/lib/MagicWandIcon";
+    import Package from "phosphor-svelte/lib/PackageIcon";
+    import type { Component } from "svelte";
     import SettingsTitle from "./settings-title.svelte";
 
     let {
@@ -38,6 +41,9 @@
         label: string;
         description: string;
         docs: string;
+        icon?: Component;
+        /** A brand logo under static/icons, shown instead of `icon`. */
+        logo?: string;
     }[] = [
         {
             value: "auto",
@@ -45,6 +51,7 @@
             description:
                 "The directory's Dockerfile when it has one, else Railpack.",
             docs: "https://clowder.run/docs/deploy/builds",
+            icon: MagicWand,
         },
         {
             value: "railpack",
@@ -52,12 +59,14 @@
             description:
                 "Detects the language and framework, and builds the app.",
             docs: "https://railpack.com",
+            icon: Package,
         },
         {
             value: "dockerfile",
             label: "Dockerfile",
             description: "Builds a Dockerfile with BuildKit.",
             docs: "https://docs.docker.com/build/concepts/dockerfile/",
+            logo: "/icons/docker.svg",
         },
     ];
 
@@ -87,15 +96,29 @@
 </script>
 
 {#snippet builderOption(option: (typeof builders)[number])}
-    <span class="flex min-w-0 flex-col items-start gap-1 py-1">
-        <span class="flex items-center gap-2 text-sm font-medium">
-            {option.label}
-            {#if option.value === "auto"}
-                <Badge variant="info">Default</Badge>
-            {/if}
-        </span>
-        <span class="text-xs text-muted-foreground">
-            {option.description}
+    <span class="flex min-w-0 items-start gap-3 py-1">
+        {#if option.logo}
+            <img
+                src={option.logo}
+                alt=""
+                class="mt-0.5 size-4 shrink-0"
+            />
+        {:else if option.icon}
+            <option.icon
+                class="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+            />
+        {/if}
+        <span class="flex min-w-0 flex-col items-start gap-1">
+            <span class="flex items-center gap-2 text-sm font-medium">
+                {option.label}
+                {#if option.value === "auto"}
+                    <Badge variant="info">Default</Badge>
+                {/if}
+            </span>
+            <span class="text-xs text-muted-foreground">
+                {option.description}
+            </span>
         </span>
     </span>
 {/snippet}
