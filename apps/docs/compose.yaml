@@ -1,7 +1,7 @@
 services:
   clowder-docs:
     build:
-      context: apps/docs/
+      context: .
       x-railpack: true
     #image: pkg.bar/clowder-docs
     x-ports:
