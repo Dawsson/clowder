@@ -173,6 +173,48 @@
                     "code",
                     "message"
                 ]
+            },
+            "Timeout": {
+                "title": "TIMEOUT",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "TIMEOUT"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
+            },
+            "PayloadTooLarge": {
+                "title": "PAYLOAD_TOO_LARGE",
+                "type": "object",
+                "properties": {
+                    "defined": {
+                        "const": true
+                    },
+                    "code": {
+                        "const": "PAYLOAD_TOO_LARGE"
+                    },
+                    "message": {
+                        "type": "string"
+                    },
+                    "data": {}
+                },
+                "required": [
+                    "defined",
+                    "code",
+                    "message"
+                ]
             }
         }
     },
@@ -725,7 +767,7 @@
                         }
                     },
                     "412": {
-                        "description": "The cluster is still being set up.",
+                        "description": "The cluster isn't ready for this.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1131,8 +1173,25 @@
                             }
                         }
                     },
+                    "412": {
+                        "description": "The cluster isn't ready for this.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PreconditionFailed"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "502": {
-                        "description": "The cluster or S3 provider didn't answer.",
+                        "description": "The cluster, Git host or S3 provider didn't answer.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1733,6 +1792,57 @@
                                 }
                             }
                         }
+                    },
+                    "408": {
+                        "description": "The Git host took too long to answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Timeout"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The Git repository exceeds Clowder's limits.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PayloadTooLarge"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The cluster, Git host or S3 provider didn't answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadGateway"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -2320,6 +2430,23 @@
                             }
                         }
                     },
+                    "408": {
+                        "description": "The Git host took too long to answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Timeout"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "409": {
                         "description": "The request conflicts with the current state.",
                         "content": {
@@ -2328,6 +2455,40 @@
                                     "oneOf": [
                                         {
                                             "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The Git repository exceeds Clowder's limits.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PayloadTooLarge"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The cluster, Git host or S3 provider didn't answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadGateway"
                                         },
                                         {
                                             "$ref": "#/components/schemas/UndefinedError"
@@ -2455,7 +2616,7 @@
                         }
                     },
                     "502": {
-                        "description": "The cluster or S3 provider didn't answer.",
+                        "description": "The cluster, Git host or S3 provider didn't answer.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2589,6 +2750,23 @@
                             }
                         }
                     },
+                    "408": {
+                        "description": "The Git host took too long to answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Timeout"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
                     "409": {
                         "description": "The request conflicts with the current state.",
                         "content": {
@@ -2597,6 +2775,40 @@
                                     "oneOf": [
                                         {
                                             "$ref": "#/components/schemas/Conflict"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "The Git repository exceeds Clowder's limits.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/PayloadTooLarge"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "The cluster, Git host or S3 provider didn't answer.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/BadGateway"
                                         },
                                         {
                                             "$ref": "#/components/schemas/UndefinedError"
@@ -4165,7 +4377,7 @@
                         }
                     },
                     "502": {
-                        "description": "The cluster or S3 provider didn't answer.",
+                        "description": "The cluster, Git host or S3 provider didn't answer.",
                         "content": {
                             "application/json": {
                                 "schema": {

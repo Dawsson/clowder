@@ -55,9 +55,14 @@ const NOT_FOUND = { message: "Not found." };
 
 const CONFLICT = { message: "The request conflicts with the current state." };
 
-const PRECONDITION_FAILED = { message: "The cluster is still being set up." };
+const PRECONDITION_FAILED = { message: "The cluster isn't ready for this." };
 
-const BAD_GATEWAY = { message: "The cluster or S3 provider didn't answer." };
+// Git reads and pushes fail with these when the Git host does.
+const BAD_GATEWAY = { message: "The cluster, Git host or S3 provider didn't answer." };
+
+const TIMEOUT = { message: "The Git host took too long to answer." };
+
+const PAYLOAD_TOO_LARGE = { message: "The Git repository exceeds Clowder's limits." };
 
 // Marks a secret for SDKs generated from the spec, which then redact it.
 const sensitive = v.metadata<Record<string, string>, { "x-sensitive": true }>({
@@ -715,7 +720,7 @@ export const publicRouter = {
                     tags: ["Projects"],
                 }),
             )
-            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, BAD_GATEWAY })
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, PRECONDITION_FAILED, BAD_GATEWAY })
             .input(v.object({ projectId: id }))
             .output(v.object({ id }))
             .handler(({ context, input }) =>
@@ -764,7 +769,7 @@ export const publicRouter = {
                     description: `\`spec\` is a Compose file, or manifests on a Kubernetes cluster; \`git\` reads it from a repository instead. Nothing runs until a deployment is created. ${specNote}`,
                 }),
             )
-            .errors({ BAD_REQUEST, NOT_FOUND })
+            .errors({ BAD_REQUEST, NOT_FOUND, BAD_GATEWAY, TIMEOUT, PAYLOAD_TOO_LARGE })
             .input(
                 v.object({
                     projectId: id,
@@ -846,7 +851,7 @@ export const publicRouter = {
                     description: `Saves changes for the next deployment. Fields left out keep their value; \`git: null\` detaches the Git source, and \`variables\` replaces every Variable. Each part saves on its own, so a failed part leaves the ones before it saved. ${specNote}`,
                 }),
             )
-            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, BAD_GATEWAY, TIMEOUT, PAYLOAD_TOO_LARGE })
             .input(
                 v.object({
                     resourceId: id,
@@ -1011,7 +1016,7 @@ export const publicRouter = {
                     tags: ["Deployments"],
                 }),
             )
-            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, BAD_GATEWAY, TIMEOUT, PAYLOAD_TOO_LARGE })
             .input(v.object({ resourceId: id, recreate: v.optional(v.boolean(), false) }))
             .output(v.object({ id, status: deploymentStatus }))
             .handler(async ({ context, input }) => {

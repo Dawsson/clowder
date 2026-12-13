@@ -566,6 +566,22 @@ describe("public API v1 (PostgreSQL)", () => {
         });
     });
 
+    it("returns the declared 502 when the Git host can't be reached", async () => {
+        const project = await request(owner, "POST", "/projects", { name: "Git", clusterId });
+
+        // `.invalid` never resolves (RFC 2606), so the host lookup fails with or without network.
+        const created = await request(owner, "POST", `/projects/${project.body.id}/resources`, {
+            name: "app",
+            git: {
+                repositoryUrl: "https://git.invalid/app.git",
+                branch: "main",
+                path: "compose.yaml",
+            },
+        });
+
+        expect(created).toMatchObject({ status: 502, body: { code: "BAD_GATEWAY" } });
+    });
+
     // Providers are generated from this. Regenerate with `pnpm exec vp test run tests/api/public-api.test.ts -u`
     // and review the diff: a removed or renamed field breaks every Terraform and Alchemy user.
     it("matches the committed v1 contract", async () => {
