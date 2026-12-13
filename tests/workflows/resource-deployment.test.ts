@@ -360,7 +360,9 @@ describe("resource deployment worker", () => {
             DB_SERVICE_NAME: "project-resource-db",
         });
         // A cluster without a domain leaves CLOWDER_DOMAIN out instead of failing.
-        expect(compose.services["project-resource-db"].environment).not.toHaveProperty("CLOWDER_DOMAIN");
+        expect(compose.services["project-resource-db"].environment).not.toHaveProperty(
+            "CLOWDER_DOMAIN",
+        );
         expect(compose.services["project-resource-db"].volumes).toEqual([
             "project-resource-data:/data",
         ]);
