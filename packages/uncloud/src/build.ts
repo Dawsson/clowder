@@ -21,6 +21,7 @@ import {
     pushOutput,
     railpackOptions,
     runBuild,
+    secretEnv,
     serveBuildkit,
 } from "./buildctl";
 import { BUILDER_SERVICE } from "./builder";
@@ -396,7 +397,7 @@ export async function buildImages(
                         buildkit.address,
                         [...options, pushOutput(destinations)],
                         // Never baked into the image.
-                        secrets,
+                        secretEnv(secrets),
                         buildLog,
                         signal,
                     );

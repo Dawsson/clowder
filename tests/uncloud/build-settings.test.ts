@@ -72,6 +72,26 @@ describe("setServiceBuildSettings", () => {
         });
     });
 
+    it("keeps a shell $ in a command from Compose interpolation, and leaves unedited ones as written", () => {
+        const updated = setServiceBuildSettings(compose, "web", {
+            ...railpack,
+            start: "gunicorn -b 0.0.0.0:$PORT app",
+        });
+
+        expect(updated).toContain("0.0.0.0:$$PORT");
+        expect(serviceBuildSettings(updated, "web")?.start).toBe("gunicorn -b 0.0.0.0:$PORT app");
+        expect(composeBuilds(updated)[1]?.railpackEnv?.RAILPACK_START_CMD).toBe(
+            "gunicorn -b 0.0.0.0:$PORT app",
+        );
+
+        const handWritten = updated.replace("$$PORT", "${PORT}");
+        const saved = serviceBuildSettings(handWritten, "web")!;
+
+        expect(setServiceBuildSettings(handWritten, "web", { ...saved, context: "app" })).toContain(
+            "0.0.0.0:${PORT}",
+        );
+    });
+
     it("forces Railpack without commands, and drops them for another builder", () => {
         const plain = setServiceBuildSettings(compose, "web", {
             ...railpack,

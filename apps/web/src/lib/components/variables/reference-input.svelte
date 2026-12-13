@@ -99,6 +99,18 @@
         return () => editor.destroy();
     });
 
+    // A value set from outside, like a pasted `KEY=value`, replaces what the editor shows.
+    $effect(() => {
+        if (view && value !== view.state.doc.toString())
+            view.dispatch({
+                changes: {
+                    from: 0,
+                    to: view.state.doc.length,
+                    insert: value,
+                },
+            });
+    });
+
     let picker: VariableReferencePicker;
 
     // The picked reference replaces the selection, or lands at the cursor.

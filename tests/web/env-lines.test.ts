@@ -154,4 +154,15 @@ describe("parsePastedVariables", () => {
         expect(read("https://example.com")).toEqual([]);
         expect(read("localhost:5432")).toEqual([]);
     });
+
+    it("reads a pasted Compose environment, map or list, without its section keys", () => {
+        expect(read('environment:\n  FOO: bar\n  BAZ: ""\n')).toEqual([
+            ["FOO", "bar"],
+            ["BAZ", ""],
+        ]);
+        expect(read("environment:\n  - FOO=bar\n  - URL=http://x\n")).toEqual([
+            ["FOO", "bar"],
+            ["URL", "http://x"],
+        ]);
+    });
 });

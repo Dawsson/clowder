@@ -103,8 +103,18 @@ export function railpackOptions(
         // Railpack reads these as build arguments only.
         `--opt=build-arg:cache-key=${cacheKey}`,
         `--opt=build-arg:secrets-hash=${secretsHash(secrets)}`,
-        ...Object.keys(secrets).map((key) => `--secret=id=${key},env=${key}`),
+        ...Object.keys(secrets).map((key) => `--secret=id=${key},env=${SECRET_ENV}${key}`),
     ];
+}
+
+// Secrets reach buildctl under a prefix, so one named like PATH or HOME can't change its own environment.
+const SECRET_ENV = "CLOWDER_SECRET_";
+
+/** `secrets` as the environment the `--secret` options of `railpackOptions` read. */
+export function secretEnv(secrets: Record<string, string>) {
+    return Object.fromEntries(
+        Object.entries(secrets).map(([key, value]) => [`${SECRET_ENV}${key}`, value]),
+    );
 }
 
 /** Changes when a secret's value does, so the steps that read it run again. */

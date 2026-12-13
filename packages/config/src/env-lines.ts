@@ -192,9 +192,11 @@ export function parseAllAssignments(text: string) {
     return entries;
 }
 
-/** Variables in pasted text: `.env` lines, or YAML-style `KEY: value` lines as Compose writes them. */
+/** Variables in pasted text: `.env` lines, or a Compose `environment` as a map or a list. */
 export function parsePastedVariables(text: string) {
     return parseEnvLines(
-        text.replaceAll(/^(\s*(?:export\s+)?[A-Za-z_][\w.-]*)\s*:(?:[ \t]+|$)/gmu, "$1="),
+        text
+            .replaceAll(/^\s*-\s+(?=[A-Za-z_][\w.-]*\s*=)/gmu, "")
+            .replaceAll(/^(\s*(?:export\s+)?[A-Za-z_][\w.-]*)\s*:[ \t]+(?=\S)/gmu, "$1="),
     );
 }

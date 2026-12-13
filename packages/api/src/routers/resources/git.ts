@@ -181,7 +181,7 @@ async function hasClusterDomain(db: Database, projectId: string) {
 
     if (!uc) return false;
 
-    return unwrap(uc.GET("/api/v1/cluster/domain")).then(
+    return unwrap(uc.GET("/api/v1/cluster/domain", { signal: AbortSignal.timeout(5_000) })).then(
         () => true,
         () => false,
     );

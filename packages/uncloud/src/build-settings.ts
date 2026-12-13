@@ -64,9 +64,9 @@ export function serviceBuildSettings(composeText: string, service: string): Buil
                   : "auto",
         context: String(build.get("context") ?? "") || ".",
         dockerfile: String(build.get("dockerfile") ?? ""),
-        install: String(commands?.get("install") ?? ""),
-        build: String(commands?.get("build") ?? ""),
-        start: String(commands?.get("start") ?? ""),
+        install: unescapeDollars(String(commands?.get("install") ?? "")),
+        build: unescapeDollars(String(commands?.get("build") ?? "")),
+        start: unescapeDollars(String(commands?.get("start") ?? "")),
     };
 }
 
@@ -77,6 +77,10 @@ export function setServiceBuildSettings(
     settings: BuildSettings,
 ) {
     const { doc, path, build } = openBuild(composeText, service);
+
+    const saved = serviceBuildSettings(composeText, service);
+
+    const railpack = isMap(build) ? build.get("x-railpack", true) : undefined;
 
     const map = isScalar(build) ? doc.createNode({ context: build.value }) : build;
 
@@ -91,7 +95,19 @@ export function setServiceBuildSettings(
     const commands = COMMANDS.flatMap((key) => {
         const command = settings[key].trim();
 
-        return command ? [[key, command] as const] : [];
+        if (!command) return [];
+
+        // An unedited command keeps its text, so a hand-written `${VAR}` stays interpolated.
+        const raw = isMap(railpack) ? railpack.get(key) : undefined;
+
+        return [
+            [
+                key,
+                command === saved?.[key] && raw !== undefined
+                    ? String(raw)
+                    : escapeDollars(command),
+            ] as const,
+        ];
     });
 
     if (settings.buildWith === "railpack")
@@ -153,4 +169,13 @@ export function railpackPortWarning(
     return port === String(containerPort)
         ? null
         : `Railpack apps listen on port ${port}, from PORT. Point this domain at ${port}, or set PORT to ${containerPort}.`;
+}
+
+// Compose interpolates `x-railpack` at deploy, so a shell `$PORT` is written as `$$PORT`.
+function escapeDollars(command: string) {
+    return command.replaceAll("$", "$$$$");
+}
+
+function unescapeDollars(command: string) {
+    return command.replaceAll("$$", "$");
 }
