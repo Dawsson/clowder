@@ -757,8 +757,8 @@
 
             {#if systemOpen.current}
                 <p class="mt-4 px-4 text-sm text-muted-foreground">
-                    Clowder provides these to every resource. Use them
-                    as
+                    Clowder sets these in every service's environment.
+                    Use them as
                     <code class="font-mono">${"{NAME}"}</code>
                     in Compose and Variables, or reference them from other
                     resources. Set a variable with the same name to override

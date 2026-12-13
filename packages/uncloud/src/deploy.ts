@@ -4,6 +4,7 @@ import type { resourceDeploymentInputs } from "@clowder/db/schema/index";
 import { parseEnv } from "node:util";
 import YAML from "yaml";
 import {
+    assertServiceNames,
     ComposeVariableError,
     composeImages,
     formatComposeFile,
@@ -90,11 +91,18 @@ export async function deployToUncloud(
 
     let domain: string | undefined;
 
-    // Only ask the sidecar when CLOWDER_DOMAIN is used, including by referenced resources.
-    if (/CLOWDER_DOMAIN/u.test(references.sources.join("\n"))) {
-        attempt.setStep("Loading the cluster domain.");
+    attempt.setStep("Loading the cluster domain.");
+
+    // Text that uses CLOWDER_DOMAIN, including referenced resources, needs it; otherwise it is
+    // only injected into every service, and left out when the cluster has none or is slow to say.
+    if (/CLOWDER_DOMAIN/u.test(references.sources.join("\n")))
         ({ domain } = await unwrap(uc.GET("/api/v1/cluster/domain")));
-    }
+    else
+        domain =
+            (await uc
+                .GET("/api/v1/cluster/domain", { signal: AbortSignal.timeout(5_000) })
+                .then(({ data }) => data?.domain)
+                .catch(() => undefined)) || undefined;
 
     attempt.setStep("Formatting Compose snapshot.");
     await log("Formatting Compose snapshot.");
@@ -102,6 +110,7 @@ export async function deployToUncloud(
     let resolved: VariableReferences;
 
     try {
+        assertServiceNames(deployedSpec, input.prefix ?? undefined);
         resolved = references.resolve(domain);
         spec = interpolateCompose(
             deployedSpec,

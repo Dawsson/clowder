@@ -1,7 +1,7 @@
 import YAML from "yaml";
 import { httpRouteObject, ingressObject } from "../panel/manifest-edits";
 
-/** The image's last path segment as a Compose service name: `ghcr.io/org/my_app:1` is `my_app`. */
+/** The image's last path segment as a service name Uncloud accepts: `ghcr.io/org/my_app:1` is `my-app`. */
 export function imageServiceName(image: string) {
     const repository =
         image
@@ -12,8 +12,8 @@ export function imageServiceName(image: string) {
 
     const name = repository
         .toLowerCase()
-        .replace(/[^a-z0-9_.-]+/gu, "-")
-        .replace(/^[^a-z0-9]+/u, "");
+        .replace(/[^a-z0-9]+/gu, "-")
+        .replace(/^-+|-+$/gu, "");
 
     return name || "app";
 }
