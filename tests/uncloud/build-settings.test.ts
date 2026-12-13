@@ -174,6 +174,7 @@ describe("setServiceBuildSettings with a block command", () => {
         build: |
           npm run \${BUILD_SCRIPT}
 `;
+
         const saved = serviceBuildSettings(block, "web")!;
 
         expect(setServiceBuildSettings(block, "web", { ...saved, context: "app" })).toContain(
