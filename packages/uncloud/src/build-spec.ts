@@ -15,13 +15,31 @@ export type ImageBuild = {
     context: string;
     /** Relative to the context. Unset, `Dockerfile` builds it when the checkout has one, else Railpack does. */
     dockerfile: string | undefined;
-    /** `x-railpack: true`, which builds with Railpack even beside a Dockerfile. */
+    /** `x-railpack`, which builds with Railpack even beside a Dockerfile. */
     railpack: boolean;
+    /** The commands `x-railpack` sets, as Railpack's own variables; unset ones it detects. */
+    railpackEnv: Record<string, string>;
     target: string | undefined;
     args: Record<string, string>;
 };
 
 const SUPPORTED_KEYS = new Set(["context", "dockerfile", "target", "args"]);
+
+// `x-railpack`'s commands and the variables Railpack reads them from.
+const RAILPACK_COMMANDS = [
+    ["install", "RAILPACK_INSTALL_CMD"],
+    ["build", "RAILPACK_BUILD_CMD"],
+    ["start", "RAILPACK_START_CMD"],
+] as const;
+
+const railpackCommands = v.strictObject({
+    install: v.optional(v.string()),
+    build: v.optional(v.string()),
+    start: v.optional(v.string()),
+});
+
+// `true`, or the commands to run instead of the ones Railpack detects.
+const railpackSection = v.union([v.boolean(), railpackCommands]);
 
 /** Plain values, so `build: *alias` and `<<: *base` read as Compose reads them. */
 function composeConfig(compose: string) {
@@ -54,7 +72,7 @@ const buildSection = v.union([
         dockerfile: v.optional(v.string()),
         target: v.optional(v.string()),
         args: v.nullish(buildArguments),
-        "x-railpack": v.optional(v.boolean()),
+        "x-railpack": v.optional(railpackSection),
     }),
 ]);
 
@@ -107,7 +125,7 @@ export function composeBuilds(compose: string): ImageBuild[] {
 
         if (!parsed.success)
             throw new ComposeVariableError(
-                `Service ${name} has a build section Clowder can't read. Its context, dockerfile and target are text, args a map or a list, and x-railpack true or false.`,
+                `Service ${name} has a build section Clowder can't read. Its context, dockerfile and target are text, args a map or a list, and x-railpack true, false or a map of install, build and start commands.`,
             );
 
         const {
@@ -115,8 +133,13 @@ export function composeBuilds(compose: string): ImageBuild[] {
             dockerfile,
             target,
             args,
-            "x-railpack": railpack = false,
+            "x-railpack": section = false,
         } = parsed.output;
+
+        const railpack = section !== false;
+
+        const commands: v.InferOutput<typeof railpackCommands> =
+            section === true || section === false ? {} : section;
 
         if (railpack && dockerfile)
             throw new ComposeVariableError(
@@ -129,6 +152,13 @@ export function composeBuilds(compose: string): ImageBuild[] {
                 context: literal(context),
                 dockerfile: dockerfile && literal(dockerfile),
                 railpack,
+                railpackEnv: Object.fromEntries(
+                    RAILPACK_COMMANDS.flatMap(([key, variable]) => {
+                        const command = commands[key];
+
+                        return command ? [[variable, literal(command)]] : [];
+                    }),
+                ),
                 target: target && literal(target),
                 args: buildArgs(name, args ?? {}),
             },

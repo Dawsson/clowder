@@ -358,7 +358,8 @@ export async function buildImages(
                             buildkit.address,
                             contextPath,
                             join(workspace.dir, "railpack", build.service),
-                            build.args,
+                            // Its commands only plan the build, so they aren't secrets of it.
+                            { ...build.args, ...build.railpackEnv },
                             buildLog,
                             signal,
                         );

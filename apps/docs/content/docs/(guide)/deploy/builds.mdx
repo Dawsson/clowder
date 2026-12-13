@@ -57,10 +57,23 @@ services:
             - example.com:8080/https
 ```
 
-**Settings → Deploy → Build With** switches each service between `auto`, `dockerfile` and `railpack`.
+Railpack detects how to install, build and start the app. To run your own commands instead, give `x-railpack` a map of them; any you leave out are still detected. In a monorepo, build from its root and pick the app with your package manager:
+
+```yaml title="apps/web/compose.yaml"
+services:
+    web:
+        build:
+            context: ../..
+            x-railpack:
+                install: pnpm install --frozen-lockfile --ignore-scripts
+                build: pnpm --filter web build
+                start: pnpm --filter web start
+```
+
+**Settings → Deploy → Build With** switches each service between `auto`, `dockerfile` and `railpack`, and sets the directory it builds, its Dockerfile, or Railpack's commands.
 
 - Railpack apps listen on `$PORT`, so set it to the port in `x-ports`.
-- `args` reach Railpack as build-time variables, such as `RAILPACK_BUILD_CMD`, and as secrets its build steps can read. They stay out of the image. A `railpack.json` in the context configures it too.
+- `args` reach Railpack as build-time variables, such as `RAILPACK_SPA_OUTPUT_DIR`, and as secrets its build steps can read. They stay out of the image. A `railpack.json` in the context configures it too.
 - Railpack plans the build on the builder, so it runs where your build steps do, and needs internet access there, as builds usually do.
 
 ## Deploy
