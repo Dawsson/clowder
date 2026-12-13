@@ -24,6 +24,8 @@
         "@clowder/s3": "workspace:*",
         "@clowder/uncloud": "workspace:*",
         "@clowder/workflows": "workspace:*",
+        "@modelcontextprotocol/server": "^2.5.0",
+        "@orpc/mcp": "catalog:",
         "@orpc/openapi": "catalog:",
         "@orpc/server": "catalog:",
         "@orpc/valibot": "catalog:",
