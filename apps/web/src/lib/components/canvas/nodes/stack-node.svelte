@@ -93,6 +93,8 @@
 <!-- Svelte Flow cancels mousedown on the pane, so the input never blurs; any press outside it saves. -->
 <svelte:window
     onpointerdowncapture={(event) => {
+        if (!renaming) return;
+
         const input = document.querySelector<HTMLInputElement>(
             `input[data-rename-frame="${id}"]`,
         );
@@ -144,6 +146,7 @@
         <p
             class="min-w-0 flex-1 truncate text-base font-semibold"
             title={saving ?? data.name}
+            data-renamable=""
             ondblclick={(event) => {
                 // Keeps Svelte Flow from zooming in on the double-click.
                 event.stopPropagation();
