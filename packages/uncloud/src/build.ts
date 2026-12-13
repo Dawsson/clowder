@@ -350,6 +350,9 @@ export async function buildImages(
 
                     let options: string[];
 
+                    // Railpack makes every variable it plans with a secret its build reads, commands too.
+                    const secrets = railpack ? { ...build.args, ...build.railpackEnv } : {};
+
                     if (railpack) {
                         log(`Building ${build.service} with Railpack on ${builder.name}.`);
 
@@ -358,13 +361,12 @@ export async function buildImages(
                             buildkit.address,
                             contextPath,
                             join(workspace.dir, "railpack", build.service),
-                            // Its commands only plan the build, so they aren't secrets of it.
-                            { ...build.args, ...build.railpackEnv },
+                            secrets,
                             buildLog,
                             signal,
                         );
 
-                        options = railpackOptions(contextPath, plan, resourceId, build.args);
+                        options = railpackOptions(contextPath, plan, resourceId, secrets);
                     } else {
                         log(`Building ${build.service} on ${builder.name}.`);
 
@@ -393,8 +395,8 @@ export async function buildImages(
                         workspace,
                         buildkit.address,
                         [...options, pushOutput(destinations)],
-                        // Railpack reads build variables as secrets, never baked into the image.
-                        railpack ? build.args : {},
+                        // Never baked into the image.
+                        secrets,
                         buildLog,
                         signal,
                     );
