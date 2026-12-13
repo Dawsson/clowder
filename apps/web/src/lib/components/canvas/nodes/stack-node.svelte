@@ -210,6 +210,15 @@
                 >
                     New group
                 </MenuItem>
+                <!-- Railway's "ungroup": a service moves out into a resource of its own. Kubernetes manifests have no Compose services. -->
+                {#if !cluster.kubernetes}
+                    <MenuItem
+                        onclick={() =>
+                            actions.edit("move-service", id)}
+                    >
+                        Move service…
+                    </MenuItem>
+                {/if}
             {/if}
             <MenuItem onclick={() => actions.toggleCollapsed(id)}>
                 {data.collapsed ? "Show contents" : "Hide contents"}
