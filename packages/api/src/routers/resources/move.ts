@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { encryptVariables } from "@clowder/db/secret-column";
 import { clusters, projects, resources } from "@clowder/db/schema/index";
 import { resourceSlug } from "@clowder/db/slug";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
@@ -166,7 +167,7 @@ export const resourceMoveRouter = {
                         .update(resources)
                         .set({
                             draftSpec: moved.target,
-                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${moved.targetEnv}::text)`,
+                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(moved.targetEnv)}::text)`,
                         })
                         .where(eq(resources.id, to.id));
                 else
@@ -187,6 +188,7 @@ export const resourceMoveRouter = {
 
                 // Resources elsewhere in the project that referenced the service follow it too, before
                 // an emptied source is removed, which refuses while anything still references it.
+                // Variables are encrypted, so every resource on the cluster is read and the loop skips non-readers.
                 const readers = await tx
                     .select({
                         id: resources.id,
@@ -200,7 +202,6 @@ export const resourceMoveRouter = {
                         and(
                             eq(projects.clusterId, from.clusterId),
                             notInArray(resources.id, [from.resource.id, to.id]),
-                            sql`${resources.settings}->>'env' ilike ${`%${from.resource.id}%`}`,
                         ),
                     )
                     .orderBy(asc(resources.id))
@@ -227,7 +228,7 @@ export const resourceMoveRouter = {
                     await tx
                         .update(resources)
                         .set({
-                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${next}::text)`,
+                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(next)}::text)`,
                         })
                         .where(eq(resources.id, reader.id));
                 }
@@ -238,7 +239,7 @@ export const resourceMoveRouter = {
                         .update(resources)
                         .set({
                             draftSpec: moved.source,
-                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${moved.sourceEnv}::text)`,
+                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(moved.sourceEnv)}::text)`,
                         })
                         .where(eq(resources.id, from.resource.id));
 

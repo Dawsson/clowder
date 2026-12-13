@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { encryptVariables } from "@clowder/db/secret-column";
 import {
     clusters,
     deployments,
@@ -115,7 +116,7 @@ export const resourceDiscardRouter = {
 
                     // Deploys before inputs were recorded only know their Compose; keep the rest.
                     const settings = last
-                        ? sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${last.env}::text, 'prefixNames', ${last.prefix !== ""}::boolean)`
+                        ? sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(last.env)}::text, 'prefixNames', ${last.prefix !== ""}::boolean)`
                         : resources.settings;
 
                     await tx

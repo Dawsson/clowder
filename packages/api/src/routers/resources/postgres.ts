@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { encryptVariables } from "@clowder/db/secret-column";
 import type { Database } from "@clowder/db";
 import {
     deployments,
@@ -633,7 +634,7 @@ export const resourcePostgresRouter = {
                 await tx
                     .update(resources)
                     .set({
-                        settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${next.env}::text)`,
+                        settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(next.env)}::text)`,
                     })
                     .where(eq(resources.id, resource.id));
 

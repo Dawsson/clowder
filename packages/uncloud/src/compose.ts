@@ -7,6 +7,7 @@ import { isObject, isString } from "./guards";
 import { posix } from "node:path";
 import { parseEnv } from "node:util";
 import { parseAllAssignments } from "@clowder/config/env-lines";
+import { decryptVariables } from "@clowder/db/secret-column";
 import { parseIngressComposeWith } from "./ingress";
 import { referenceResourceId, VARIABLE_REFERENCE } from "@clowder/config/variable-reference";
 
@@ -556,8 +557,11 @@ export function formatComposeFile(compose: string, prefix?: string): FormattedCo
     return transformComposeNames(compose, (name) => prefixName(name, prefix));
 }
 
+// `resources.settings` decrypts on read; raw SQL rows still hold the ciphertext, which this reads too.
 export const resourceEnv = (resource: { settings: unknown }): string =>
-    isObject(resource.settings) && isString(resource.settings.env) ? resource.settings.env : "";
+    isObject(resource.settings) && isString(resource.settings.env)
+        ? decryptVariables(resource.settings.env)
+        : "";
 
 // Uncloud reads `configs.*.file` next to a temporary copy of the Compose file, so relative
 // paths never resolve. Git-backed resources ship those files with each deployment instead.

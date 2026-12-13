@@ -1,4 +1,5 @@
 import { appSecret } from "@clowder/config/env";
+import { encryptVariables } from "@clowder/db/secret-column";
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import { clusterBuilders } from "@clowder/db/builders";
@@ -190,7 +191,7 @@ export const resourcesRouter = {
                     .update(resources)
                     .set({
                         draftSpec: compose,
-                        settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${env}::text)`,
+                        settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(env)}::text)`,
                     })
                     .where(eq(resources.id, input.resourceId))
                     .returning();
@@ -218,36 +219,33 @@ export const resourcesRouter = {
                 editableResource,
             );
 
-            const [resource] = await db
-                .update(resources)
-                .set({
-                    settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${input.env}::text)`,
-                })
-                .where(
-                    and(
-                        scope,
-                        input.expectedEnv === undefined
-                            ? undefined
-                            : sql`coalesce(${resources.settings}->>'env', '') = ${input.expectedEnv}`,
-                    ),
-                )
-                .returning();
+            // Encrypted Variables can't be compared in SQL, so the row is locked and compared here.
+            return db.transaction(async (tx) => {
+                const [locked] = await tx
+                    .select({ id: resources.id, settings: resources.settings })
+                    .from(resources)
+                    .where(scope)
+                    .for("update");
 
-            if (!resource && input.expectedEnv !== undefined) {
-                const [exists] = await db.select({ id: resources.id }).from(resources).where(scope);
+                if (!locked)
+                    throw new ORPCError("NOT_FOUND", { message: "Compose resource not found." });
 
-                if (exists)
+                if (input.expectedEnv !== undefined && resourceEnv(locked) !== input.expectedEnv)
                     throw new ORPCError("CONFLICT", {
                         message:
                             "These Variables changed while you were editing. Copy your edits, reopen the editor and try again.",
                     });
-            }
 
-            if (!resource) {
-                throw new ORPCError("NOT_FOUND", { message: "Compose resource not found." });
-            }
+                const [resource] = await tx
+                    .update(resources)
+                    .set({
+                        settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(input.env)}::text)`,
+                    })
+                    .where(eq(resources.id, locked.id))
+                    .returning();
 
-            return resource;
+                return resource!;
+            });
         }),
 
     updateSettings: organizationProcedure
