@@ -6,6 +6,7 @@ import { composeEnvironment } from "../../apps/web/src/lib/components/canvas/pan
 import {
     formatEnvValue,
     parseEnvLines,
+    parsePastedVariables,
     removeEnvVariable,
     setEnvVariable,
 } from "../../packages/config/src/env-lines";
@@ -132,5 +133,25 @@ describe("composeEnvironment", () => {
 
     it("returns nothing for an unparsable draft", () => {
         expect(composeEnvironment("services: [")).toEqual([]);
+    });
+});
+
+describe("parsePastedVariables", () => {
+    const read = (text: string) => parsePastedVariables(text).map(({ key, value }) => [key, value]);
+
+    it("reads .env and YAML-style lines alike", () => {
+        expect(
+            read('RAILPACK_SPA_OUTPUT_DIR: dist\nexport URL=postgres://a:b@db\nNAME: "x y"\n'),
+        ).toEqual([
+            ["RAILPACK_SPA_OUTPUT_DIR", "dist"],
+            ["URL", "postgres://a:b@db"],
+            ["NAME", "x y"],
+        ]);
+    });
+
+    it("finds nothing in a bare name", () => {
+        expect(read("JUST_A_NAME")).toEqual([]);
+        expect(read("https://example.com")).toEqual([]);
+        expect(read("localhost:5432")).toEqual([]);
     });
 });

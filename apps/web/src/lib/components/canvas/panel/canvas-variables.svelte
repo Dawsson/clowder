@@ -9,6 +9,7 @@
     import VariableReferencePicker from "$lib/components/variables/variable-reference-picker.svelte";
     import {
         Alert,
+        AlertAction,
         AlertDescription,
     } from "$lib/components/ui/alert";
     import { Button } from "$lib/components/ui/button";
@@ -31,6 +32,7 @@
     import { client, orpc, queryClient } from "$lib/api/orpc";
     import Braces from "phosphor-svelte/lib/BracketsCurlyIcon";
     import Check from "phosphor-svelte/lib/CheckIcon";
+    import Database from "phosphor-svelte/lib/DatabaseIcon";
     import ChevronRight from "phosphor-svelte/lib/CaretRightIcon";
     import EllipsisVertical from "phosphor-svelte/lib/DotsThreeVerticalIcon";
     import FileCode from "phosphor-svelte/lib/FileCodeIcon";
@@ -38,6 +40,7 @@
     import Plus from "phosphor-svelte/lib/PlusIcon";
     import X from "phosphor-svelte/lib/XIcon";
     import type { EditorView } from "@codemirror/view";
+    import { tick } from "svelte";
     import { createQuery } from "@tanstack/svelte-query";
     import {
         parseAsBoolean,
@@ -52,6 +55,7 @@
     } from "$lib/components/ui/variable";
     import {
         parseEnvLines,
+        parsePastedVariables,
         removeEnvVariable,
         setEnvVariable,
     } from "@clowder/config/env-lines";
@@ -198,9 +202,9 @@
 
     let newValue = $state("");
 
-    const validKey = $derived(
-        /^[A-Za-z_][\w.-]*$/u.test(newKey.trim()),
-    );
+    const keyPattern = /^[A-Za-z_][\w.-]*$/u;
+
+    const validKey = $derived(keyPattern.test(newKey.trim()));
 
     const keyTaken = $derived(
         variables.some((variable) => variable.key === newKey.trim()),
@@ -449,6 +453,92 @@
             adding = false;
     }
 
+    // Pasting `KEY=value` or `KEY: value` fills both fields; several lines add them all at once.
+    async function pasteKey(event: ClipboardEvent) {
+        const pasted = parsePastedVariables(
+            event.clipboardData?.getData("text") ?? "",
+        );
+
+        if (!pasted.length || newKey.trim() || saving) return;
+
+        event.preventDefault();
+
+        const [only] = pasted;
+
+        if (pasted.length === 1 && only) {
+            newKey = only.key;
+            newValue = only.value;
+
+            return;
+        }
+
+        const invalid = pasted.filter(
+            ({ key }) => !keyPattern.test(key),
+        );
+
+        const taken = pasted.filter(({ key }) =>
+            variables.some((variable) => variable.key === key),
+        );
+
+        if (invalid.length || taken.length) {
+            error = invalid.length
+                ? `Invalid variable names: ${invalid.map(({ key }) => key).join(", ")}.`
+                : `Already set, edit them from their rows instead: ${taken.map(({ key }) => key).join(", ")}.`;
+
+            return;
+        }
+
+        if (
+            await save((current) =>
+                pasted.reduce(
+                    (text, { key, value }) =>
+                        setEnvVariable(text, key, value),
+                    current,
+                ),
+            )
+        )
+            adding = false;
+    }
+
+    // Railway's "Trying to connect a database?": shown while this project has a database and
+    // nothing here references a resource yet, until dismissed for this resource.
+    const dismissKey = $derived(
+        `clowder:database-hint:${resource.id}`,
+    );
+
+    let hintDismissed = $state(false);
+
+    $effect(() => {
+        hintDismissed = localStorage.getItem(dismissKey) !== null;
+    });
+
+    const databaseHint = $derived(
+        !readOnly &&
+            !hintDismissed &&
+            resource.type !== "database" &&
+            references.some(
+                (target) =>
+                    target.type === "database" &&
+                    target.projectId === resource.projectId,
+            ) &&
+            !variables.some((variable) =>
+                hasReference(variable.value),
+            ),
+    );
+
+    function dismissHint() {
+        localStorage.setItem(dismissKey, "1");
+        hintDismissed = true;
+    }
+
+    let valueInput = $state<ReferenceInput>();
+
+    async function addReference() {
+        startAdding();
+        await tick();
+        valueInput?.openPicker();
+    }
+
     function startEditing(row: Row) {
         error = "";
         adding = false;
@@ -484,6 +574,7 @@
             <Input
                 bind:value={newKey}
                 onkeydown={escapeTo(() => (adding = false))}
+                onpaste={(event) => void pasteKey(event)}
                 placeholder="VARIABLE_NAME"
                 aria-label="Variable name"
                 class="min-w-0 flex-1 font-mono"
@@ -492,6 +583,7 @@
                 autofocus
             />
             <ReferenceInput
+                bind:this={valueInput}
                 bind:value={newValue}
                 label="Variable value"
                 targets={references}
@@ -554,6 +646,34 @@
     {#if error && !removing && !rawOpen}
         <Alert variant="error">
             <AlertDescription>{error}</AlertDescription>
+        </Alert>
+    {/if}
+
+    {#if databaseHint && !adding}
+        <Alert variant="info">
+            <Database aria-hidden="true" />
+            <AlertDescription>
+                <p>
+                    Trying to connect a database?
+                    <button
+                        type="button"
+                        class="underline underline-offset-2 hover:text-foreground"
+                        onclick={() => void addReference()}
+                    >
+                        Add Variable
+                    </button>
+                </p>
+            </AlertDescription>
+            <AlertAction>
+                <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="Dismiss"
+                    onclick={dismissHint}
+                >
+                    <X class="size-4" aria-hidden="true" />
+                </Button>
+            </AlertAction>
         </Alert>
     {/if}
 

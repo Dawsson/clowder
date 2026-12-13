@@ -24,7 +24,7 @@ const target = (
     projectId: string,
     projectName: string,
     keys: ReferenceTarget["keys"] = [],
-): ReferenceTarget => ({ id, name, projectId, projectName, keys });
+): ReferenceTarget => ({ id, name, type: "compose", projectId, projectName, keys });
 
 // Server order: by project name, then creation.
 const targets = [

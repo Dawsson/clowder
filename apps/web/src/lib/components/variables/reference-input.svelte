@@ -102,7 +102,7 @@
     let picker: VariableReferencePicker;
 
     // The picked reference replaces the selection, or lands at the cursor.
-    function openPicker() {
+    export function openPicker() {
         if (!view) return;
         const { from, to } = view.state.selection.main;
 
