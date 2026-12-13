@@ -320,9 +320,13 @@ export const resourceCreateRouter = {
                     // Kubernetes clusters run only versions with a `k8s.yaml` and no companions.
                     kubernetes: Boolean(files.k8s) && Object.keys(files.companions).length === 0,
                 }))
-                // Integer-like keys ("18") lose insertion order, so sort newest first here.
-                .toSorted((a, b) =>
-                    b.version.localeCompare(a.version, undefined, { numeric: true }),
+                // Integer-like keys ("18") lose insertion order, so sort newest first here,
+                // after the manifest's default; the app offers the first one.
+                .toSorted(
+                    (a, b) =>
+                        Number(b.version === template.defaultVersion) -
+                            Number(a.version === template.defaultVersion) ||
+                        b.version.localeCompare(a.version, undefined, { numeric: true }),
                 ),
         })),
     ),

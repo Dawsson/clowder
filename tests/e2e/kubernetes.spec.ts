@@ -1,11 +1,8 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { K3sContainer, type StartedK3sContainer } from "@testcontainers/k3s";
-import YAML from "yaml";
+import type { StartedK3sContainer } from "@testcontainers/k3s";
+import { startK3s } from "../k3s";
 import { resourcePath, rpc, sql } from "./fixtures";
 
-// A real k3s cluster (no Traefik, so no Gateway API), reached with the shipped ServiceAccount.
 let k3s: StartedK3sContainer;
 
 let server = "";
@@ -14,61 +11,22 @@ let certificate = "";
 
 let token = "";
 
+let kubectl: (...args: string[]) => Promise<string>;
+
 const dialog = (page: Page) => page.getByRole("dialog");
 
 // The canvas bar's Deploy, not the Deploy section of a resource's settings.
 const deployButton = (page: Page) =>
     page.locator("header").getByRole("button", { name: "Deploy", exact: true });
 
-async function kubectl(...args: string[]) {
-    const { output, exitCode } = await k3s.exec(["kubectl", ...args]);
-
-    if (exitCode !== 0) throw new Error(`kubectl ${args.join(" ")}: ${output}`);
-
-    return output.trim();
-}
-
 test.beforeAll(async () => {
     test.setTimeout(240_000);
 
-    k3s = await new K3sContainer("rancher/k3s:v1.31.2-k3s1")
-        .withCommand([
-            "server",
-            "--disable=traefik",
-            "--kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%",
-        ])
-        .start();
-
-    const cluster = YAML.parse(k3s.getKubeConfig()).clusters[0].cluster;
-
-    await k3s.copyContentToContainer([
-        {
-            content: await readFile(
-                resolve(import.meta.dirname, "../../packages/kubernetes/src/service-account.yaml"),
-            ),
-            target: "/tmp/clowder.yaml",
-        },
-    ]);
-    await kubectl("apply", "-f", "/tmp/clowder.yaml");
-
-    while (!token) {
-        const encoded = await kubectl(
-            "-n",
-            "clowder-system",
-            "get",
-            "secret",
-            "clowder-token",
-            "-o",
-            "jsonpath={.data.token}",
-        );
-
-        token = Buffer.from(encoded, "base64").toString();
-
-        if (!token) await new Promise((done) => setTimeout(done, 500));
-    }
-
-    server = cluster.server;
-    certificate = Buffer.from(cluster["certificate-authority-data"], "base64").toString();
+    ({
+        k3s,
+        kubectl,
+        credentials: { server, certificate, token },
+    } = await startK3s());
 });
 
 test.afterAll(async () => {

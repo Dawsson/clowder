@@ -1,5 +1,52 @@
 ---
 title: Volumes
 icon: HardDrive
-description: Persist data with volumes
+description: Keep data across deployments with volumes, and where it lives
 ---
+
+A volume keeps a service's data across restarts and deployments. On Uncloud it's a named Docker volume on a machine; on Kubernetes it's a PersistentVolumeClaim.
+
+## Add one
+
+Click **Add → Volume**, pick the service and the path to mount it at, such as `/data`, and deploy. It's the same as writing it in Compose:
+
+```yaml title="compose.yaml"
+services:
+    db:
+        image: postgres:18
+        volumes:
+            - data:/var/lib/postgresql
+volumes:
+    data:
+```
+
+Volumes show in the resource's tray on the canvas. Like other edits, adding, attaching or detaching one is staged until you deploy.
+
+Clowder [prefixes](/docs/deploy/compose#service-names) volume names like service names, so `data` above becomes `<prefix>-data` on the machine. A volume with an explicit `name:` keeps that name.
+
+## A volume lives on one machine
+
+On Uncloud, a volume is stored on the machine that created it, and a service that mounts it only runs on a machine that has it. In practice:
+
+- A service with a volume stays on that machine. If the machine goes down, the service doesn't move.
+- Replicas of a service with a volume all run on the same machine and share the volume.
+- A `deploy.mode: global` service gets its own, separate volume on every machine.
+
+Back up the data yourself, for example with a [database's](/docs/deploy/databases) own dump tool or by copying `/var/lib/docker/volumes` on the machine.
+
+## Bind mounts
+
+A bind mount, such as `/srv/media:/media`, mounts a directory of the machine. Clowder deploys it as written, without a prefix, but the volume tools and the tray only manage named volumes.
+
+## Delete data
+
+Data is never deleted by a deployment or by editing Compose:
+
+- Removing a volume from the Compose file, or a service from the resource, leaves the volume on the machine.
+- Deleting a resource keeps its volumes. Each one stays on the canvas as a volume card.
+- Deleting a volume card deletes the volume from every machine that has it. Docker refuses while a container still uses it.
+- A project with volume cards can't be deleted from the dashboard until you delete them. Deleting a project through the [API](/docs/api) deletes its volumes and their data with it.
+
+## Kubernetes
+
+A volume on Kubernetes is a PersistentVolumeClaim you write in the manifests, on the cluster's default StorageClass unless you pick one. Clowder never prunes claims: one you remove from the manifests stays as a volume card until you delete it, and it can't be deleted while a manifest or a pod still uses it.

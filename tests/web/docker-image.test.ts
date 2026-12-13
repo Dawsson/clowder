@@ -11,6 +11,11 @@ describe("imageServiceName", () => {
     it("ignores a registry port", () => {
         expect(imageServiceName("localhost:5000/team/app:latest")).toBe("app");
     });
+
+    it("only uses characters Uncloud allows in service names", () => {
+        expect(imageServiceName("ghcr.io/org/my_app.web:1")).toBe("my-app-web");
+        expect(imageServiceName("acme/_app_")).toBe("app");
+    });
 });
 
 describe("imageObjectName", () => {

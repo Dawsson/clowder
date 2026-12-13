@@ -3,6 +3,7 @@
     "description": "Self-hosted file sync and share with online document editing.",
     "type": "compose",
     "tags": ["storage", "productivity"],
+    "defaultVersion": "14.0-community",
     "resources": {
         "db": {
             "name": "Database",

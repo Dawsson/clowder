@@ -550,7 +550,7 @@ export const resourcesRouter = {
 
                     if (result.response.status === 404) return [];
 
-                    const service = await unwrap(Promise.resolve(result));
+                    const service = await unwrap(result);
 
                     return service.containers;
                 }),

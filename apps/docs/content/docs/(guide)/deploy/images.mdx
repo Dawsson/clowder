@@ -1,19 +1,33 @@
 ---
 title: Images
 icon: ShippingContainer
-description: Deploy a Docker image from any registry
+description: Deploy a Docker image from any public registry
 ---
 
-## How to deploy a Docker image
+## Deploy an image
 
-### Prerequisites
-
-1. A Clowder project
-
-### Instructions
-
-Open the project and click on the `Add` button in the top right corner. Select Docker image. Search for your image in there. Any registry is supported(Private registries require you to run `docker login` on the machines)
+1. Open a project and click **Add → Docker Image**.
+2. Search Docker Hub, or type a full reference from any registry, such as `ghcr.io/acme/web:1.4` or `traefik/whoami`. The tag is whatever you type; without one, Docker uses `latest`.
+3. The resource is staged. Set its [Variables](/docs/deploy/configs) and [ports](/docs/deploy/networking), then click **Deploy**.
 
 ![search for the image](/screenshots/deploy/images/search_for_image.png)
 
-After staging the resource, edit the variables or whatever you need to do and then click on the `Deploy` button found at the top of the screen.
+The resource is a [Compose resource](/docs/deploy/compose) with one service, named after the image: `ghcr.io/acme/my_app:1` becomes `my-app`, since service names only hold lowercase letters, digits and hyphens. Anything Compose can do you can add in its **Compose** tab:
+
+```yaml title="compose.yaml"
+services:
+    whoami:
+        image: traefik/whoami
+        x-ports:
+            - 80/https
+```
+
+## Private registries
+
+Clowder doesn't store registry credentials. To pull a private image, run `docker login <registry>` as root on every machine that may run it; Docker on the machine uses those credentials when it pulls.
+
+To build images from your own code instead, see [Image builds](/docs/deploy/builds).
+
+## Update an image
+
+Change the tag in the **Compose** tab and deploy. To get newer images under the same tag, like `latest`, add `pull_policy: always` to the service and deploy. From then on, **Redeploy** pulls the newest image.

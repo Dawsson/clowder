@@ -1,17 +1,38 @@
 ---
 title: Concepts
 icon: Lightbulb
-description: The canvas, connection lines and resource trays
+description: Organizations, clusters, projects, resources and deployments, and the canvas
 ---
+
+## The model
+
+```text
+Organization
+├── Clusters          the servers apps run on
+├── Projects          each on one cluster
+│   └── Resources     Compose files, databases, buckets, manifests, sandboxes
+│       └── Deployments
+├── Connections       Git and S3 accounts
+└── API keys, members, notifications
+```
+
+- **Organization**: a team's space. Members, [API keys](/docs/organization/api-keys), clusters and connections belong to one. A person can be in several.
+- **Cluster**: an [Uncloud](https://uncloud.run) cluster of one or more machines, which Clowder [creates over SSH](/docs/clusters/create) or [connects to](/docs/clusters/connect-existing), or a [Kubernetes](/docs/clusters/kubernetes) cluster. Clowder talks to an Uncloud cluster through its [sidecar](/docs/clusters/sidecar).
+- **Project**: a group of resources, shown as one canvas. Every project deploys to one cluster.
+- **Resource**: one thing on the canvas. Most are [Compose files](/docs/deploy/compose), whether written by hand or made from an [image](/docs/deploy/images), a [template](/docs/deploy/templates), a [database](/docs/deploy/databases) or a [Git repository](/docs/deploy/git). Others are [buckets](/docs/deploy/buckets), [sandboxes](/docs/deploy/sandboxes), volume cards and, on Kubernetes, manifests.
+- **Variables**: a resource's `.env`, interpolated into its Compose file at deploy. A resource can [reference](/docs/deploy/configs#reference-another-resource) another one's variables.
+- **Deployment**: one run that ships a resource's configuration to the cluster. Edits are staged until you [deploy](/docs/deploy/deployments) them.
 
 ## Canvas
 
+A project's canvas shows its resources and how they connect. Click a resource to open its panel: **Deployments**, **Variables**, **Compose**, **Metrics**, **Logs**, **Terminal** and **Settings**.
+
 ### Connection lines
 
-These show the relation between services, in this case resource `caddy` references a variable from `Basedbin`
+A line between two resources means one references the other's variables. Here, a resource named `caddy` references a variable from `Basedbin`.
 
-### Resource Trays
+### Resource trays
 
-Used for volumes, configs and database metrics, they are clickable.
+The trays under a resource hold its volumes, config files and database metrics. Click one to open it.
 
 ![trays and connection line](/screenshots/concepts/trays_and_connection_line.png)

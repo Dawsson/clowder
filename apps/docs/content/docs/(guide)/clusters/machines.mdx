@@ -1,22 +1,33 @@
 ---
 title: Machines
 icon: HardDrives
-description: View the machines in a cluster and add new ones
+description: View a cluster's machines, add servers to it and remove them
 ---
 
-## Where to find
+A cluster's machines are listed on its page, under **Clusters** in the sidebar, with their state, Uncloud and Docker versions, and WireGuard peers.
 
-You can find these by clicking on the Clusters page
 ![machine tables](/screenshots/clusters/machines/table.png)
 
-## Add machines to a cluster
+## Add a machine
 
-### Prerequisites
+You need a fresh Linux server you can SSH into as root, or as a user with passwordless sudo.
 
-1. A linux machine (preferably fresh)
-2. Root or passwordless sudo access to it
-3. SSH access
+1. On the cluster's page, click **Add machine**.
+2. Enter the **Server address**, **SSH user** and **SSH port**. **Machine name** is optional; it defaults to the server's hostname.
+3. Click **Continue**. Clowder shows a public key made for this server. Add it to the user's `~/.ssh/authorized_keys`, or run the command it shows on the server.
+4. Click **Add machine**.
 
-### Setup
+Clowder installs Docker and Uncloud on the server, joins it to the cluster at the Uncloud version the cluster runs, and starts the sidecar, Caddy and monitoring on it. The private key is deleted once it has joined. **View progress** shows each step; a failed attempt can be retried.
 
-You can add machines to a cluster by clicking on the `Add machine` button which will have you add an ssh key on the machine you want to add
+- The machines talk to each other over WireGuard on UDP port `51820`. Open it between them.
+- A server with a private address (such as `10.x`, `192.168.x`) joins without a public IP. The cluster's domain only points at public machines.
+- Your services don't move to the new machine on their own, not even global ones. Redeploy a service, or list the machine in its [`x-machines`](/docs/deploy/compose#whats-supported), to run it there.
+
+## Remove a machine
+
+**Remove machine** in a machine's menu takes it out of the cluster:
+
+- If it's up, its containers are removed and Uncloud is reset on it, so it can be added again. Services that only ran there stop until you deploy them again. Named volumes stay on the server.
+- If it's down, it's only taken out of the cluster. Its containers keep running on the server until you reset it with `uncloud-uninstall`.
+
+The machine Clowder connects through, marked **Clowder connects through this machine**, can't be removed.

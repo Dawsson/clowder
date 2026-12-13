@@ -1,5 +1,3 @@
-# Service, volume and database names keep the name from before the rename to Clowder:
-# existing installs hold their data under them.
 name: clowder
 
 services:
@@ -90,6 +88,7 @@ services:
 
     sidecar:
         image: ghcr.io/clowder-run/sidecar:latest
+        pull_policy: always
         env_file: .env
         environment:
             # Required by every endpoint except /healthz; the sidecar won't start without it.

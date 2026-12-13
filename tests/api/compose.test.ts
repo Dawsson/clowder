@@ -10,6 +10,7 @@ import {
     unformatComposeFile,
 } from "../../packages/uncloud/src/compose";
 import {
+    assertServiceNames,
     composeConfigFiles,
     composeImages,
     ComposeVariableError,
@@ -2048,6 +2049,14 @@ volumes:
 });
 
 describe("interpolateCompose", () => {
+    // Built-ins reach every service; the tests that use this are about the Variables.
+    const builtIn = /^(?:CLOWDER_\w+|\w+_(?:SERVICE_NAME|INTERNAL_HOST|PUBLIC_DOMAIN))(?:=|$)/u;
+
+    const variablesOf = (environment: Record<string, string> | string[]) =>
+        Array.isArray(environment)
+            ? environment.filter((line) => !builtIn.test(line))
+            : Object.fromEntries(Object.entries(environment).filter(([key]) => !builtIn.test(key)));
+
     it("resolves compose-spec variables from the resource .env", () => {
         const out = interpolateCompose(
             `services:
@@ -2120,7 +2129,7 @@ describe("interpolateCompose", () => {
         expect(short).not.toContain("env_file");
         expect(short).toContain("HOST: kept");
         expect(short).toContain("SECRET: p$$w");
-        expect(short).not.toContain("CLOWDER_PREFIX");
+        expect(short).toContain("WEB_SERVICE_NAME: web");
 
         const long = interpolateCompose(
             "services:\n  web:\n    image: x\n    env_file:\n      - path: ./.env\n      - path: other.env\n        required: false\n    environment:\n      - HOST=kept\n",
@@ -2159,19 +2168,22 @@ describe("interpolateCompose", () => {
             merge: true,
         });
 
-        expect(out.services.web.environment).toEqual({
+        expect(variablesOf(out.services.web.environment)).toEqual({
             MODE: "explicit",
             ONLY: "shared",
             EXTRA: "1",
         });
-        expect(out.services.api.environment).toEqual({
+        expect(variablesOf(out.services.api.environment)).toEqual({
             OWN: "me",
             MODE: "explicit",
             ONLY: "shared",
             EXTRA: "1",
         });
         // The anchor itself is shared, so other services never see the Variables.
-        expect(out.services.other.environment).toEqual({ MODE: "explicit", ONLY: "shared" });
+        expect(variablesOf(out.services.other.environment)).toEqual({
+            MODE: "explicit",
+            ONLY: "shared",
+        });
     });
 
     it("keeps aliases working when the env_file service defines the anchor", () => {
@@ -2195,13 +2207,13 @@ describe("interpolateCompose", () => {
 
         const map = deploy("&sharedEnv { MODE: explicit }", "*sharedEnv");
 
-        expect(map.web.environment).toEqual({ MODE: "explicit", EXTRA: "1" });
-        expect(map.other.environment).toEqual({ MODE: "explicit" });
+        expect(variablesOf(map.web.environment)).toEqual({ MODE: "explicit", EXTRA: "1" });
+        expect(variablesOf(map.other.environment)).toEqual({ MODE: "explicit" });
 
         const list = deploy("&sharedEnv [MODE=explicit]", "*sharedEnv");
 
-        expect(list.web.environment).toEqual(["MODE=explicit", "EXTRA=1"]);
-        expect(list.other.environment).toEqual(["MODE=explicit"]);
+        expect(variablesOf(list.web.environment)).toEqual(["MODE=explicit", "EXTRA=1"]);
+        expect(variablesOf(list.other.environment)).toEqual(["MODE=explicit"]);
     });
 
     it("gives a resource's only service every Variable, without env_file", () => {
@@ -2212,14 +2224,116 @@ describe("interpolateCompose", () => {
             ),
         );
 
-        expect(single.services.web.environment).toEqual({ PORT: "1", MASTERPASS: "s3cret" });
+        expect(variablesOf(single.services.web.environment)).toEqual({
+            PORT: "1",
+            MASTERPASS: "s3cret",
+        });
 
         const multi = YAML.parse(
             interpolateCompose("services:\n  web:\n    image: x\n  db:\n    image: y\n", "A=1\n"),
         );
 
-        expect(multi.services.web.environment).toBeUndefined();
-        expect(multi.services.db.environment).toBeUndefined();
+        expect(variablesOf(multi.services.web.environment)).toEqual({});
+        expect(variablesOf(multi.services.db.environment)).toEqual({});
+    });
+
+    it("injects the built-ins into every service, after its environment and the Variables", () => {
+        const out = YAML.parse(
+            interpolateCompose(
+                [
+                    "services:",
+                    "  web:",
+                    "    image: x",
+                    "    env_file: .env",
+                    "  db:",
+                    "    image: y",
+                    "    environment:",
+                    "      - DB_SERVICE_NAME=mine",
+                    "",
+                ].join("\n"),
+                "CLOWDER_DOMAIN=override.test\n",
+                "app-k3f9x2",
+                "c.example.com",
+            ),
+        );
+
+        expect(out.services.web.environment).toMatchObject({
+            CLOWDER_DOMAIN: "override.test",
+            CLOWDER_PREFIX: "app-k3f9x2",
+            DB_INTERNAL_HOST: "app-k3f9x2-db.internal",
+        });
+        expect(out.services.db.environment).toContain("DB_SERVICE_NAME=mine");
+        expect(out.services.db.environment).toContain("WEB_SERVICE_NAME=app-k3f9x2-web");
+        // A Variable named like a built-in overrides it everywhere.
+        expect(out.services.db.environment).toContain("CLOWDER_DOMAIN=override.test");
+    });
+
+    it("spells out /https on bare x-ports, which Uncloud would publish as TCP", () => {
+        const out = YAML.parse(
+            interpolateCompose(
+                [
+                    "services:",
+                    "  web:",
+                    "    image: x",
+                    "    x-ports:",
+                    "      - 3000",
+                    '      - ":8080"',
+                    "      - app.test:80/http",
+                    "      - 5432:5432@host",
+                    "",
+                ].join("\n"),
+                "",
+            ),
+        );
+
+        expect(out.services.web["x-ports"]).toEqual([
+            "3000/https",
+            "8080/https",
+            "app.test:80/http",
+            "5432:5432@host",
+        ]);
+    });
+
+    it("spells out /https on x-ports from anchors and merges, leaving the anchors as written", () => {
+        const out = YAML.parse(
+            interpolateCompose(
+                [
+                    "x-ports: &ports",
+                    "  - &p 8080",
+                    "x-base: &base",
+                    "  x-ports: ['9000']",
+                    "services:",
+                    "  web:",
+                    "    image: x",
+                    "    x-ports: *ports",
+                    "    labels:",
+                    "      port: *p",
+                    "  api:",
+                    "    image: x",
+                    "    <<: *base",
+                    "",
+                ].join("\n"),
+                "",
+            ),
+            { merge: true },
+        );
+
+        expect(out.services.web["x-ports"]).toEqual(["8080/https"]);
+        expect(out.services.web.labels.port).toBe(8080);
+        expect(out.services.api["x-ports"]).toEqual(["9000/https"]);
+    });
+
+    it("rejects service names Uncloud can't deploy, before building anything", () => {
+        const compose = (name: string) => `services:\n  ${name}:\n    image: x\n`;
+
+        expect(() => assertServiceNames(compose("my_app"), "app-k3f9x2")).toThrow(
+            ComposeVariableError,
+        );
+        expect(() => assertServiceNames(compose("m"))).toThrow(ComposeVariableError);
+        expect(() => assertServiceNames(compose("web"), "a".repeat(60))).toThrow(
+            ComposeVariableError,
+        );
+        expect(() => assertServiceNames(compose("web-2"), "app-k3f9x2")).not.toThrow();
     });
 
     it("rejects env files a deploy cannot read", () => {

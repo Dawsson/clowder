@@ -1,5 +1,72 @@
 ---
 title: Networking
 icon: Network
-description: Expose resources and connect them to each other
+description: Expose resources over HTTPS or raw ports, and connect them to each other
 ---
+
+## Inside the cluster
+
+Every service on an Uncloud cluster can reach every other one at `<service name>.internal`, whatever project it's in. With [prefixed names](/docs/deploy/compose#service-names), that's `<prefix>-<service>.internal`, such as `shop-k3f9x2-web.internal`.
+
+Don't write those names by hand. Use the built-in `${<SERVICE>_INTERNAL_HOST}` in the same resource, or reference another resource's with `{{ <resource id>.<SERVICE>_INTERNAL_HOST }}` in a Variable:
+
+```properties title=".env"
+API_URL=http://{{ 7c0f…e1.API_INTERNAL_HOST }}:3000
+```
+
+Internal traffic doesn't need `x-ports`; any port the container listens on is reachable.
+
+## Serve over HTTPS
+
+`x-ports` publishes a container port through Caddy, which gets a certificate for it automatically:
+
+```yaml title="compose.yaml"
+services:
+    web:
+        image: ghcr.io/acme/web
+        x-ports:
+            - shop.example.com:3000/https
+```
+
+The format is `[hostname:]port[/https]`, or `/http` for plain HTTP. `https` is the default, so `- 3000` is the same as `- 3000/https`.
+
+- **With a hostname**, point its DNS at the cluster. The **Networking** settings of the resource show the record to add: a `CNAME` to the cluster's domain, such as `shop.example.com CNAME x9tx94.uncld.dev`, or an `A` record to a machine's IP.
+- **Without a hostname**, as in `- 3000/https`, Uncloud serves the service at `<service name>.<cluster domain>`, such as `shop-k3f9x2-web.x9tx94.uncld.dev`. On a cluster without a [domain](/docs/clusters/domains), the deployment fails with "cluster domain must be reserved to generate hostname for ingress port".
+
+A service with its own hostname is also served at `<service name>.<cluster domain>` when the cluster has a domain.
+
+Hostnames can use variables, as in `${WEB_SERVICE_NAME}.${CLOWDER_DOMAIN}:3000/https`.
+
+Caddy runs on every machine unless its placement was limited, so the record can point at any machine running it. Ports `80` and `443` must be open on the machines DNS points at; Caddy needs port `80` reachable to get certificates.
+
+## Publish a TCP or UDP port
+
+For databases, game servers and anything else that isn't HTTP, bind a port on the machines with `@host`:
+
+```yaml
+x-ports:
+    - 5432:5432/tcp@host
+    - 0.0.0.0:27015:27015/udp@host
+```
+
+The format is `[bind address:]machine port:container port[/tcp|/udp]@host`. The port is opened on every machine that runs the service, bypassing Caddy, like `docker run -p`. Firewall it if it shouldn't be public.
+
+## Custom Caddy config
+
+`x-caddy` replaces the service's HTTP `x-ports` with your own Caddyfile snippet, for redirects, headers or several upstreams:
+
+```yaml
+x-caddy: |
+    shop.example.com {
+        reverse_proxy {{ upstreams 3000 }}
+        header Strict-Transport-Security "max-age=31536000"
+    }
+```
+
+A service can't have both `x-caddy` and HTTP `x-ports`. See [Uncloud's ingress docs](https://uncloud.run/docs/concepts/ingress/publishing-services) for the template functions.
+
+## Kubernetes
+
+Each project gets its own namespace, `clowder-<project id>`. A workload is reachable inside the cluster at `<service>.clowder-<project id>.svc.cluster.local` through the Service you write for it.
+
+For public traffic, write an `HTTPRoute` (Gateway API) or an `Ingress` in the manifests. Clowder doesn't install a controller; it uses the Gateways and IngressClasses the cluster has, and shows the address to point DNS at. Kubernetes clusters have no cluster domain and no `CLOWDER_DOMAIN`.

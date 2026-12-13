@@ -1,5 +1,28 @@
 ---
 title: Logs and terminal
 icon: TerminalWindow
-description: Read a resource's logs and open a shell in it
+description: Read a resource's logs and open a shell in its containers
 ---
+
+## Logs
+
+The resource's **Logs** tab follows its containers live, starting with the last 100 lines. Each line shows the service, the machine and the stream.
+
+With [monitoring](/docs/clusters/monitoring) set up, logs are also stored, so you can look back:
+
+- Pick a range, like **Last hour** or **Last 24 hours**, or select a range on the **Metrics** tab and open **Logs for this range**.
+- **Filter and search logs** (or press `/`) matches text, ignoring case.
+- **Hide health checks** drops health check requests.
+- **Download logs** saves what's shown.
+
+Stored logs are kept for the monitoring retention you picked when setting it up. On Kubernetes, live logs follow the resource's pods, including new ones during a rollout.
+
+A deployment's own logs, including builds, are in the deployment; see [Deployments](/docs/deploy/deployments).
+
+## Terminal
+
+The **Terminal** tab opens a shell in a running container of the resource: `bash` when the image has it, otherwise `sh`. Pick the service when the resource has several; it opens in the first running container of that service.
+
+On Kubernetes it opens in the first container of a running pod, and needs the `pods/exec` permission in Clowder's role. The **Pods** dialog lists the resource's pods.
+
+The terminal needs a signed-in user, so [API keys](/docs/organization/api-keys) can't open it. For an SSH session of your own, use a [sandbox](/docs/deploy/sandboxes).

@@ -38,6 +38,9 @@ const manifestSchema = v.intersect([
         description: v.pipe(v.string(), v.trim(), v.minLength(1)),
         icon: v.optional(v.pipe(v.string(), v.regex(new RegExp(`^${SEGMENT}$`, "u")))),
         tags: v.optional(v.array(v.string()), []),
+        // The version folder offered first, for folders that don't sort newest first by name,
+        // like `latest` beside `nightly`.
+        defaultVersion: v.optional(v.pipe(v.string(), v.regex(new RegExp(`^${SEGMENT}$`, "u")))),
         // Companion resources by folder name. An `engine` makes one a database; each version
         // folder holds `<key>/compose.yaml` and `<key>/.env` for it.
         resources: v.optional(

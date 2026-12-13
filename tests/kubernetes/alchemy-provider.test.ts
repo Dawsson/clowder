@@ -1,20 +1,18 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Clowder from "@clowder-run/alchemy";
 import { deployments, projects } from "@clowder/db/schema/index";
 import * as runtime from "@clowder/workflows/runtime";
 import { call } from "@orpc/server";
-import { K3sContainer, type StartedK3sContainer } from "@testcontainers/k3s";
+import type { StartedK3sContainer } from "@testcontainers/k3s";
 import { eq } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { afterAll, beforeAll, expect, vi } from "vite-plus/test";
-import YAML from "yaml";
 import type { Context } from "../../packages/api/src/context";
 import { clusterRouter } from "../../packages/api/src/routers/cluster";
 import { projectNamespace } from "../../packages/kubernetes/src/manifests";
 import { deployResource } from "../../packages/workflows/src/deploy-resource";
 import { serveClowderApi } from "../clowder-api";
+import { startK3s } from "../k3s";
 
 /*
  * The Alchemy provider against a real k3s cluster: projects and manifests resources made
@@ -27,52 +25,14 @@ let api: Awaited<ReturnType<typeof serveClowderApi>>;
 
 let clusterId: string;
 
-async function kubectl(...args: string[]) {
-    const { output, exitCode } = await k3s.exec(["kubectl", ...args]);
-
-    if (exitCode !== 0) throw new Error(`kubectl ${args.join(" ")}: ${output}`);
-
-    return output.trim();
-}
+let kubectl: (...args: string[]) => Promise<string>;
 
 beforeAll(async () => {
     vi.stubEnv("APP_SECRET", "a-secure-test-encryption-key-32-characters");
 
-    k3s = await new K3sContainer("rancher/k3s:v1.31.2-k3s1")
-        .withCommand([
-            "server",
-            "--disable=traefik",
-            // A nearly full host disk would taint the node with disk pressure mid-run.
-            "--kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%",
-        ])
-        .start();
+    const started = await startK3s();
 
-    await k3s.copyContentToContainer([
-        {
-            content: await readFile(
-                resolve(import.meta.dirname, "../../packages/kubernetes/src/service-account.yaml"),
-            ),
-            target: "/tmp/clowder.yaml",
-        },
-    ]);
-    await kubectl("apply", "-f", "/tmp/clowder.yaml");
-
-    // The token controller fills the Secret shortly after it's created.
-    let token = "";
-
-    while (!token) {
-        token = await kubectl(
-            "-n",
-            "clowder-system",
-            "get",
-            "secret",
-            "clowder-token",
-            "-o",
-            "jsonpath={.data.token}",
-        );
-
-        if (!token) await new Promise((done) => setTimeout(done, 500));
-    }
+    ({ k3s, kubectl } = started);
 
     api = await serveClowderApi("alchemy_k3s");
 
@@ -91,8 +51,6 @@ beforeAll(async () => {
         );
     });
 
-    const { cluster } = YAML.parse(k3s.getKubeConfig()).clusters[0];
-
     // SAFETY: adding a cluster reads only the session's user and active organization.
     const context = {
         db: api.db,
@@ -101,12 +59,7 @@ beforeAll(async () => {
 
     ({ id: clusterId } = await call(
         clusterRouter.createKubernetesCluster,
-        {
-            name: "k3s",
-            server: cluster.server,
-            token: Buffer.from(token, "base64").toString(),
-            certificate: Buffer.from(cluster["certificate-authority-data"], "base64").toString(),
-        },
+        { name: "k3s", ...started.credentials },
         { context },
     ));
 }, 240_000);

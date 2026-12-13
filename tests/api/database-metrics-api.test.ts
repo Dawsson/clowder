@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { call } from "@orpc/server";
 import { createDb } from "@clowder/db";
 import { clusters, projects, resources } from "@clowder/db/schema/index";
@@ -89,7 +90,7 @@ describe("database metrics API", () => {
             );
 
             if (rows[0]?.waiting === 2) break;
-            await new Promise((done) => setTimeout(done, 20));
+            await delay(20);
         }
 
         await holder.query("COMMIT");

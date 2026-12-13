@@ -45,6 +45,29 @@ export const prefixName = (name: string, prefix?: string): string => {
     return `${prefix}-${name}`;
 };
 
+/**
+ * Fails like Uncloud's `ValidateServiceName` would, but before anything is built and naming the
+ * service as written: deployed names are lowercase DNS labels, never `m` or a 32-hex service id.
+ */
+export function assertServiceNames(compose: string, prefix?: string) {
+    const config: unknown = YAML.parse(compose, { merge: true, maxAliasCount: 100 });
+
+    if (!isObject(config) || !isObject(config.services)) return;
+
+    for (const name of Object.keys(config.services)) {
+        const deployed = prefixName(name, prefix);
+
+        if (
+            !/^[a-z0-9](?:[-a-z0-9]{0,61}[a-z0-9])?$/u.test(deployed) ||
+            deployed === "m" ||
+            /^[0-9a-f]{32}$/u.test(deployed)
+        )
+            throw new ComposeVariableError(
+                `Service name "${name}" can't be deployed as "${deployed}": use lowercase letters, digits and dashes, starting and ending with a letter or digit${prefix ? `, and at most ${62 - prefix.length} characters` : ", at most 63 characters"}.`,
+            );
+    }
+}
+
 /** Uncloud's cluster DNS name for a Compose service, reachable from every other service. */
 export const internalHostname = (name: string, prefix?: string): string =>
     `${prefixName(name, prefix)}.internal`;
@@ -603,7 +626,7 @@ export function interpolateCompose(
 ): string {
     const doc = YAML.parseDocument(compose);
 
-    const { env, expand, names } = composeEnvironment(
+    const { env, expand, names, system } = composeEnvironment(
         doc,
         envText,
         prefix,
@@ -631,7 +654,59 @@ export function interpolateCompose(
 
     inlineEnvFiles(doc, variables);
 
+    // Every service gets the built-ins, after its own `environment` and the Variables.
+    const builtIns = Object.fromEntries(system.map(({ key }) => [key, env[key] ?? ""]));
+    const services = doc.get("services", true);
+
+    if (isMap(services))
+        for (const { value: service } of services.items)
+            if (isMap(service)) mergeEnvironment(doc, service, builtIns);
+
+    explicitPortProtocols(doc);
+
     return doc.toString();
+}
+
+/**
+ * Uncloud publishes a bare `x-ports` port (`3000`, `:3000`) as TCP, which nothing serves. Clowder
+ * treats it as HTTPS at `<service>.<cluster domain>`, so the deploy spells out `/https`.
+ */
+function explicitPortProtocols(doc: YAML.Document) {
+    const services = doc.get("services", true);
+
+    if (!isMap(services)) return;
+
+    for (const { value: service } of services.items) {
+        if (!isMap(service)) continue;
+
+        // Read through anchors and `<<` merges like Uncloud does.
+        const ports = resolvedNode(doc, mergedEntries(doc, service).get("x-ports"));
+
+        if (!isSeq(ports)) continue;
+
+        const items = ports.items.map((item) => {
+            const node = isNode(item) ? resolvedNode(doc, item) : undefined;
+            const port = isScalar(node) ? /^:?(\d+)$/u.exec(String(node.value).trim())?.[1] : null;
+
+            return { node, port };
+        });
+
+        if (!items.some(({ port }) => port)) continue;
+
+        const own = service.get("x-ports", true);
+
+        // The service gets its own list, so anchored ports other places alias stay as written.
+        if (isNode(own) && !isAlias(own)) detachAliases(doc, own);
+
+        service.set(
+            "x-ports",
+            doc.createNode(
+                items.map(({ node, port }) =>
+                    port ? `${port}/https` : node ? anchorlessCopy(doc, node) : null,
+                ),
+            ),
+        );
+    }
 }
 
 /** Each service's image in an `interpolateCompose` result, as the cluster will pull it. */
@@ -803,7 +878,7 @@ function mergeEnvironment(doc: YAML.Document, service: YAMLMap, variables: Recor
         }
 
     for (const [name, value] of Object.entries(variables))
-        if (!map.has(name)) map.set(name, escape(value));
+        if (!map.has(name)) map.set(name, doc.createNode(escape(value)));
 
     service.set("environment", map);
 }

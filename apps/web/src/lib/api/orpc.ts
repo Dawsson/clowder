@@ -43,7 +43,7 @@ export const link = new RPCLink({
 
         return new WebSocket(`${protocol}//${window.location.host}/rpc`);
     },
-    reconnect: { enabled: true },
+    reconnect: true,
 });
 
 declare global {

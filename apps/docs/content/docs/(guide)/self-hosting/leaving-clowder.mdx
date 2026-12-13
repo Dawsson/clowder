@@ -1,5 +1,59 @@
 ---
 title: Leaving Clowder
 icon: SignOut
-description: What stays behind if you stop using Clowder
+description: What stays behind if you stop using Clowder, and how to take over with uc
 ---
+
+Clowder doesn't lock you in. Your apps are plain Uncloud services (or Kubernetes objects), so they keep running without it, and you manage them with Uncloud's `uc` CLI or `kubectl` from then on.
+
+## What keeps running
+
+Stopping Clowder, or deleting a cluster from it, leaves everything on the cluster as it is:
+
+- Your services, their volumes and their published ports and hostnames.
+- Caddy, which Uncloud keeps serving your hostnames with.
+- Clowder's helpers: the `sidecar` service, the monitoring stack (`clowder-monitoring-greptimedb` and `clowder-monitoring-alloy`, with their volumes) and any [image builders](/docs/deploy/builds), named after the builder's resource prefix, like `builder-k3f9x2-buildkit`.
+
+Deleting a cluster in Clowder only removes it from Clowder's database; nothing on the servers changes.
+
+## Before you stop Clowder
+
+Copy each resource's Compose file and Variables out of Clowder. Clowder rewrites them at deploy, so to deploy them yourself without losing data:
+
+1. **Use the deployed names.** Clowder [prefixes](/docs/deploy/compose#service-names) service **and volume** names. In your copy, rename each service `web` to its deployed name, like `shop-k3f9x2-web`, and give each named volume its deployed name with `name:`:
+
+    ```yaml title="compose.yaml"
+    volumes:
+        data:
+            name: shop-k3f9x2-data
+    ```
+
+    Otherwise `uc deploy` starts new services next to the old ones, with new, empty volumes.
+
+2. **Resolve the variables.** Put the Variables in a `.env` next to the Compose file and add `env_file: .env` to the services that used them. Replace [built-ins](/docs/deploy/configs#built-in-variables) like `${WEB_INTERNAL_HOST}` and `{{ id.KEY }}` references with their values; the resource's **Variables** tab shows them. Clowder also set every built-in in each service's environment, so add the ones the app reads to `environment` or the `.env`, and write a bare `x-ports` port like `- 3000` as `- 3000/https`, since plain Uncloud publishes it as TCP.
+
+`uc ls` lists the deployed names.
+
+## Take over with uc
+
+[Install `uc`](https://uncloud.run/docs/getting-started/install-cli) on your computer and point it at any machine of the cluster over SSH:
+
+```bash
+uc --connect ssh://root@203.0.113.10 ls
+```
+
+Set `UNCLOUD_CONNECT=ssh://root@203.0.113.10` in your shell to skip `--connect` on every command. Then deploy your copies with `uc deploy -f compose.yaml`.
+
+## Clean up
+
+When nothing needs them anymore, remove Clowder's helpers:
+
+```bash
+uc rm sidecar clowder-monitoring-greptimedb clowder-monitoring-alloy
+```
+
+Remove builders too, by the names `uc ls` shows.
+
+If Clowder itself runs on the cluster, remove it too, from the directory with its `compose.yml`: `uc rm clowder clowder-db clowder-cache`. Its database volume `clowder_db_data` stays until you delete it.
+
+Volumes stay until you delete them with `uc volume rm`. Git hosts keep the push webhooks Clowder registered; delete them in each repository's settings.

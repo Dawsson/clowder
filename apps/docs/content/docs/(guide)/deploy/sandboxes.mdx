@@ -1,10 +1,29 @@
 ---
 title: Sandboxes
 icon: Cube
-description: Run SSH-ready Debian sandboxes
+description: Run SSH-ready Debian containers to work in
 ---
 
-A sandbox is a container you SSH into as `root`. Clowder runs it as a generated Compose service: the image, a start script that installs and runs `sshd`, a volume on `/root` and a host port for SSH.
+A sandbox is a container you SSH into as `root`, for experiments, dev environments or AI agents. Clowder runs it as a generated Compose service: the image, a start script that installs and runs `sshd`, a volume on `/root` and a host port for SSH.
+
+## Create one
+
+1. Click **Add → Sandbox**.
+2. Pick a **Name**, an **Image** and the **Cluster**. Optionally pick the **Machine** it runs on, a **Volume** left by a destroyed sandbox to reuse its `/root`, and a **Runtime**.
+3. Under **Access**, paste one or more **SSH key**s (OpenSSH public keys, one per line), set a **Password** of at least 8 characters, or both.
+4. Click **Create sandbox**. When it's up, its deployment log says `SSH is open at host:port.`
+
+## Connect
+
+The sandbox's **Settings** tab shows the command, like:
+
+```bash
+ssh -p 30412 root@203.0.113.10
+```
+
+The port is picked from `30000`–`32767` on the machine, and the host is the machine's public IP. Open that range in the machine's firewall to reach sandboxes from outside.
+
+The dashboard's **Terminal** tab works for sandboxes with a password. Clowder doesn't have your private key, so key-only sandboxes are reached from your own terminal.
 
 ## Images
 

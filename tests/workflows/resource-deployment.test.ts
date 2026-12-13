@@ -91,6 +91,14 @@ describe("resource deployment worker", () => {
             return;
         }
 
+        // Every deploy asks for the domain the built-ins carry; this cluster has none.
+        if (request.method === "GET" && request.url === "/api/v1/cluster/domain") {
+            response.writeHead(404, { "Content-Type": "application/json" });
+            response.end(JSON.stringify({ error: "no domain" }));
+
+            return;
+        }
+
         if (request.method === "DELETE" && request.url?.startsWith("/api/v1/services/")) {
             removed.push(decodeURIComponent(request.url.slice("/api/v1/services/".length)));
 
@@ -346,10 +354,13 @@ describe("resource deployment worker", () => {
             "project-resource-web",
             "project-resource-db",
         ]);
-        expect(compose.services["project-resource-web"].environment).toEqual({
+        expect(compose.services["project-resource-web"].environment).toMatchObject({
             DB_HOST: "project-resource-db",
             PASSWORD: secret,
+            DB_SERVICE_NAME: "project-resource-db",
         });
+        // A cluster without a domain leaves CLOWDER_DOMAIN out instead of failing.
+        expect(compose.services["project-resource-db"].environment).not.toHaveProperty("CLOWDER_DOMAIN");
         expect(compose.services["project-resource-db"].volumes).toEqual([
             "project-resource-data:/data",
         ]);

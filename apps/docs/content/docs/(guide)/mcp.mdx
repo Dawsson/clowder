@@ -1,0 +1,65 @@
+---
+title: MCP server
+icon: PlugsConnected
+description: Connect Claude Code, Cursor and other agents to Clowder over MCP
+---
+
+Clowder serves an [MCP](https://modelcontextprotocol.io) server at `/mcp` on your install, like `https://clowder.example.com/mcp`. Its tools are the routes of the [`/api/v1` API](/docs/api), so an agent can create resources, deploy them and wait for the result without writing `curl` calls.
+
+## Connect
+
+Create an [API key](/docs/organization/api-keys) for the agent, then add the server with the key in the `x-api-key` header.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http clowder https://clowder.example.com/mcp \
+    --header "x-api-key: clowder_…"
+```
+
+**Cursor and other clients** that take a JSON config:
+
+```json title="mcp.json"
+{
+    "mcpServers": {
+        "clowder": {
+            "url": "https://clowder.example.com/mcp",
+            "headers": { "x-api-key": "clowder_…" }
+        }
+    }
+}
+```
+
+The server uses the Streamable HTTP transport and keeps no sessions. A request without a valid key gets a `401`. The key has full access to its organization, so give each agent its own key and delete it when you're done.
+
+## Tools
+
+Each tool is an `/api/v1` route, named after it, with the same input and output. Tools for `GET` routes carry MCP's `readOnlyHint`, which clients can use to skip asking before running them.
+
+| Tools                                                                                                              | Route                                              |
+| ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `clusters_list`, `clusters_get`                                                                                    | `/clusters`                                        |
+| `gitConnections_list`                                                                                              | `/git-connections`                                 |
+| `projects_list`, `projects_create`, `projects_get`, `projects_update`, `projects_delete`                           | `/projects`                                        |
+| `resources_list`, `resources_create`, `resources_get`, `resources_update`, `resources_delete`                      | `/projects/{id}/resources`, `/resources/{id}`      |
+| `resources_deploy`, `deployments_get`                                                                              | `/resources/{id}/deployments`, `/deployments/{id}` |
+| `s3Connections_list`, `s3Connections_create`, `s3Connections_get`, `s3Connections_replace`, `s3Connections_delete` | `/s3-connections`                                  |
+| `buckets_create`, `buckets_get`, `buckets_update`, `buckets_delete`                                                | `/projects/{id}/buckets`, `/buckets/{id}`          |
+
+A bucket's credentials aren't a tool, so they never land in a model's context. Reference them from a resource's Variables instead, as [Buckets](/docs/deploy/buckets) shows.
+
+A failed call returns the API's error, like `NOT_FOUND` or `CONFLICT` with its message, as a tool error the model can read.
+
+Like the API, MCP has no logs or terminal. The rules in [AI agents](/docs/agents#rules-that-save-time) apply: creating a resource doesn't deploy it, and a deployment is done when `deployments_get` returns `ready`, `failed` or `cancelled`.
+
+## Agent skill
+
+The repository has a [skill](https://github.com/clowder-run/clowder/tree/master/skills/clowder) that tells an agent when to use MCP, the API or Alchemy, and the rules above. For Claude Code, copy it into your project or home folder:
+
+```bash
+mkdir -p .claude/skills/clowder
+curl -fsSL https://raw.githubusercontent.com/clowder-run/clowder/master/skills/clowder/SKILL.md \
+    -o .claude/skills/clowder/SKILL.md
+```
+
+Use `~/.claude/skills/clowder` instead to have it in every project.

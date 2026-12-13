@@ -4,6 +4,7 @@ import type { resourceDeploymentInputs } from "@clowder/db/schema/index";
 import { parseEnv } from "node:util";
 import YAML from "yaml";
 import {
+    assertServiceNames,
     ComposeVariableError,
     composeImages,
     formatComposeFile,
@@ -90,11 +91,20 @@ export async function deployToUncloud(
 
     let domain: string | undefined;
 
-    // Only ask the sidecar when CLOWDER_DOMAIN is used, including by referenced resources.
-    if (/CLOWDER_DOMAIN/u.test(references.sources.join("\n"))) {
-        attempt.setStep("Loading the cluster domain.");
-        ({ domain } = await unwrap(uc.GET("/api/v1/cluster/domain")));
-    }
+    attempt.setStep("Loading the cluster domain.");
+
+    // Every service gets CLOWDER_DOMAIN, so a failed lookup fails the deploy rather than drop it
+    // (and restart the containers). Only a cluster without a domain (404) leaves it out, unless
+    // text that uses it, including referenced resources, needs it.
+    const domainResult = await uc.GET("/api/v1/cluster/domain", {
+        signal: bounded(signal, 15_000),
+    });
+
+    if (
+        domainResult.response.status !== 404 ||
+        /CLOWDER_DOMAIN/u.test(references.sources.join("\n"))
+    )
+        domain = (await unwrap(domainResult)).domain || undefined;
 
     attempt.setStep("Formatting Compose snapshot.");
     await log("Formatting Compose snapshot.");
@@ -102,6 +112,7 @@ export async function deployToUncloud(
     let resolved: VariableReferences;
 
     try {
+        assertServiceNames(deployedSpec, input.prefix ?? undefined);
         resolved = references.resolve(domain);
         spec = interpolateCompose(
             deployedSpec,

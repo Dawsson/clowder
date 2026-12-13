@@ -1,5 +1,4 @@
 /* eslint-disable no-control-regex -- Reject control bytes at URL and credential boundaries. */
-import { lookup } from "node:dns/promises";
 import { type OutgoingHttpHeaders, validateHeaderName, validateHeaderValue } from "node:http";
 import { Agent, request } from "node:https";
 import { isIP } from "node:net";
@@ -22,7 +21,7 @@ import {
     upstream,
 } from "forges";
 
-import { isBlockedAddress, validateGitBranch, validateGitUrl } from "./index";
+import { pinnedAddress, validateGitBranch, validateGitUrl } from "./index";
 import { type GitForge, type GitProvider, gitProviders } from "./providers";
 
 export type { GitForge, GitProvider };
@@ -130,32 +129,6 @@ export function validateGitServerUrl(value: string, provider: GitProvider): stri
     return server;
 }
 
-async function pinnedAddress(host: string): Promise<string> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    try {
-        const addresses = isIP(host)
-            ? [{ address: host }]
-            : await Promise.race([
-                  lookup(host, { all: true, verbatim: true }),
-                  new Promise<never>((_, reject) => {
-                      timer = setTimeout(() => reject(new Error()), 5000);
-                  }),
-              ]);
-
-        if (!addresses.length || addresses.length > 64) invalid();
-
-        if (addresses.some(({ address }) => isBlockedAddress(address))) invalid();
-
-        return addresses[0]!.address;
-    } catch (error) {
-        if (error instanceof ORPCError) throw error;
-        throw new ORPCError("BAD_GATEWAY", { message: "Unable to resolve Git provider host" });
-    } finally {
-        clearTimeout(timer);
-    }
-}
-
 function requestHeaders(input: RequestInit["headers"]): OutgoingHttpHeaders {
     const headers: OutgoingHttpHeaders = { accept: "application/json", "user-agent": "Clowder" };
 
@@ -223,7 +196,7 @@ export async function gitProviderFetch(input: string, init: RequestInit = {}): P
 
     if (body) headers["content-length"] = String(body.length);
     const host = parsed.hostname.replace(/^\[|\]$/gu, "");
-    const address = await pinnedAddress(host);
+    const address = await pinnedAddress(host, "Git provider host");
     // A fresh explicit agent avoids global-agent proxy settings and reused sockets.
     const agent = new Agent({ keepAlive: false, maxSockets: 1, proxyEnv: {} });
     let req: ReturnType<typeof request> | undefined;

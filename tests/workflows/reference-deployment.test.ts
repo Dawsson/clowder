@@ -226,7 +226,7 @@ describe("deploying resources that reference other resources (PostgreSQL)", () =
 
         expect(failure).toBeUndefined();
         expect(saved?.error).toBeNull();
-        expect(compose.services["p-api"].environment).toEqual({
+        expect(compose.services["p-api"].environment).toMatchObject({
             DATABASE_URL: "postgres://shop@postgres-k3f9x2-db.internal:5432/shop",
             // `$$` keeps the literal `$` away from Uncloud's own interpolation.
             PASSWORD: "s3cr$$t",
@@ -247,20 +247,21 @@ describe("deploying resources that reference other resources (PostgreSQL)", () =
             `DATABASE_URL=${ref(workerId, "QUEUE")}\nPASSWORD=${ref(workerId, "JOBS_INTERNAL_HOST")}\n`,
         );
 
-        expect(compose.services["p-api"].environment).toEqual({
+        expect(compose.services["p-api"].environment).toMatchObject({
             DATABASE_URL: "jobs",
             PASSWORD: "worker-p8q7r6-jobs.internal",
         });
     });
 
-    it("skips the cluster domain when no resource involved uses it", async () => {
+    it("loads the cluster domain for the built-ins when nothing uses it", async () => {
         await db
             .update(resources)
             .set({ settings: { env: "POSTGRES_USER=shop\n" } })
             .where(eq(resources.id, postgresId));
-        await deploy(`DATABASE_URL=${ref(postgresId, "POSTGRES_USER")}\n`);
+        const { compose } = await deploy(`DATABASE_URL=${ref(postgresId, "POSTGRES_USER")}\n`);
 
-        expect(domainRequests).toBe(0);
+        expect(domainRequests).toBe(1);
+        expect(compose.services["p-api"].environment.CLOWDER_DOMAIN).toBe(domain);
     });
 
     it("fetches the cluster domain when only the referenced resource uses it", async () => {

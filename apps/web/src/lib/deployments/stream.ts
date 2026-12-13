@@ -31,7 +31,7 @@ export function subscribeToStream<T>(
         } catch (error) {
             if (controller.signal.aborted) return;
 
-            // A dropped socket rejects with a plain AbortError, so it reconnects too.
+            // A dropped socket rejects with ConnectionClosedError, not an ORPCError, so it reconnects too.
             const reconnecting =
                 !delivering && (!(error instanceof ORPCError) || retryCodes.includes(error.code));
 

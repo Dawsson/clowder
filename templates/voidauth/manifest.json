@@ -3,6 +3,7 @@
     "description": "SSO and user management for your self-hosted apps, with passkeys and invitations.",
     "type": "compose",
     "tags": ["auth"],
+    "defaultVersion": "postgresql",
     "resources": {
         "db": {
             "name": "Database",

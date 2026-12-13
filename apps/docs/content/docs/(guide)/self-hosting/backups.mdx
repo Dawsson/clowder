@@ -1,7 +1,37 @@
 ---
 title: Backups
 icon: ClockCounterClockwise
-description: Back up your data and APP_SECRET
+description: What to back up to restore Clowder, and how
 ---
 
-WIP
+To restore Clowder you need two things: its **Postgres database** and its **`APP_SECRET`**. Everything else can be recreated.
+
+## APP_SECRET
+
+`APP_SECRET` in the `.env` next to your `compose.yml` encrypts every secret Clowder stores: sidecar and Kubernetes tokens, Git and S3 credentials, SSO client secrets, sandbox passwords and notification channels. A database backup without it can't decrypt any of them.
+
+Keep a copy of the `.env` somewhere other than the server, like a password manager.
+
+## Database
+
+Clowder's state lives in the bundled `clowder-db` Postgres, or the one `DATABASE_URL` points at. Dump it from the directory with your `compose.yml`:
+
+```bash
+uc exec -T clowder-db pg_dump -U postgres -Fc clowder > clowder.dump
+```
+
+To restore, stop Clowder first with `uc stop clowder` (and the worker, if you run one), restore, then start it again with `uc start clowder`:
+
+```bash
+cat clowder.dump | uc exec -T clowder-db pg_restore -U postgres -d clowder --clean --if-exists
+```
+
+With your own Postgres in `DATABASE_URL`, run `pg_dump` and `pg_restore` against it directly instead.
+
+Run the dump on a schedule, such as a cron job, and copy it off the server.
+
+`clowder-cache` holds nothing that needs a backup.
+
+## Your apps' data
+
+The backup above covers Clowder's own state, not the data your apps keep. That lives in [volumes](/docs/deploy/volumes) on the cluster's machines and in your [buckets](/docs/deploy/buckets). Back up databases with their own tools; see [Databases](/docs/deploy/databases#backups).

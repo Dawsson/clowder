@@ -6,12 +6,25 @@ description: Turn a fresh Linux server into a cluster over SSH
 
 ## Prerequisites
 
-1. A Linux machine.
-2. Root or passwordless sudo
-3. SSH access
+1. A fresh Linux server.
+2. Root, or a user with passwordless sudo.
+3. SSH access to it from Clowder.
+4. TCP port `51443` open to Clowder's server, where the [sidecar](/docs/clusters/sidecar) listens, and ports `80` and `443` open to the internet for your apps.
 
-Click on the `Create cluster` button and in the dropdown click on the `New cluster` button which will open a dialog in which you'll input the name of the cluster you want to provision, its IP, and SSH info and if you want to share Caddy's certificates across machine using [Uncloud-storage caddy plugin](https://uncloud.run/docs/concepts/ingress/cluster-storage-for-caddy)(RECOMMENDED)
+## Create it
+
+1. On the **Clusters** page, click **Create cluster** and pick **New cluster**.
+2. Enter a **Name**, the **Server address**, the **SSH user** and the **SSH port**.
+3. Leave **Share Caddy's certificates across machines** on (recommended). It stores Caddy's certificates in the cluster with the [Uncloud storage plugin](https://uncloud.run/docs/concepts/ingress/cluster-storage-for-caddy), so every machine can serve your HTTPS hostnames.
+4. Clowder shows a temporary public key. Add it to the SSH user's `~/.ssh/authorized_keys` on the server.
+5. Click **Start setup**.
 
 ![create cluster](/screenshots/clusters/create-a-cluster/where-the-button-is.png)
 
-It will have you add a temporary ssh key onto the server, once you do that click on `Start setup` which will deploy the monitoring stack, the sidecar and Caddy. Usually takes less than a minute.
+Clowder installs Docker and Uncloud, creates the cluster, and deploys the [sidecar](/docs/clusters/sidecar) and Caddy. It usually takes less than a minute. The cluster gets a free `uncld.dev` [domain](/docs/clusters/domains) if the server is reachable from the internet on port `80`.
+
+Then click **Initialize cluster monitoring** on the cluster's page to collect metrics and logs; see [Monitoring](/docs/clusters/monitoring).
+
+To add more servers, see [Machines](/docs/clusters/machines).
+
+If the server already runs Uncloud, [connect it](/docs/clusters/connect-existing) instead.

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { call } from "@orpc/server";
 import { createDb } from "@clowder/db";
@@ -13,10 +14,11 @@ import { runHealthCheck } from "../../packages/workflows/src/health-check";
 import { kubernetesClusters } from "@clowder/db/schema/index";
 import { eq } from "drizzle-orm";
 import { insertUserWithOrganization } from "../users";
+import { startK3s } from "../k3s";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { DeploymentError, type DeploymentAttempt } from "@clowder/db/deployments";
-import { K3sContainer, type StartedK3sContainer } from "@testcontainers/k3s";
+import type { StartedK3sContainer } from "@testcontainers/k3s";
 import YAML from "yaml";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { checkCluster } from "../../packages/kubernetes/src/check";
@@ -41,64 +43,14 @@ import { waitForRollout } from "../../packages/kubernetes/src/rollout";
 import { runtimeContainers, setWorkloadsRunning } from "../../packages/kubernetes/src/runtime";
 import * as v from "valibot";
 
-// A real k3s cluster (Traefik disabled, so no Gateway API), reached with the shipped ServiceAccount.
 let k3s: StartedK3sContainer;
+
+let kubectl: (...args: string[]) => Promise<string>;
 
 let credentials: KubernetesCredentials;
 
-async function kubectl(...args: string[]) {
-    const { output, exitCode } = await k3s.exec(["kubectl", ...args]);
-
-    if (exitCode !== 0) throw new Error(`kubectl ${args.join(" ")}: ${output}`);
-
-    return output.trim();
-}
-
 beforeAll(async () => {
-    k3s = await new K3sContainer("rancher/k3s:v1.31.2-k3s1")
-        .withCommand([
-            "server",
-            "--disable=traefik",
-            // A nearly full host disk would taint the node with disk pressure mid-run.
-            "--kubelet-arg=eviction-hard=imagefs.available<1%,nodefs.available<1%",
-        ])
-        .start();
-
-    const kubeconfig = YAML.parse(k3s.getKubeConfig());
-    const cluster = kubeconfig.clusters[0].cluster;
-
-    await k3s.copyContentToContainer([
-        {
-            content: await readFile(
-                resolve(import.meta.dirname, "../../packages/kubernetes/src/service-account.yaml"),
-            ),
-            target: "/tmp/clowder.yaml",
-        },
-    ]);
-    await kubectl("apply", "-f", "/tmp/clowder.yaml");
-
-    // The token controller fills the Secret shortly after it's created.
-    let token = "";
-
-    while (!token) {
-        token = await kubectl(
-            "-n",
-            "clowder-system",
-            "get",
-            "secret",
-            "clowder-token",
-            "-o",
-            "jsonpath={.data.token}",
-        );
-
-        if (!token) await new Promise((done) => setTimeout(done, 500));
-    }
-
-    credentials = {
-        server: cluster.server,
-        token: Buffer.from(token, "base64").toString(),
-        certificate: Buffer.from(cluster["certificate-authority-data"], "base64").toString(),
-    };
+    ({ k3s, kubectl, credentials } = await startK3s());
 }, 240_000);
 
 afterAll(async () => {
@@ -375,7 +327,7 @@ describe("deploying manifests", () => {
         const until = async (text: string, input: string) => {
             for (let tries = 0; !output.includes(text) && tries < 20; tries++) {
                 shell.write(input);
-                await new Promise((done) => setTimeout(done, 500));
+                await delay(500);
             }
 
             expect(output).toContain(text);
@@ -736,7 +688,7 @@ spec:
                     (await runtimeContainers(client(), ownNamespace, [{ id: owner, objects }])).get(
                         owner,
                     ) ?? [];
-                await new Promise((done) => setTimeout(done, 1_000));
+                await delay(1_000);
             }
 
             expect(container).toMatchObject({
@@ -782,8 +734,7 @@ describe("removing a resource", () => {
             );
 
         // Deletion runs in the foreground, so the Deployment goes once its pods have stopped.
-        for (let tries = 0; (await remaining()) && tries < 60; tries++)
-            await new Promise((done) => setTimeout(done, 1_000));
+        for (let tries = 0; (await remaining()) && tries < 60; tries++) await delay(1_000);
 
         expect(await remaining()).toBe("");
         expect(await kubectl("-n", namespace, "get", "pvc", "-o", "name")).toBe(
@@ -1096,7 +1047,7 @@ describe("Kubernetes clusters in the API", () => {
         await deploy(appId);
 
         for (let tries = 0; (await env("DB_PASS")) !== "rotated" && tries < 30; tries++)
-            await new Promise((done) => setTimeout(done, 1_000));
+            await delay(1_000);
 
         expect(await env("DB_PASS")).toBe("rotated");
 
@@ -1361,8 +1312,7 @@ spec:
                 }).once("error", () => done(false));
             });
 
-        for (let tries = 0; !(await answers()) && tries < 30; tries++)
-            await new Promise((done) => setTimeout(done, 500));
+        for (let tries = 0; !(await answers()) && tries < 30; tries++) await delay(500);
 
         expect(await answers()).toBe(true);
 
@@ -1454,8 +1404,7 @@ spec:
         const claims = () => kubectl("-n", namespace, "get", "pvc", "-o", "name");
 
         const until = async (done: () => Promise<boolean>) => {
-            for (let tries = 0; !(await done()) && tries < 90; tries++)
-                await new Promise((resolve) => setTimeout(resolve, 1_000));
+            for (let tries = 0; !(await done()) && tries < 90; tries++) await delay(1_000);
         };
 
         const resource = await call(
@@ -1601,7 +1550,7 @@ spec:
             `--overrides=${JSON.stringify(holder)}`,
         );
 
-        const released = new Promise((resolve) => setTimeout(resolve, 3_000)).then(() =>
+        const released = delay(3_000).then(() =>
             kubectl("-n", namespace, "delete", "pod", "holder", "--wait=false"),
         );
 
@@ -1611,7 +1560,7 @@ spec:
         for (let tries = 0; tries < 90; tries++) {
             if (!(await kubectl("-n", namespace, "get", "pvc", "-o", "name"))) break;
 
-            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            await delay(1_000);
         }
 
         expect(await kubectl("-n", namespace, "get", "pvc", "-o", "name")).toBe("");
@@ -1720,7 +1669,7 @@ spec:
         for (let tries = 0; tries < 90; tries++) {
             if (!(await kubectl("-n", namespace, "get", "statefulsets,pods", "-o", "name"))) break;
 
-            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            await delay(1_000);
         }
 
         // Manifests naming the claim keep its card from being deleted, though no pod mounts it.
@@ -1812,8 +1761,7 @@ spec:
             );
 
         const until = async (done: () => Promise<boolean>) => {
-            for (let tries = 0; !(await done()) && tries < 90; tries++)
-                await new Promise((resolve) => setTimeout(resolve, 1_000));
+            for (let tries = 0; !(await done()) && tries < 90; tries++) await delay(1_000);
         };
 
         await deploy();

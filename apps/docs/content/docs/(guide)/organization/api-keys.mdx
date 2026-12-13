@@ -1,5 +1,31 @@
 ---
 title: API keys
 icon: Key
-description: Create API keys for the REST API
+description: Create API keys for scripts, CI, Alchemy and AI agents
 ---
+
+An API key lets scripts, CI, [Alchemy](/docs/iac/alchemy) and AI agents call Clowder's API for one organization.
+
+## Create one
+
+Organization owners create keys under **Settings → API keys → Create API key**. Give it a name, like `CI deploys`, and copy the key: it starts with `clowder_` and isn't shown again.
+
+**Delete** in a key's menu revokes it; anything using it stops working.
+
+<Callout type="warn">
+    A key has full access to its organization's projects, clusters, connections and buckets, and
+    doesn't expire. Keep it in a secret store and use one key per consumer, so you can revoke one
+    without breaking the others.
+</Callout>
+
+## Use it
+
+Send the key in the `x-api-key` header:
+
+```bash
+curl -H "x-api-key: $CLOWDER_API_KEY" https://clowder.example.com/api/v1/projects
+```
+
+`/api/v1` is the stable, versioned API: see the [API reference](/docs/api), or fetch its OpenAPI document from `/api/v1/openapi.json` on your install. The [MCP server](/docs/mcp) at `/mcp` serves the same routes as tools. Both only accept API keys, never session cookies.
+
+A few things need a signed-in person and refuse API keys, like the [terminal](/docs/deploy/logs-and-terminal#terminal) and live log streaming.

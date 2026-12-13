@@ -1,41 +1,26 @@
 ---
 title: Git
 icon: GitBranch
-description: Connect Forgejo or GitHub to deploy from repositories
+description: Connect GitHub, Forgejo or any Git server to deploy from private repositories
 ---
 
-## Setup a Git source
+A Git connection gives Clowder access to your repositories, so you can deploy them as [Git resources](/docs/deploy/git). Public repositories work without one: paste their URL when adding the resource.
 
-We currently only provide first party support for Forgejo and Github.
+## Add a connection
 
-### Forgejo
+1. Click **Git connections** in the sidebar, then **Add connection**.
+2. Enter a **Connection name** and pick the provider: GitHub, Forgejo, GitLab, Gitea, Bitbucket and a few more, or **Generic Git server** for any other.
+3. For a self-hosted server, like Forgejo, enter its URL, such as `https://git.example.com`. Hosted providers fill it in.
+4. Pick how Clowder signs in, then follow the steps in the dialog:
+    - **OAuth**: you authorize Clowder in the provider. Offered for providers with GitHub-style OAuth.
+    - **Access token**: paste a personal access token that can read the repositories and, for [deploy on push](/docs/deploy/git#deploy-on-push), write them and manage webhooks. For a generic Git server, this can be SSH credentials instead.
 
-#### Prerequisites
+Clowder commits dashboard edits of a Git resource to its branch when you deploy, so the token needs write access to deploy changes made in Clowder.
 
-1. A Forgejo instance (if you don't have one you can deploy with our template)
+## Push webhook
 
-#### Instructions
+With a token or OAuth, Clowder adds a push webhook to a repository when you turn on deploy on push, so pushes deploy right away. `APP_URL` must be reachable from the Git server. Without a webhook, Clowder checks the branch every minute.
 
-1. Go to the `Git connection` page found under configuration in the sidebar
-2. Click on `Add connection`
-3. Fill out the `Connection name`, select Forgejo as the provider, set the Git server URL and Authorization type
-4. Follow the steps from the dashboard
+When Clowder can't add it, like on a generic Git server, add it yourself. Open the connection under **Git**: its **Push webhook** section shows the **Target URL**, `<APP_URL>/git/webhook/<connection id>`, and the **Secret**. Create a push webhook with both and the content type `application/json`. For a generic Git server, the server must send deliveries like GitHub (`X-Hub-Signature-256` and `X-GitHub-Event: push`) or Forgejo (`X-Forgejo-Signature` and `X-Forgejo-Event: push`); a delivery without the push event is accepted but deploys nothing.
 
-### Github
-
-#### Instructions
-
-1. Go to the `Git connection` page found under configuration in the sidebar
-2. Click on `Add connection`
-3. Fill out the `Connection name`, set the provider to Github, and select the Authorization type
-4. Follow the remaining steps from the dashboard
-
-### Generic Git
-
-#### Instructions
-
-1. Go to the `Git connection` page found under configuration in the sidebar
-2. Click on `Add connection`
-3. Fill out the `Connection name`, set the provider to Generic Git
-4. Fill out the authorization tokens
-5. Follow the remaining steps from the dashboard
+Credentials are encrypted with `APP_SECRET`, and webhook secrets are derived from it.
