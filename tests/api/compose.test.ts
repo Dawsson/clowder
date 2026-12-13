@@ -2294,6 +2294,35 @@ describe("interpolateCompose", () => {
         ]);
     });
 
+    it("spells out /https on x-ports from anchors and merges, leaving the anchors as written", () => {
+        const out = YAML.parse(
+            interpolateCompose(
+                [
+                    "x-ports: &ports",
+                    "  - &p 8080",
+                    "x-base: &base",
+                    "  x-ports: ['9000']",
+                    "services:",
+                    "  web:",
+                    "    image: x",
+                    "    x-ports: *ports",
+                    "    labels:",
+                    "      port: *p",
+                    "  api:",
+                    "    image: x",
+                    "    <<: *base",
+                    "",
+                ].join("\n"),
+                "",
+            ),
+            { merge: true },
+        );
+
+        expect(out.services.web["x-ports"]).toEqual(["8080/https"]);
+        expect(out.services.web.labels.port).toBe(8080);
+        expect(out.services.api["x-ports"]).toEqual(["9000/https"]);
+    });
+
     it("rejects service names Uncloud can't deploy, before building anything", () => {
         const compose = (name: string) => `services:\n  ${name}:\n    image: x\n`;
 

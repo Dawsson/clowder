@@ -62,7 +62,7 @@ Clowder sets these in every service's environment, and you can use them in the C
 
 `<SERVICE>` is the Compose service key in upper case, with `_` for anything other than letters, digits and `_`: `web-app` becomes `WEB_APP`.
 
-A Variable with the same name overrides a built-in, everywhere it's used. Services get new built-ins on their next deploy. Built-ins aren't added to [Kubernetes manifests](#kubernetes).
+A Variable with the same name overrides a built-in, everywhere it's used. Services get new built-ins on their next deploy, which recreates their containers when one changed, like after renaming the project or resource. Built-ins aren't added to [Kubernetes manifests](#kubernetes).
 
 ## Reference another resource
 

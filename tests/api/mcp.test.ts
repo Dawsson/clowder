@@ -4,12 +4,13 @@ import { createDb } from "@clowder/db";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import type { Context } from "../../packages/api/src/context";
-import { serveMcp } from "../../packages/api/src/mcp";
+import { createMcpServer } from "../../packages/api/src/mcp";
 import { dropTestDatabase } from "../database";
 import { insertUserWithOrganization } from "../users";
 
 describe("MCP server at /mcp (PostgreSQL)", () => {
     const databaseName = `clowder_mcp_${randomUUID().replaceAll("-", "")}`;
+    const serveMcp = createMcpServer("test", () => {});
 
     let admin: ReturnType<typeof createDb>;
     let db: ReturnType<typeof createDb>;
@@ -30,8 +31,6 @@ describe("MCP server at /mcp (PostgreSQL)", () => {
                 body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
             }),
             context,
-            "test",
-            () => {},
         );
 
         const text = await response.text();

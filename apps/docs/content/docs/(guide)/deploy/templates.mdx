@@ -15,7 +15,7 @@ The resource it creates is a regular [Compose resource](/docs/deploy/compose): c
 | Databases | ClickHouse, Dragonfly, MariaDB, MongoDB, PostgreSQL, Redis; see [Databases](/docs/deploy/databases)                                                                                                   |
 | Apps      | Basedbin, Bazarr, Calagopus, Drizzle Gateway, Forgejo, Grafana, Jellyfin, Lidarr, Mealie, Ntfy, Papra, Prowlarr, qBittorrent, Qui, Radarr, Seafile, Seerr, Silo, Sonarr, Trilium, UptimeKit, Voidauth |
 
-Clowder deploys one version of each: the `defaultVersion` its `manifest.json` names, or else the highest version folder, like `18` over `17`. On a [Kubernetes cluster](/docs/clusters/kubernetes), only ClickHouse, Dragonfly and PostgreSQL are offered, under **Add → Database**.
+Templates with several versions offer the `defaultVersion` their `manifest.json` names first, or else the highest version folder, like `18` over `17`. **Add** in a project deploys that one; the **Templates** page lets you pick another. On a [Kubernetes cluster](/docs/clusters/kubernetes), only ClickHouse, Dragonfly and PostgreSQL are offered, under **Add → Database**.
 
 ## Add your own
 
@@ -31,7 +31,7 @@ templates/<app>/
         k8s.yaml         optional, for Kubernetes clusters
 ```
 
-`type` in `manifest.json` is `compose`, or `database` with an `engine`. A template whose version folders aren't numbers, like `latest` and `nightly`, names the one to deploy in `defaultVersion`. A template that needs other resources, like Forgejo's database, lists them under `resources` and keeps each one's `compose.yaml` and `.env` in `versions/<version>/<key>/`; `{{ key.NAME }}` in the main `.env` references them.
+`type` in `manifest.json` is `compose`, or `database` with an `engine`. A template whose version folders aren't numbers, like `latest` and `nightly`, names the one to offer first in `defaultVersion`. A template that needs other resources, like Forgejo's database, lists them under `resources` and keeps each one's `compose.yaml` and `.env` in `versions/<version>/<key>/`; `{{ key.NAME }}` in the main `.env` references them.
 
 In the `.env`, `{{ 32 }}` becomes a random secret of that many characters, `{{ UUID }}` a random UUID and `{{ DNS }}` the cluster's domain. A key with no value, like `MEDIA_PATH=`, is asked for when adding the template.
 

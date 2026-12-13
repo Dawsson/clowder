@@ -677,15 +677,35 @@ function explicitPortProtocols(doc: YAML.Document) {
     if (!isMap(services)) return;
 
     for (const { value: service } of services.items) {
-        const ports = isMap(service) ? service.get("x-ports", true) : undefined;
+        if (!isMap(service)) continue;
+
+        // Read through anchors and `<<` merges like Uncloud does.
+        const ports = resolvedNode(doc, mergedEntries(doc, service).get("x-ports"));
 
         if (!isSeq(ports)) continue;
 
-        for (const item of ports.items) {
-            const port = isScalar(item) ? /^:?(\d+)$/u.exec(String(item.value).trim())?.[1] : null;
+        const items = ports.items.map((item) => {
+            const node = isNode(item) ? resolvedNode(doc, item) : undefined;
+            const port = isScalar(node) ? /^:?(\d+)$/u.exec(String(node.value).trim())?.[1] : null;
 
-            if (isScalar(item) && port) item.value = `${port}/https`;
-        }
+            return { node, port };
+        });
+
+        if (!items.some(({ port }) => port)) continue;
+
+        const own = service.get("x-ports", true);
+
+        // The service gets its own list, so anchored ports other places alias stay as written.
+        if (isNode(own) && !isAlias(own)) detachAliases(doc, own);
+
+        service.set(
+            "x-ports",
+            doc.createNode(
+                items.map(({ node, port }) =>
+                    port ? `${port}/https` : node ? anchorlessCopy(doc, node) : null,
+                ),
+            ),
+        );
     }
 }
 

@@ -42,7 +42,7 @@ Edits can only be committed through a [Git connection](/docs/connections/git) an
 
 Turn on **Deploy on push** under **Settings → Source → Auto Deploy**, and every push to the branch that changes the Compose file or the **Watch Directory** deploys it.
 
-- With a GitHub, Forgejo or other connection that has a token, Clowder registers a push webhook on the repository and deploys right away. `APP_URL` must be Clowder's public domain, reachable from the Git host.
+- With a GitHub, Forgejo or other connection that has a token or OAuth, Clowder registers a push webhook on the repository and deploys right away. `APP_URL` must be Clowder's public domain, reachable from the Git host.
 - Otherwise, as for generic Git servers, Clowder checks the branch every minute. To deploy right away, add the push webhook to the repository yourself; see [Git connections](/docs/connections/git#push-webhook).
 - The watch directory is the Compose file's directory by default. Set it to the repository root, `.`, if the code a build uses lives elsewhere.
 - It pauses while the resource has staged changes that aren't in Git yet. Deploy or discard them to resume.

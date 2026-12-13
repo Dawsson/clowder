@@ -1,8 +1,13 @@
-import { serveMcp } from "@clowder/api/mcp";
+import { getRequestEvent } from "$app/server";
+import { createMcpServer } from "@clowder/api/mcp";
 import type { RequestHandler } from "@sveltejs/kit";
 
 import { logRpcError } from "$lib/server/rpc-errors";
 import { createContext } from "../../context";
+
+const serveMcp = createMcpServer(__APP_VERSION__, (error) =>
+    logRpcError(getRequestEvent().locals.log, error),
+);
 
 // API keys only, like /api/v1: a session cookie is ambient, so accepting one would invite CSRF.
 const handle: RequestHandler = async (event) => {
@@ -14,9 +19,7 @@ const handle: RequestHandler = async (event) => {
             { status: 401 },
         );
 
-    return serveMcp(event.request, context, __APP_VERSION__, (error) =>
-        logRpcError(event.locals.log, error),
-    );
+    return serveMcp(event.request, context);
 };
 
 export const GET = handle;

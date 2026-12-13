@@ -93,16 +93,16 @@ export async function deployToUncloud(
 
     attempt.setStep("Loading the cluster domain.");
 
-    // Text that uses CLOWDER_DOMAIN, including referenced resources, needs it; otherwise it is
-    // only injected into every service, and left out when the cluster has none or is slow to say.
-    if (/CLOWDER_DOMAIN/u.test(references.sources.join("\n")))
-        ({ domain } = await unwrap(uc.GET("/api/v1/cluster/domain")));
-    else
-        domain =
-            (await uc
-                .GET("/api/v1/cluster/domain", { signal: AbortSignal.timeout(5_000) })
-                .then(({ data }) => data?.domain)
-                .catch(() => undefined)) || undefined;
+    // Every service gets CLOWDER_DOMAIN, so a failed lookup fails the deploy rather than drop it
+    // (and restart the containers). Only a cluster without a domain (404) leaves it out, unless
+    // text that uses it, including referenced resources, needs it.
+    const domainResult = await uc.GET("/api/v1/cluster/domain");
+
+    if (
+        domainResult.response.status !== 404 ||
+        /CLOWDER_DOMAIN/u.test(references.sources.join("\n"))
+    )
+        domain = (await unwrap(domainResult)).domain || undefined;
 
     attempt.setStep("Formatting Compose snapshot.");
     await log("Formatting Compose snapshot.");
