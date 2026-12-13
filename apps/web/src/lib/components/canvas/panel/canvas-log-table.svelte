@@ -1,10 +1,7 @@
 <script lang="ts" generics="T extends LogRow">
     import { Button } from "$lib/components/ui/button";
-    import {
-        highlightParts,
-        type LogLevel,
-        type LogRow,
-    } from "$lib/resources/logs";
+    import LogText from "$lib/components/shared/log-text.svelte";
+    import { type LogLevel, type LogRow } from "$lib/resources/logs";
     import ArrowDown from "phosphor-svelte/lib/ArrowDownIcon";
     import ArrowUp from "phosphor-svelte/lib/ArrowUpIcon";
     import WrapText from "$lib/components/shared/wrap-text-icon.svelte";
@@ -320,11 +317,10 @@
                                 <span
                                     class="log-message min-w-0 whitespace-pre-wrap wrap-anywhere"
                                 >
-                                    {#each highlightParts(log.message, highlight) as part, index (index)}{#if index % 2}<mark
-                                                class="rounded-xs bg-warning/40 text-inherit"
-                                            >
-                                                {part}
-                                            </mark>{:else}{part}{/if}{/each}
+                                    <LogText
+                                        text={log.message}
+                                        {highlight}
+                                    />
                                 </span>
                             </div>
                         </div>

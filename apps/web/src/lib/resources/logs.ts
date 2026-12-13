@@ -1,3 +1,4 @@
+import { stripAnsi } from "./ansi";
 import type { ResourceLog } from "@clowder/api/routers/resources/logs";
 import * as v from "valibot";
 
@@ -100,7 +101,9 @@ export function isHealthCheck(message: string) {
     return healthCheck.test(message);
 }
 
-export function classifyLog(message: string): LogLevel {
+export function classifyLog(raw: string): LogLevel {
+    // Coloured output (Vite's, say) still names its level.
+    const message = stripAnsi(raw);
     let level: string | number | undefined;
     let status = Number.NaN;
 
