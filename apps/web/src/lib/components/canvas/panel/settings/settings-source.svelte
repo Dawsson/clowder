@@ -38,6 +38,9 @@
 
     const source = $derived(git.savedSource);
 
+    // The repository is the app: Clowder keeps its Compose file, so there's nothing to commit.
+    const app = $derived(source?.app === true);
+
     const connection = $derived(
         connectionsQuery.data?.connections.find(
             (candidate) => candidate.id === source?.connectionId,
@@ -174,10 +177,16 @@
     {#if shows("compose file", "config", "source")}
         <div>
             <SettingsTitle
-                text={manifests ? "Manifests" : "Compose File"}
+                text={manifests
+                    ? "Manifests"
+                    : app
+                      ? "Build From"
+                      : "Compose File"}
                 description={manifests
                     ? "The YAML file, or the directory of them, deployed from the repository."
-                    : "The Compose file deployed from the repository. Relative config files it references are read from Git too; build contexts are not."}
+                    : app
+                      ? "The Dockerfile, or the directory to build with its Dockerfile or Railpack. Clowder keeps the Compose file."
+                      : "The Compose file deployed from the repository. Relative config files it references are read from Git too; build contexts are not."}
             />
             <div
                 class="mt-3 flex items-center gap-3 rounded-md bg-muted/60 px-4 py-3"
@@ -247,7 +256,7 @@
         <div>
             <SettingsTitle
                 text={"Auto Deploy"}
-                description={`Pull and deploy when ${source.branch} changes. Right away with the Git connection's push webhook, otherwise within a minute. Paused while the draft has changes that are not in Git.`}
+                description={`Pull and deploy when ${source.branch} changes. Right away with the Git connection's push webhook, otherwise within a minute.${app ? "" : " Paused while the draft has changes that are not in Git."}`}
             />
             <SettingsToggle
                 label="Deploy on push"
@@ -266,7 +275,9 @@
         <div>
             <SettingsTitle
                 text={"Sync"}
-                description={`Pull replaces the saved draft with ${source.branch}. Deploying commits draft changes to ${source.branch} first.`}
+                description={app
+                    ? `Pull moves to the latest commit on ${source.branch}.`
+                    : `Pull replaces the saved draft with ${source.branch}. Deploying commits draft changes to ${source.branch} first.`}
             />
             <div class="mt-3 flex flex-wrap gap-2">
                 <Button
@@ -278,36 +289,39 @@
                 </Button>
             </div>
 
-            <form
-                class="mt-3 flex gap-2"
-                onsubmit={async (event) => {
-                    event.preventDefault();
+            {#if !app}
+                <form
+                    class="mt-3 flex gap-2"
+                    onsubmit={async (event) => {
+                        event.preventDefault();
 
-                    if (
-                        await git.run(
-                            "push",
-                            undefined,
-                            commitMessage,
+                        if (
+                            await git.run(
+                                "push",
+                                undefined,
+                                commitMessage,
+                            )
                         )
-                    )
-                        commitMessage = "";
-                }}
-            >
-                <Input
-                    bind:value={commitMessage}
-                    placeholder={manifests
-                        ? "Update manifests"
-                        : "Update Compose configuration"}
-                    aria-label="Commit message"
-                    disabled={git.pending}
-                />
-                <Button
-                    type="submit"
-                    disabled={git.pending || !commitMessage.trim()}
+                            commitMessage = "";
+                    }}
                 >
-                    Commit &amp; push
-                </Button>
-            </form>
+                    <Input
+                        bind:value={commitMessage}
+                        placeholder={manifests
+                            ? "Update manifests"
+                            : "Update Compose configuration"}
+                        aria-label="Commit message"
+                        disabled={git.pending}
+                    />
+                    <Button
+                        type="submit"
+                        disabled={git.pending ||
+                            !commitMessage.trim()}
+                    >
+                        Commit &amp; push
+                    </Button>
+                </form>
+            {/if}
         </div>
     {/if}
 {:else}
@@ -316,7 +330,7 @@
             text={"Source Repo"}
             description={manifests
                 ? "Manifests are edited in Clowder. Connect a repository to deploy them from Git instead."
-                : "Compose is edited in Clowder. Connect a repository to deploy its Compose file and configs from Git instead."}
+                : "Compose is edited in Clowder. Connect a repository to deploy its Compose file, or to build it, instead."}
         />
         <div class="mt-3 flex flex-wrap gap-2">
             <Button

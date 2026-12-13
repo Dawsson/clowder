@@ -899,8 +899,11 @@ export const publicRouter = {
                 const newSpec =
                     input.spec === resource.draftSpec && newGit !== null ? undefined : input.spec;
 
+                // An app source's Compose file is Clowder's own, so it takes a spec.
                 const fromGit =
-                    newGit === undefined ? Boolean(resource.gitSource) : Boolean(newGit);
+                    newGit === undefined
+                        ? Boolean(resource.gitSource && !resource.gitSource.app)
+                        : Boolean(newGit);
 
                 // API keys can't commit a draft to Git, so it could never be deployed.
                 if (newSpec !== undefined && fromGit)

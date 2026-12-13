@@ -23,7 +23,7 @@ import {
     resourceComposePrefix,
     resourceEnv,
 } from "@clowder/uncloud/compose";
-import { readGitFiles, validateGitPath, type GitRepository } from "../git";
+import { composePath, readGitFiles, validateGitPath, type GitRepository } from "../git";
 
 type Transaction = Pick<Database, "select" | "insert">;
 
@@ -165,7 +165,7 @@ export async function insertResourceDeployment(
               connectionId: resource.gitConnectionId,
               repositoryUrl: resource.gitSource.repositoryUrl,
               branch: resource.gitSource.branch,
-              path: resource.gitSource.path,
+              path: composePath(resource.gitSource),
               revision: resource.gitSource.revision,
           }
         : undefined;

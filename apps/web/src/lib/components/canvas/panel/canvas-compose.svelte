@@ -122,8 +122,12 @@
         class="flex h-10 shrink-0 items-center gap-3 border-b pr-2 pl-6 text-xs font-medium"
     >
         <p class="min-w-0 flex-1 truncate">
-            {details?.gitSource?.path ??
-                (manifests ? "manifests.yaml" : "compose.yaml")}
+            <!-- An app source's Compose file is Clowder's, not the Dockerfile or directory it builds. -->
+            {details?.gitSource && !details.gitSource.app
+                ? details.gitSource.path
+                : manifests
+                  ? "manifests.yaml"
+                  : "compose.yaml"}
         </p>
         {#if !manifests}
             <label class="flex cursor-pointer items-center gap-2">

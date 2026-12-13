@@ -1,31 +1,26 @@
 ---
 title: Git repositories
 icon: GitBranch
-description: Deploy a Compose file or manifests from a Git repository, optionally on every push
+description: Deploy a Compose file or manifests from a Git repository, or build the repository itself, optionally on every push
 ---
 
 A Git resource is a [Compose resource](/docs/deploy/compose) whose Compose file and config files live in a Git repository. On a [Kubernetes cluster](/docs/clusters/kubernetes), it holds manifests instead.
 
 ![git resource](/screenshots/deploy/git/git.png)
 
-The repository needs a Compose file; Clowder doesn't deploy a bare Dockerfile. For an app with a Dockerfile, a minimal one is:
-
-```yaml title="compose.yaml"
-services:
-    app:
-        build: .
-        env_file: .env
-        x-ports:
-            - app.example.com:3000/https
-```
-
-Building needs a builder on the cluster; see [Image builds](/docs/deploy/builds).
+A repository without a Compose file is the app itself: Clowder builds it with its Dockerfile, or with [Railpack](https://railpack.com) when it has none, and keeps the Compose file for it. Building needs a builder on the cluster; see [Image builds](/docs/deploy/builds).
 
 ## Add one
 
 1. Click **Add → Git Repository**.
 2. Pick a repository from a [Git connection](/docs/connections/git), or paste the URL of a public repository.
-3. Pick the branch and the Compose file, such as `compose.yaml` or `deploy/compose.yaml`.
+3. Pick the branch, and what to deploy:
+    - a Compose file, such as `compose.yaml` or `deploy/compose.yaml`, or a directory holding one;
+    - a Dockerfile, such as `./Dockerfile` or `docker/web.Dockerfile`, built from its own directory;
+    - a directory without a Compose file, such as `.` or `apps/api`, built with its `Dockerfile`, else with Railpack.
+
+    Picking a repository whose default branch is known deploys its root. A Compose file there wins over a Dockerfile; name the Dockerfile to build it instead.
+
 4. Click **Deploy**.
 
 ## Edit from the dashboard
@@ -37,6 +32,10 @@ Edits can only be committed through a [Git connection](/docs/connections/git) an
 [Variables](/docs/deploy/configs) are stored in Clowder, not in the repository, so secrets stay out of Git. Unlike other Compose resources, a Git resource's `environment` entries stay in the Compose file.
 
 **Pull from Git** under **Settings → Source → Sync** replaces the staged Compose file with the branch's.
+
+### Repositories built without a Compose file
+
+Clowder writes their Compose file: one service named after the repository, built from what you picked, with `PORT: 8080` and HTTPS on that port at the cluster's domain. Edit it like any Compose resource's; it stays in Clowder, so there is nothing to commit, and pulling only moves to the branch's latest commit. Build contexts are relative to the repository root.
 
 ## Deploy on push
 

@@ -222,8 +222,8 @@ export function gitEntries(
                 logo: null,
                 icon: GitBranch,
                 provider: connection.provider,
-                // Without a known default branch, the palette asks for one. Quick creation reads
-                // the root; without a Compose file there, the palette lists the repository's.
+                // Without a known default branch, the palette asks for one. Quick creation deploys
+                // the root: its Compose file, else its Dockerfile, else Railpack.
                 target: repository.defaultBranch
                     ? {
                           create: gitInput(
@@ -274,7 +274,13 @@ function manifestPaths(files: string[]) {
     return [...new Set(directories), ...yaml];
 }
 
-/** The repository's Compose files, or on Kubernetes its manifests, to pick when its root has none. */
+// `Dockerfile`, `web.Dockerfile` or `Dockerfile.prod`.
+const dockerfileName = /^(?:.+\.)?Dockerfile(?:\..+)?$/iu;
+
+/**
+ * What to deploy from the repository: on Kubernetes its manifests; otherwise its root, which builds
+ * with its Dockerfile or Railpack, then its Compose files and Dockerfiles.
+ */
 export function composeEntries(
     repository: GitRepository,
     branch: string,
@@ -283,11 +289,15 @@ export function composeEntries(
 ): Entry[] {
     const paths = kubernetes
         ? manifestPaths(files)
-        : files.filter((path) => composeFileNames.has(path.split("/").at(-1) ?? ""));
+        : [
+              ".",
+              ...files.filter((path) => composeFileNames.has(path.split("/").at(-1) ?? "")),
+              ...files.filter((path) => dockerfileName.test(path.split("/").at(-1) ?? "")),
+          ];
 
     return paths.map((path) => ({
         id: path,
-        label: path,
+        label: path === "." ? "Repository root" : path,
         description: undefined,
         logo: null,
         icon: Layers,

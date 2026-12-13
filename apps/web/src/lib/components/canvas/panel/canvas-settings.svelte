@@ -22,6 +22,7 @@
     import * as v from "valibot";
     import type { CanvasResource, CanvasService } from "../graph";
     import { composeHasBuilds } from "./compose-environment";
+    import SettingsBuildWith from "./settings/settings-build-with.svelte";
     import SettingsBuilder from "./settings/settings-builder.svelte";
     import SettingsDanger from "./settings/settings-danger.svelte";
     import SettingsDeploy from "./settings/settings-deploy.svelte";
@@ -346,6 +347,13 @@
                 resourceId={resource.id}
                 settings={details?.settings}
                 {readOnly}
+            />
+            <SettingsBuildWith
+                {services}
+                {draftCompose}
+                {readOnly}
+                {savingDraft}
+                {saveDraft}
             />
         {/if}
     {:else if id === "general"}

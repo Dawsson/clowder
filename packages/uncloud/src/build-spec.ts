@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import * as v from "valibot";
 import YAML from "yaml";
 import { ComposeVariableError } from "./compose";
+import { buildHttpSpec } from "./ingress";
 import { isObject } from "./guards";
 
 /** Where built images live on the machines. Nothing serves this name, so it is never pulled. */
@@ -12,8 +13,10 @@ export const IMAGE_REGISTRY = "clowder.internal";
 export type ImageBuild = {
     service: string;
     context: string;
-    /** Relative to the context. */
-    dockerfile: string;
+    /** Relative to the context. Unset, `Dockerfile` builds it when the checkout has one, else Railpack does. */
+    dockerfile: string | undefined;
+    /** `x-railpack: true`, which builds with Railpack even beside a Dockerfile. */
+    railpack: boolean;
     target: string | undefined;
     args: Record<string, string>;
 };
@@ -43,6 +46,7 @@ const buildSection = v.union([
             dockerfile: undefined,
             target: undefined,
             args: undefined,
+            "x-railpack": undefined,
         })),
     ),
     v.object({
@@ -50,6 +54,7 @@ const buildSection = v.union([
         dockerfile: v.optional(v.string()),
         target: v.optional(v.string()),
         args: v.nullish(buildArguments),
+        "x-railpack": v.optional(v.boolean()),
     }),
 ]);
 
@@ -84,7 +89,6 @@ function buildArgs(service: string, args: v.InferOutput<typeof buildArguments>) 
 export function composeBuilds(compose: string): ImageBuild[] {
     const { services } = composeConfig(compose);
 
-    // TODO: build services without a Dockerfile with Railpack, which is another BuildKit frontend.
     return Object.entries(isObject(services) ? services : {}).flatMap(([name, service]) => {
         if (!isObject(service) || !service.build) return [];
 
@@ -96,23 +100,35 @@ export function composeBuilds(compose: string): ImageBuild[] {
 
         if (unsupported)
             throw new ComposeVariableError(
-                `Service ${name} uses build.${unsupported}, which Clowder can't build with. It supports context, dockerfile, target and args.`,
+                `Service ${name} uses build.${unsupported}, which Clowder can't build with. It supports context, dockerfile, target, args and x-railpack.`,
             );
 
         const parsed = v.safeParse(buildSection, service.build);
 
         if (!parsed.success)
             throw new ComposeVariableError(
-                `Service ${name} has a build section Clowder can't read. Its context, dockerfile and target are text, and args a map or a list.`,
+                `Service ${name} has a build section Clowder can't read. Its context, dockerfile and target are text, args a map or a list, and x-railpack true or false.`,
             );
 
-        const { context = ".", dockerfile = "Dockerfile", target, args } = parsed.output;
+        const {
+            context = ".",
+            dockerfile,
+            target,
+            args,
+            "x-railpack": railpack = false,
+        } = parsed.output;
+
+        if (railpack && dockerfile)
+            throw new ComposeVariableError(
+                `Service ${name} sets both dockerfile and x-railpack. Remove one: Railpack builds without a Dockerfile.`,
+            );
 
         return [
             {
                 service: name,
                 context: literal(context),
-                dockerfile: literal(dockerfile),
+                dockerfile: dockerfile && literal(dockerfile),
+                railpack,
                 target: target && literal(target),
                 args: buildArgs(name, args ?? {}),
             },
@@ -142,6 +158,35 @@ const nameComponent = (value: string) =>
         .toLowerCase()
         .replaceAll(/[^a-z0-9]+/gu, "-")
         .replaceAll(/^-|-$/gu, "") || "app";
+
+// Railway's convention, which Railpack apps follow: listen on `$PORT`.
+const APP_PORT = 8080;
+
+/**
+ * The Compose file of an app source: one service named after the repository, built from `path`,
+ * a Dockerfile or a directory, on HTTPS at the port it sets as `PORT`.
+ */
+export function appCompose(repositoryUrl: string, path: string, isFile: boolean) {
+    const repository =
+        repositoryUrl
+            .replace(/\.git$/u, "")
+            .split(/[/:]/u)
+            .at(-1) ?? "";
+
+    const build = isFile
+        ? { context: posix.dirname(path), dockerfile: posix.basename(path) }
+        : { context: path };
+
+    return YAML.stringify({
+        services: {
+            [nameComponent(repository)]: {
+                build,
+                environment: { PORT: String(APP_PORT) },
+                "x-ports": [buildHttpSpec(null, APP_PORT, "https")],
+            },
+        },
+    });
+}
 
 /** The repository of every image built for a resource. */
 export const resourceImages = (slug: string) => `${IMAGE_REGISTRY}/${nameComponent(slug)}`;

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { parse } from "yaml";
 import { checkoutPath, registryAddress, serviceMachines } from "../../packages/uncloud/src/build";
 import {
+    appCompose,
     buildSpec,
     builtImage,
     composeBuilds,
@@ -35,7 +36,8 @@ services:
             {
                 service: "short",
                 context: ".",
-                dockerfile: "Dockerfile",
+                dockerfile: undefined,
+                railpack: false,
                 target: undefined,
                 args: {},
             },
@@ -43,6 +45,7 @@ services:
                 service: "long",
                 context: "app",
                 dockerfile: "docker/web.Dockerfile",
+                railpack: false,
                 target: "run",
                 args: { PORT: "80", DEBUG: "true" },
             },
@@ -65,13 +68,58 @@ services:
         ]);
     });
 
+    it("builds with Railpack when told to with x-railpack", () => {
+        expect(
+            composeBuilds("services:\n  web:\n    build: { context: app, x-railpack: true }\n"),
+        ).toMatchObject([
+            { service: "web", context: "app", dockerfile: undefined, railpack: true },
+        ]);
+    });
+
     it.each([
+        [
+            "build: { context: ., dockerfile: Dockerfile, x-railpack: true }",
+            "both dockerfile and x-railpack",
+        ],
+        ["build: { context: ., x-railpack: yes please }", "can't read"],
         ["build: { context: ., secrets: [npm] }", "build.secrets"],
         ["build: { context: ., args: [TOKEN] }", "no value for the build argument TOKEN"],
         ["build: { context: ., args: { TOKEN: } }", "no value for the build argument TOKEN"],
         ["build: { context: [a] }", "can't read"],
     ])("refuses %s", (build, message) => {
         expect(() => composeBuilds(`services:\n  web:\n    ${build}\n`)).toThrow(message);
+    });
+});
+
+describe("appCompose", () => {
+    it("builds a directory as one service named after the repository, on HTTPS at its PORT", () => {
+        expect(
+            parse(appCompose("git@git.example.com:acme/My_Shop.git", "apps/api", false)),
+        ).toEqual({
+            services: {
+                "my-shop": {
+                    build: { context: "apps/api" },
+                    environment: { PORT: "8080" },
+                    "x-ports": ["8080/https"],
+                },
+            },
+        });
+    });
+
+    it("builds a named Dockerfile from its own directory", () => {
+        const compose = appCompose(
+            "https://git.example.com/acme/shop",
+            "docker/web.Dockerfile",
+            true,
+        );
+
+        expect(parse(compose).services.shop.build).toEqual({
+            context: "docker",
+            dockerfile: "web.Dockerfile",
+        });
+        expect(composeBuilds(compose)).toMatchObject([
+            { service: "shop", context: "docker", dockerfile: "web.Dockerfile", railpack: false },
+        ]);
     });
 });
 

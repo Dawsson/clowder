@@ -266,7 +266,11 @@ export const gitConnections = t.pgTable(
 export type ResourceGitSource = {
     repositoryUrl: string;
     branch: string;
+    // The Compose file, or for an app source the Dockerfile or directory it builds.
     path: string;
+    // The repository is the app: Clowder keeps its Compose file, so pulls never replace the draft
+    // and `blob` is empty. Unset on Compose sources.
+    app?: boolean;
     revision: string;
     // The commit message of `revision`.
     message: string;

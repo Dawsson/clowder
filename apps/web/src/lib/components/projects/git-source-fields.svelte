@@ -253,7 +253,9 @@
     </Field>
     <Field>
         <Label for="{id}-path" required>
-            {manifests ? "Manifests" : "Compose"} file or directory
+            {manifests
+                ? "Manifests file"
+                : "Compose file, Dockerfile"} or directory
         </Label>
         <Input
             id="{id}-path"
@@ -306,10 +308,13 @@
         in name order. Kustomize and Helm aren't run; commit their
         output instead.
     {:else}
-        Directories resolve compose.yaml, compose.yml,
-        docker-compose.yml, or docker-compose.yaml. Only the Compose
-        file is imported; relative build contexts and other repository
-        files are not deployed.
+        A directory deploys its compose.yaml, compose.yml,
+        docker-compose.yml or docker-compose.yaml. Without one,
+        Clowder builds the directory with its Dockerfile, or with
+        Railpack. Name the Dockerfile, such as <code>
+            ./Dockerfile
+        </code>
+        , to build it even beside a Compose file.
     {/if}
 </p>
 {#if connectionId !== null && !connectionsQuery.isPending && !connectionsQuery.isError && connections.length === 0}

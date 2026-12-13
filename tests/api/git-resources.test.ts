@@ -29,8 +29,10 @@ import { resourcesRouter } from "../../packages/api/src/routers/resources";
 import {
     assertPushable,
     resolveComposePath,
+    resolveGitSource,
     resolveManifestsPath,
 } from "../../packages/api/src/routers/resources/git";
+import { appCompose } from "@clowder/uncloud/build-spec";
 import * as runtime from "@clowder/workflows/runtime";
 import { insertUserWithOrganization } from "../users";
 
@@ -105,6 +107,37 @@ describe("Compose Git directory resolution", () => {
             );
         },
     );
+});
+
+describe("Git source resolution", () => {
+    const files = ["compose.yaml", "Dockerfile", "api/Dockerfile", "web/src/index.ts"];
+
+    it("deploys a Compose file before building, unless the path names the Dockerfile", () => {
+        expect(resolveGitSource("./", files)).toEqual({ path: "compose.yaml", app: false });
+        expect(resolveGitSource("./Dockerfile", files)).toEqual({
+            path: "Dockerfile",
+            app: true,
+            dockerfile: true,
+        });
+    });
+
+    it("builds a directory without a Compose file, from its Dockerfile or with Railpack", () => {
+        for (const path of ["api", "./api/", "web"])
+            expect(resolveGitSource(path, files)).toEqual({
+                path: path.replace(/^\.\/|\/$/gu, ""),
+                app: true,
+                dockerfile: false,
+            });
+
+        expect(resolveGitSource(".", ["package.json"])).toMatchObject({ path: ".", app: true });
+    });
+
+    it("refuses a directory or file the repository doesn't have", () => {
+        for (const path of ["missing", "missing.yaml", "web/src/index"])
+            expect(() => resolveGitSource(path, files)).toThrow(
+                expect.objectContaining({ code: "NOT_FOUND" }),
+            );
+    });
 });
 
 describe("Kubernetes manifests Git resolution", () => {
@@ -321,7 +354,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
         read.mockReset().mockImplementation(async (_repo, path) => ({
             revision,
             message: "Update Compose",
-            path,
+            path: path ?? ".",
             content: rawSpec,
             blob: gitBlobId(rawSpec, revision),
             tree,
@@ -1318,7 +1351,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
                         read.mockImplementation(async (_repo, path) => ({
                             revision: nextRevision,
                             message: "Update Compose",
-                            path,
+                            path: path ?? ".",
                             content: draftSpec,
                             blob: gitBlobId(draftSpec, nextRevision),
                             tree,
@@ -1883,6 +1916,72 @@ describe("Git connections/resources (PostgreSQL)", () => {
                 { context: memberContext },
             ),
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+
+    it("imports a repository without a Compose file as an app it builds, which pulls never replace", async () => {
+        list.mockResolvedValueOnce({ revision, files: ["Dockerfile", "src/index.js"] });
+        read.mockResolvedValueOnce({
+            revision,
+            message: "Init",
+            path: ".",
+            content: "",
+            blob: "",
+            tree,
+        });
+
+        const imported = await call(
+            resourcesRouter.createResource,
+            { projectId, name: "App", git: { ...source(), path: "./" } },
+            { context: memberContext },
+        );
+
+        const compose = appCompose(repositoryUrl, ".", false);
+
+        expect(imported).toMatchObject({
+            draftSpec: compose,
+            gitSource: { path: ".", app: true, revision, blob: "", tree, watchPath: "." },
+        });
+        expect(read).toHaveBeenCalledWith(expect.anything(), null, ".");
+
+        const snapshot = {
+            projectId,
+            resourceId: imported!.id,
+            expectedSpec: compose,
+            expectedSource: { ...source(), path: ".", revision },
+        };
+
+        read.mockResolvedValueOnce({
+            revision: nextRevision,
+            message: "Update",
+            path: ".",
+            content: "",
+            blob: "",
+            tree,
+        });
+
+        const pulled = await call(resourcesRouter.pullGitSource, snapshot, {
+            context: memberContext,
+        });
+
+        expect(pulled).toMatchObject({
+            draftSpec: compose,
+            gitSource: { revision: nextRevision, message: "Update" },
+        });
+
+        await expect(
+            call(
+                resourcesRouter.pushGitSource,
+                {
+                    ...snapshot,
+                    expectedSource: { ...snapshot.expectedSource, revision: nextRevision },
+                    spec: compose,
+                    expectedRevision: nextRevision,
+                    message: "Update Compose",
+                },
+                { context: adminContext },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        expect(push).not.toHaveBeenCalled();
     });
 
     it("allows member attach, pull, and detach without changing deployed source, settings or pushing", async () => {
@@ -2907,6 +3006,41 @@ describe("Git connections/resources (PostgreSQL)", () => {
                 .update(resources)
                 .set({ gitSource: { ...gitSource!, autoDeploy: true } })
                 .where(eq(resources.id, resourceId));
+        });
+
+        it("moves an app source to a push without replacing its Compose file", async () => {
+            const compose = appCompose(repositoryUrl, "api", false);
+            const { gitSource } = await storedResource();
+
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: compose,
+                    gitSource: {
+                        ...gitSource!,
+                        path: "api",
+                        app: true,
+                        blob: "",
+                        watchPath: "api",
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+            head.mockResolvedValue(nextRevision);
+            read.mockResolvedValue({
+                revision: nextRevision,
+                message: "Update API",
+                path: "api",
+                content: "",
+                blob: "",
+                tree: "d".repeat(40),
+            });
+            await watch();
+
+            expect(read).toHaveBeenCalledWith(expect.anything(), null, "api");
+            expect(await storedResource()).toMatchObject({
+                draftSpec: compose,
+                gitSource: { app: true, revision: nextRevision, tree: "d".repeat(40) },
+            });
         });
 
         it("only checks the branch head while nothing was pushed", async () => {

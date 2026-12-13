@@ -16,13 +16,20 @@ import {
     withBuiltImages,
     type ImageBuild,
 } from "./build-spec";
-import { runBuild, serveBuildkit } from "./buildctl";
+import {
+    dockerfileOptions,
+    pushOutput,
+    railpackOptions,
+    runBuild,
+    serveBuildkit,
+} from "./buildctl";
 import { BUILDER_SERVICE } from "./builder";
 import { ComposeVariableError, prefixName, resourceComposePrefix } from "./compose";
 import { environmentCredentials, redactor } from "./deploy-compose";
 import { isObject, isString } from "./guards";
 import { serveUncloudSocket, UcApiError, unwrap, type Machine, type UcClient } from "./index";
 import { bounded } from "./initialize-cluster";
+import { prepareRailpack } from "./railpack";
 import { connectUc, createWorkspace } from "./ssh-setup";
 
 /** Where a deployment that builds checks out its commit, saved when it was queued. */
@@ -277,7 +284,7 @@ export async function buildImages(
             build,
             machines,
             context,
-            dockerfile: repositoryPath(build.service, context, build.dockerfile),
+            dockerfile: repositoryPath(build.service, context, build.dockerfile ?? "Dockerfile"),
             image: builtImage(resource.slug, commit, build),
         };
     });
@@ -326,36 +333,68 @@ export async function buildImages(
                 // shortcut: one image at a time, build them in parallel once logs can be told apart.
                 for (const { build, machines, context, dockerfile, image } of plans) {
                     setStep(`Building ${build.service}.`);
-                    log(`Building ${build.service} on ${builder.name}.`);
 
-                    const file = await checkoutPath(source, build, dockerfile);
+                    const contextPath = await checkoutPath(source, build, context);
 
-                    if (!(await stat(file)).isFile())
-                        throw new ComposeVariableError(
-                            `Service ${build.service} has no Dockerfile at ${dockerfile}.`,
+                    // Without a dockerfile setting, a missing Dockerfile means Railpack.
+                    const railpack =
+                        build.railpack ||
+                        (!build.dockerfile &&
+                            !(await stat(join(source, dockerfile)).then(
+                                (found) => found.isFile(),
+                                () => false,
+                            )));
+
+                    // Tagged, so the timeline can fold BuildKit's output into its steps.
+                    const buildLog = (line: string) => log(line, "build");
+
+                    let options: string[];
+
+                    if (railpack) {
+                        log(`Building ${build.service} with Railpack on ${builder.name}.`);
+
+                        const plan = await prepareRailpack(
+                            workspace,
+                            buildkit.address,
+                            contextPath,
+                            join(workspace.dir, "railpack", build.service),
+                            build.args,
+                            buildLog,
+                            signal,
                         );
+
+                        options = railpackOptions(contextPath, plan, resourceId, build.args);
+                    } else {
+                        log(`Building ${build.service} on ${builder.name}.`);
+
+                        const file = await checkoutPath(source, build, dockerfile);
+
+                        if (!(await stat(file)).isFile())
+                            throw new ComposeVariableError(
+                                `Service ${build.service} has no Dockerfile at ${dockerfile}.`,
+                            );
+
+                        options = dockerfileOptions(
+                            contextPath,
+                            // Not the resolved file's own: a Dockerfile may be a symlink with another name.
+                            await checkoutPath(source, build, posix.dirname(dockerfile)),
+                            posix.basename(dockerfile),
+                            build.target,
+                            build.args,
+                        );
+                    }
+
+                    const destinations = machines.map(
+                        ({ network }) => `${registryAddress(network?.subnet ?? "")}/${image}`,
+                    );
 
                     await runBuild(
                         workspace,
                         buildkit.address,
-                        {
-                            context: await checkoutPath(source, build, context),
-                            // Not the resolved file's own: a Dockerfile may be a symlink with another name.
-                            dockerfileDirectory: await checkoutPath(
-                                source,
-                                build,
-                                posix.dirname(dockerfile),
-                            ),
-                            dockerfile: posix.basename(dockerfile),
-                            target: build.target,
-                            args: build.args,
-                            destinations: machines.map(
-                                ({ network }) =>
-                                    `${registryAddress(network?.subnet ?? "")}/${image}`,
-                            ),
-                        },
-                        // Tagged, so the timeline can fold BuildKit's output into its steps.
-                        (line) => log(line, "build"),
+                        [...options, pushOutput(destinations)],
+                        // Railpack reads build variables as secrets, never baked into the image.
+                        railpack ? build.args : {},
+                        buildLog,
                         signal,
                     );
                     log(`Built ${build.service} as ${image}.`);

@@ -23,7 +23,7 @@ import {
     insertResourceDeployment,
     readComposeConfigFiles,
 } from "../../resources/deployment";
-import { pushGitFile, readGitHead } from "../../git";
+import { composePath, pushGitFile, readGitHead } from "../../git";
 
 // A deployable resource of the organization, with the cluster its project runs on.
 export function deployTarget(
@@ -102,7 +102,7 @@ export const resourceDeployRouter = {
                                   gitSource.repositoryUrl,
                                   gitSource.branch,
                               )),
-                          gitSource.path,
+                          composePath(gitSource),
                           draft,
                       )
                     : {};

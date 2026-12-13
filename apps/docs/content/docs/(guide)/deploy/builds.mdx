@@ -1,7 +1,7 @@
 ---
 title: Image builds
 icon: Hammer
-description: Build images from the Dockerfiles in your Git repository
+description: Build images from the Dockerfiles in your Git repository, or with Railpack
 ---
 
 A [Git resource](/docs/deploy/git) can build its images instead of pulling them. Builds run in [BuildKit](https://github.com/moby/buildkit) on your own cluster, and the images go straight to the machines that run them, so you need no registry.
@@ -35,11 +35,33 @@ services:
             - example.com:3000/https
 ```
 
-Paths are relative to the Compose file and must stay inside the repository. `context`, `dockerfile`, `target` and `args` are supported; anything else stops the deployment with an error.
+Paths are relative to the Compose file and must stay inside the repository. `context`, `dockerfile`, `target`, `args` and `x-railpack` are supported; anything else stops the deployment with an error.
 
 A service with both `build` and `image` pulls its image. Set `pull_policy: build` to build it instead.
 
 Arguments can use the resource's variables, as in `TOKEN: ${TOKEN}`. They end up in the image's history, so don't pass secrets the image's users shouldn't see.
+
+## Railpack
+
+Without `dockerfile`, a service builds the context's `Dockerfile`, or when the commit has none, builds with [Railpack](https://railpack.com), which detects the language and framework. Set `x-railpack: true` to use Railpack even beside a Dockerfile:
+
+```yaml title="compose.yaml"
+services:
+    web:
+        build:
+            context: .
+            x-railpack: true
+        environment:
+            PORT: "8080"
+        x-ports:
+            - example.com:8080/https
+```
+
+**Settings → Deploy → Build With** switches each service between `auto`, `dockerfile` and `railpack`.
+
+- Railpack apps listen on `$PORT`, so set it to the port in `x-ports`.
+- `args` reach Railpack as build-time variables, such as `RAILPACK_BUILD_CMD`, and as secrets its build steps can read. They stay out of the image. A `railpack.json` in the context configures it too.
+- Railpack plans the build on the builder, so it runs where your build steps do, and needs internet access there, as builds usually do.
 
 ## Deploy
 
