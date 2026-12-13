@@ -1,12 +1,12 @@
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
+import * as Clowder from "@distilled.cloud/clowder";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers";
-import { ClowderApiError, orUndefined, request, waitUntil } from "./Client";
+import { ClowderApiError, orUndefined, revealed, waitUntil } from "./Client";
 import { composeSpec, containerKeys, type ContainerProps } from "./Container";
 
-// A type, not an interface, so it fits a JSON request body.
 export type GitSource = {
     /** A Git connection's id, from the dashboard. Leave it out for a public repository. */
     connectionId?: string | null;
@@ -37,7 +37,7 @@ export interface ResourceProps extends Partial<ContainerProps> {
     variables?: Record<string, string>;
 }
 
-type DeploymentStatus = "queued" | "running" | "ready" | "failed" | "cancelled";
+type DeploymentStatus = Clowder.GetDeploymentResponseStatus;
 
 export interface ResourceAttributes {
     resourceId: string;
@@ -60,14 +60,17 @@ export interface ResourceAttributes {
     deploymentId: string | null;
 }
 
-type ApiResource = Omit<ResourceAttributes, "resourceId" | "deploymentId"> & {
-    id: string;
-    /** What the last successful deployment shipped. */
-    deployedSpec: string | null;
-    latestDeployment: { id: string; status: DeploymentStatus } | null;
-};
+/**
+ * A resource as `/api/v1` returns it, with its Variables and built-ins revealed: they compare as
+ * plain strings below, where every `Redacted` value would look alike.
+ */
+const plain = (resource: Clowder.GetResourceResponse) => ({
+    ...resource,
+    variables: revealed(resource.variables),
+    builtins: revealed(resource.builtins),
+});
 
-type ApiDeployment = { id: string; status: DeploymentStatus; error: string | null };
+type ApiResource = ReturnType<typeof plain>;
 
 /**
  * A container, a Compose app, or Kubernetes manifests, in a Clowder project. Every apply that
@@ -122,7 +125,7 @@ const saved = (resource: Omit<ResourceAttributes, "resourceId" | "deploymentId">
     ]);
 
 const get = (resourceId: string) =>
-    request<ApiResource>("GET", `/resources/${resourceId}`).pipe(orUndefined);
+    Clowder.getResource({ resourceId }).pipe(Effect.map(plain), orUndefined);
 
 /** An `image` resource's one Compose service is named after its logical id, which never changes. */
 const body = Effect.fn(function* (props: ResourceProps, service: string) {
@@ -158,7 +161,7 @@ const settled = (deployment: { status: DeploymentStatus }) =>
     deployment.status !== "queued" && deployment.status !== "running";
 
 const finished = (deploymentId: string) =>
-    waitUntil(request<ApiDeployment>("GET", `/deployments/${deploymentId}`), settled, "30 minutes");
+    waitUntil(Clowder.getDeployment({ deploymentId }), settled, "30 minutes");
 
 const waitForDeployment = Effect.fn(function* (deploymentId: string) {
     const deployment = yield* finished(deploymentId);
@@ -172,11 +175,7 @@ const waitForDeployment = Effect.fn(function* (deploymentId: string) {
 
 /** Deploys what is saved, waits until it is ready, and reads the resource back. */
 const deploy = Effect.fn(function* (resourceId: string) {
-    const deployment = yield* request<ApiDeployment>(
-        "POST",
-        `/resources/${resourceId}/deployments`,
-        {},
-    );
+    const deployment = yield* Clowder.deployResource({ resourceId });
 
     yield* waitForDeployment(deployment.id);
 
@@ -211,18 +210,17 @@ export const ResourceProvider = () =>
                 const observed = output && (yield* get(output.resourceId));
 
                 if (!observed) {
-                    const created = yield* request<ApiResource>(
-                        "POST",
-                        `/projects/${news.projectId}/resources`,
-                        fields,
-                    );
+                    const created = yield* Clowder.createResource({
+                        projectId: news.projectId,
+                        ...fields,
+                    });
 
                     // Alchemy keeps no state for a create that fails, so a resource whose first
                     // deployment fails is removed rather than left behind for the retry to duplicate.
                     // shortcut: state lost between this POST and Alchemy saving it still duplicates the resource, since nothing marks it as ours; mark it once /api/v1 has labels.
                     return yield* deploy(created.id).pipe(
                         Effect.onError(() =>
-                            request("DELETE", `/resources/${created.id}`).pipe(Effect.ignore),
+                            Clowder.deleteResource({ resourceId: created.id }).pipe(Effect.ignore),
                         ),
                     );
                 }
@@ -230,11 +228,14 @@ export const ResourceProvider = () =>
                 // Sent whole every time: values equal to the saved ones are no changes. Comparing
                 // locally can't work, since a Compose `environment` moves into Variables on save.
                 // Fields left out keep their saved value, so a null description or git clears it.
-                const patched = yield* request<ApiResource>("PATCH", `/resources/${observed.id}`, {
-                    ...fields,
-                    description: fields.description ?? null,
-                    git: fields.git ?? null,
-                });
+                const patched = plain(
+                    yield* Clowder.updateResource({
+                        resourceId: observed.id,
+                        ...fields,
+                        description: fields.description ?? null,
+                        git: fields.git ?? null,
+                    }),
+                );
 
                 // Also against the last apply's output, in case that apply saved this config but
                 // failed to start its deployment.
@@ -260,7 +261,7 @@ export const ResourceProvider = () =>
             }),
             // Removes the resource's services from its cluster, then the resource. Volumes stay.
             delete: Effect.fn(function* ({ output }) {
-                yield* request("DELETE", `/resources/${output.resourceId}`).pipe(orUndefined);
+                yield* Clowder.deleteResource({ resourceId: output.resourceId }).pipe(orUndefined);
             }),
             read: Effect.fn(function* ({ output }) {
                 if (!output?.resourceId) return undefined;
@@ -269,15 +270,15 @@ export const ResourceProvider = () =>
                 return resource && attributes(resource);
             }),
             list: Effect.fn(function* () {
-                const projects = yield* request<{ id: string }[]>("GET", "/projects");
+                const projects = yield* Clowder.listProjects({});
 
                 const resources = yield* Effect.forEach(
                     projects,
-                    (project) => request<ApiResource[]>("GET", `/projects/${project.id}/resources`),
+                    (project) => Clowder.listResources({ projectId: project.id }),
                     { concurrency: 5 },
                 );
 
-                return resources.flat().map(attributes);
+                return resources.flat().map((resource) => attributes(plain(resource)));
             }),
         }),
     );

@@ -52,6 +52,7 @@
         "test": "pnpm -w exec vp test run alchemy"
     },
     "dependencies": {
+        "@distilled.cloud/clowder": "catalog:",
         "yaml": "catalog:"
     },
     "devDependencies": {

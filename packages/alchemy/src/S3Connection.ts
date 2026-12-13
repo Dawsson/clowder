@@ -1,10 +1,11 @@
 import { isResolved } from "alchemy/Diff";
 import * as Provider from "alchemy/Provider";
 import { Resource } from "alchemy/Resource";
+import * as Clowder from "@distilled.cloud/clowder";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers";
 import * as Redacted from "effect/Redacted";
-import { orUndefined, request } from "./Client";
+import { orUndefined } from "./Client";
 
 type Secret = Redacted.Redacted<string>;
 
@@ -37,8 +38,6 @@ export interface S3ConnectionAttributes {
     updatedAt: string;
 }
 
-type ApiS3Connection = Omit<S3ConnectionAttributes, "connectionId"> & { id: string };
-
 /**
  * An S3 connection that Clowder provisions buckets from. Deleting it fails while buckets
  * provisioned from it remain.
@@ -60,21 +59,22 @@ export type S3Connection = Resource<
 
 export const S3Connection = Resource<S3Connection>("Clowder.S3Connection");
 
-const attributes = ({ id, ...connection }: ApiS3Connection): S3ConnectionAttributes => ({
+const attributes = ({
+    id,
+    ...connection
+}: Clowder.GetS3ConnectionResponse): S3ConnectionAttributes => ({
     connectionId: id,
     ...connection,
 });
 
-const reveal = (connection: S3ConnectionSettings) =>
-    Object.fromEntries(
-        Object.entries(connection).map(([key, value]) => [
-            key,
-            Redacted.isRedacted(value) ? Redacted.value(value) : value,
-        ]),
-    );
+// The SDK takes the secrets `Redacted` and reveals them only on the wire; the API doesn't count
+// an access key as one.
+const wire = (connection: S3ConnectionSettings): Clowder.CreateS3ConnectionRequestConnection =>
+    connection.provider === "r2"
+        ? connection
+        : { ...connection, accessKey: Redacted.value(connection.accessKey) };
 
-const get = (connectionId: string) =>
-    request<ApiS3Connection>("GET", `/s3-connections/${connectionId}`).pipe(orUndefined);
+const get = (connectionId: string) => Clowder.getS3Connection({ connectionId }).pipe(orUndefined);
 
 export const S3ConnectionProvider = () =>
     Provider.succeed(
@@ -90,20 +90,17 @@ export const S3ConnectionProvider = () =>
                 ),
             reconcile: Effect.fn(function* ({ news, output }) {
                 const observed = output && (yield* get(output.connectionId));
-                const body = { name: news.name, connection: reveal(news.connection) };
+                const body = { name: news.name, connection: wire(news.connection) };
 
-                if (!observed)
-                    return attributes(
-                        yield* request<ApiS3Connection>("POST", "/s3-connections", body),
-                    );
+                if (!observed) return attributes(yield* Clowder.createS3Connection(body));
 
                 // Secrets are write-only, so there is nothing to compare them with: send it all.
                 return attributes(
-                    yield* request<ApiS3Connection>("PUT", `/s3-connections/${observed.id}`, body),
+                    yield* Clowder.replaceS3Connection({ connectionId: observed.id, ...body }),
                 );
             }),
             delete: Effect.fn(function* ({ output }) {
-                yield* request("DELETE", `/s3-connections/${output.connectionId}`).pipe(
+                yield* Clowder.deleteS3Connection({ connectionId: output.connectionId }).pipe(
                     orUndefined,
                 );
             }),
@@ -114,7 +111,7 @@ export const S3ConnectionProvider = () =>
                 return connection && attributes(connection);
             }),
             list: Effect.fn(function* () {
-                const connections = yield* request<ApiS3Connection[]>("GET", "/s3-connections");
+                const connections = yield* Clowder.listS3Connections({});
 
                 return connections.map(attributes);
             }),

@@ -1,35 +1,25 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
-import {
-    ClowderApiError,
-    ClowderCredentials,
-    ClowderNotFound,
-    orUndefined,
-    request,
-    waitUntil,
-} from "@clowder-run/alchemy/Client";
+import { orUndefined, revealed, waitUntil } from "@clowder-run/alchemy/Client";
+import * as Clowder from "@distilled.cloud/clowder";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { close, listen, port } from "../clowder-api";
 
-type Seen = { method?: string; url?: string; key?: string; type?: string; body: string };
+type Seen = { method?: string; url?: string; key?: string };
 
-describe("the Alchemy provider's /api/v1 client", () => {
+describe("the Alchemy provider's use of @distilled.cloud/clowder", () => {
     let server: Server;
     let base: string;
     let seen: Seen[] = [];
     // What the next request gets back.
     let reply = { status: 200, body: "{}" };
 
-    const read = (req: IncomingMessage) =>
-        new Promise<string>((done) => {
-            let body = "";
-            req.on("data", (chunk) => (body += chunk));
-            req.on("end", () => done(body));
-        });
+    const drain = (req: IncomingMessage) => new Promise((done) => req.resume().on("end", done));
 
     beforeAll(async () => {
         server = await listen(
@@ -38,9 +28,8 @@ describe("the Alchemy provider's /api/v1 client", () => {
                     method: req.method,
                     url: req.url,
                     key: req.headers["x-api-key"]?.toString(),
-                    type: req.headers["content-type"],
-                    body: await read(req),
                 });
+                await drain(req);
                 res.writeHead(reply.status, { "content-type": "application/json" });
                 res.end(reply.body);
             }),
@@ -50,13 +39,17 @@ describe("the Alchemy provider's /api/v1 client", () => {
 
     afterAll(() => close(server));
 
-    const run = <A, E>(effect: Effect.Effect<A, E, ClowderCredentials>, url = base, key = "k") =>
+    const run = <A, E>(
+        effect: Effect.Effect<A, E, Clowder.ClowderOpContext>,
+        url = base,
+        key = "k",
+    ) =>
         Effect.runPromiseExit(
             effect.pipe(
                 Effect.provide(
-                    Layer.succeed(
-                        ClowderCredentials,
-                        Effect.succeed({ url, apiKey: Redacted.make(key) }),
+                    Layer.mergeAll(
+                        FetchHttpClient.layer,
+                        Clowder.credentials({ url, apiKey: Redacted.make(key) }),
                     ),
                 ),
             ),
@@ -65,89 +58,42 @@ describe("the Alchemy provider's /api/v1 client", () => {
     const failure = <A, E>(exit: Exit.Exit<A, E>) =>
         Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
 
-    it("sends the key, and JSON only with a body", async () => {
+    const project = '{"id":"p","name":"App","description":null,"clusterId":"c"}';
+
+    it("sends the key to the instance's /api/v1, keeping a base path", async () => {
         seen = [];
-        reply = { status: 200, body: '{"id":"p"}' };
+        reply = { status: 200, body: project };
 
-        expect(await run(request("GET", "/projects/p"), base, "secret")).toEqual(
-            Exit.succeed({ id: "p" }),
-        );
-        await run(request("POST", "/projects", { name: "App", description: undefined }));
+        await run(Clowder.getProject({ projectId: "p" }), `${base}/clowder/`, "secret");
 
-        expect(seen).toEqual([
-            { method: "GET", url: "/api/v1/projects/p", key: "secret", type: undefined, body: "" },
-            {
-                method: "POST",
-                url: "/api/v1/projects",
-                key: "k",
-                type: "application/json",
-                body: '{"name":"App"}',
-            },
-        ]);
+        expect(seen).toEqual([{ method: "GET", url: "/clowder/api/v1/projects/p", key: "secret" }]);
     });
 
-    it("keeps a base path, with or without its trailing slash", async () => {
-        seen = [];
-        reply = { status: 200, body: "[]" };
+    it("reads only a 404 as gone", async () => {
+        reply = { status: 404, body: '{"code":"NOT_FOUND","message":"Project not found."}' };
 
-        await run(request("GET", "/projects"), `${base}/clowder`);
-        await run(request("GET", "/projects"), `${base}/clowder/`);
-
-        expect(seen.map(({ url }) => url)).toEqual([
-            "/clowder/api/v1/projects",
-            "/clowder/api/v1/projects",
-        ]);
-    });
-
-    it("tells a 404 apart from every other failure", async () => {
-        reply = { status: 404, body: '{"message":"Project not found."}' };
-
-        const notFound = failure(await run(request("GET", "/projects/p")));
-
-        expect(notFound).toBeInstanceOf(ClowderNotFound);
-        expect(notFound).toMatchObject({
-            path: "/projects/p",
-            message: expect.stringMatching(/^GET \S+\/api\/v1\/projects\/p: 404\./u),
-        });
-        expect(await run(orUndefined(request("GET", "/projects/p")))).toEqual(
+        expect(await run(orUndefined(Clowder.getProject({ projectId: "p" })))).toEqual(
             Exit.succeed(undefined),
         );
 
         // A refused key or a missing permission must never read as "gone": state would drop the row.
-        for (const status of [401, 403, 500]) {
+        for (const [status, tag] of [
+            [401, "Unauthorized"],
+            [403, "Forbidden"],
+        ] as const) {
             reply = { status, body: '{"message":"nope"}' };
 
-            const exit = await run(orUndefined(request("GET", "/projects/p")));
+            const exit = await run(orUndefined(Clowder.getProject({ projectId: "p" })));
 
-            expect(failure(exit)).toBeInstanceOf(ClowderApiError);
-            expect(failure(exit)).toMatchObject({
-                status,
-                message: expect.stringContaining("nope"),
-            });
+            expect(failure(exit)).toMatchObject({ _tag: tag });
         }
     });
 
-    it("fails, rather than dies, on a body that isn't JSON or a server that isn't there", async () => {
-        reply = { status: 200, body: "<html>proxy error</html>" };
-
-        const notJson = failure(await run(request("GET", "/projects")));
-
-        expect(notJson).toBeInstanceOf(ClowderApiError);
-        expect(notJson).toMatchObject({ message: expect.stringContaining("expected JSON") });
-
-        const down = await listen(createServer());
-        const url = `http://127.0.0.1:${port(down)}`;
-        await close(down);
-
-        const unreachable = failure(await run(request("GET", "/projects"), url));
-
-        expect(unreachable).toBeInstanceOf(ClowderApiError);
-        expect(unreachable).toMatchObject({ status: 0 });
-
-        const noScheme = failure(await run(request("GET", "/projects"), "clowder.example.com"));
-
-        expect(noScheme).toBeInstanceOf(ClowderApiError);
-        expect(noScheme).toMatchObject({ status: 0 });
+    it("reveals the secret maps the SDK returns Redacted", () => {
+        expect(revealed({ KEY: Redacted.make("s3cret"), HOST: "db", GONE: undefined })).toEqual({
+            KEY: "s3cret",
+            HOST: "db",
+        });
     });
 
     it("polls until done, and gives up at its timeout", async () => {

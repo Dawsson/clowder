@@ -2,5 +2,25 @@
     "title": "Guide",
     "root": true,
     "icon": "BookOpen",
-    "pages": ["index", "quickstart", "concepts", "---Reference---", "troubleshooting", "agents", "mcp", "---Self-hosting---", "...self-hosting", "---Clusters---", "...clusters", "---Deploy---", "...deploy", "---Connections---", "...connections", "---Infrastructure as Code---", "...iac", "---Organization---", "...organization"]
+    "pages": [
+        "index",
+        "quickstart",
+        "concepts",
+        "---Reference---",
+        "troubleshooting",
+        "agents",
+        "mcp",
+        "---Self-hosting---",
+        "...self-hosting",
+        "---Clusters---",
+        "...clusters",
+        "---Deploy---",
+        "...deploy",
+        "---Connections---",
+        "...connections",
+        "---Infrastructure as Code---",
+        "...iac",
+        "---Organization---",
+        "...organization"
+    ]
 }
