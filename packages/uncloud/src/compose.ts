@@ -556,6 +556,7 @@ export function formatComposeFile(compose: string, prefix?: string): FormattedCo
     return transformComposeNames(compose, (name) => prefixName(name, prefix));
 }
 
+// Expects decrypted settings: `resources.settings` decrypts on read, raw SQL through `decryptResourceSettings`.
 export const resourceEnv = (resource: { settings: unknown }): string =>
     isObject(resource.settings) && isString(resource.settings.env) ? resource.settings.env : "";
 

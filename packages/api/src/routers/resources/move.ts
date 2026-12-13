@@ -1,4 +1,5 @@
 import { ORPCError } from "@orpc/server";
+import { encryptVariables } from "@clowder/db/secret-column";
 import { clusters, projects, resources } from "@clowder/db/schema/index";
 import { resourceSlug } from "@clowder/db/slug";
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
@@ -66,6 +67,22 @@ export const resourceMoveRouter = {
                     : undefined;
 
             return db.transaction(async (tx) => {
+                // References are rewritten across the cluster and encrypted Variables can't be searched
+                // in SQL, so every resource on it is locked up front, in id order like other bulk locks.
+                await tx
+                    .select({ id: resources.id })
+                    .from(resources)
+                    .innerJoin(projects, eq(resources.projectId, projects.id))
+                    .innerJoin(clusters, eq(projects.clusterId, clusters.id))
+                    .where(
+                        and(
+                            eq(clusters.organizationId, organizationId),
+                            sql`${projects.clusterId} = (SELECT cluster_id FROM projects WHERE id = ${input.projectId})`,
+                        ),
+                    )
+                    .orderBy(asc(resources.id))
+                    .for("update", { of: resources });
+
                 const rows = await tx
                     .select({ resource: resources, clusterId: projects.clusterId })
                     .from(resources)
@@ -84,7 +101,6 @@ export const resourceMoveRouter = {
                             eq(clusters.organizationId, organizationId),
                         ),
                     )
-                    // A fixed lock order keeps two opposite moves from deadlocking.
                     .orderBy(asc(resources.id))
                     .for("update", { of: resources });
 
@@ -166,7 +182,7 @@ export const resourceMoveRouter = {
                         .update(resources)
                         .set({
                             draftSpec: moved.target,
-                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${moved.targetEnv}::text)`,
+                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(moved.targetEnv)}::text)`,
                         })
                         .where(eq(resources.id, to.id));
                 else
@@ -200,7 +216,6 @@ export const resourceMoveRouter = {
                         and(
                             eq(projects.clusterId, from.clusterId),
                             notInArray(resources.id, [from.resource.id, to.id]),
-                            sql`${resources.settings}->>'env' ilike ${`%${from.resource.id}%`}`,
                         ),
                     )
                     .orderBy(asc(resources.id))
@@ -227,7 +242,7 @@ export const resourceMoveRouter = {
                     await tx
                         .update(resources)
                         .set({
-                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${next}::text)`,
+                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(next)}::text)`,
                         })
                         .where(eq(resources.id, reader.id));
                 }
@@ -238,7 +253,7 @@ export const resourceMoveRouter = {
                         .update(resources)
                         .set({
                             draftSpec: moved.source,
-                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${moved.sourceEnv}::text)`,
+                            settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${encryptVariables(moved.sourceEnv)}::text)`,
                         })
                         .where(eq(resources.id, from.resource.id));
 

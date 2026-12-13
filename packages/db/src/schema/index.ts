@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import * as t from "drizzle-orm/pg-core";
-import { encryptedText } from "../secret-column";
+import { encryptedText, resourceSettings } from "../secret-column";
 import { resourceSlug } from "../slug";
 import { organization, user } from "./auth";
 
@@ -319,7 +319,8 @@ export const resources = t.pgTable(
         draftConfigFiles: t.jsonb("draft_config_files").$type<Record<string, string>>(),
         // Staged for deletion: removed when the staged changes are applied, cleared by discard.
         pendingDelete: t.boolean("pending_delete").notNull().default(false),
-        settings: t.jsonb("settings"),
+        // `env` holds the Variables, encrypted at rest.
+        settings: resourceSettings("settings"),
         // Migration makes this FK deferred so organization-wide cascades can finish.
         gitConnectionId: t
             .uuid("git_connection_id")
@@ -499,7 +500,8 @@ export const resourceDeploymentInputs = t.pgTable("resource_deployment_inputs", 
         .primaryKey()
         .references(() => deployments.id, { onDelete: "cascade" }),
     prefix: t.text("prefix").notNull(),
-    env: t.text("env").notNull().default(""),
+    // The Variables this deployment shipped, encrypted like `resources.settings.env`.
+    env: encryptedText("env", "resource-variables", "clowder").notNull().default(""),
     recreate: t.boolean("recreate").notNull().default(false),
     // Contents of relative `configs.*.file` paths read from Git, keyed as written in the Compose file.
     configFiles: t.jsonb("config_files").$type<Record<string, string>>().notNull().default({}),
