@@ -2,6 +2,6 @@ services:
   clowder-docs:
     build:
       context: ../../
-      dockerfile: apps/docs/Dockerfile
+      x-railpack: true
     x-ports:
       - clowder.run:80/https
