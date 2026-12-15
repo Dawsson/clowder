@@ -25,6 +25,11 @@ export type CanvasConfig = CanvasGraph[number]["configs"][number];
 
 export type CanvasGroup = Awaited<ReturnType<AppRouterClient["resources"]["listGroups"]>>[number];
 
+/** Compose, database and manifest resources deploy from their spec; sandboxes, buckets and volumes don't. */
+export function deploysFromSpec(type: string | null | undefined) {
+    return type === "compose" || type === "database" || type === "manifests";
+}
+
 export type CardData = {
     resource: CanvasResource;
     /** The service this card shows; absent for buckets, unreadable specs, volumes and configs. */

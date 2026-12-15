@@ -68,7 +68,7 @@
     } from "nuqs-svelte";
     import type { AddPage } from "./add-palette.svelte";
     import { getCanvasActions, getCanvasCluster } from "../context";
-    import { parseNodeId } from "../graph";
+    import { deploysFromSpec, parseNodeId } from "../graph";
     import Trash2 from "phosphor-svelte/lib/TrashIcon";
     import Undo2 from "phosphor-svelte/lib/ArrowUUpLeftIcon";
 
@@ -354,40 +354,47 @@
             {/each}
 
             {@const runState = actions.runState(id)}
-            <ContextMenuSeparator />
-            <!-- Staged edits ship through the apply bar instead. -->
-            <ContextMenuItem
-                disabled={!actions.canRedeploy(id)}
-                onclick={() => actions.redeploy(id)}
-            >
-                <RotateCw aria-hidden="true" />
-                Redeploy
-            </ContextMenuItem>
-            {#if runState === "stopped"}
-                <ContextMenuItem
-                    onclick={() => actions.setRunning(id, true)}
-                >
-                    <Play aria-hidden="true" />
-                    Start
-                </ContextMenuItem>
-            {:else if runState === "running"}
-                {@const blocked = actions.stopBlocked(id)}
-                <!-- A disabled item gets no hover, so the reason is written under it. -->
-                <ContextMenuItem
-                    disabled={blocked !== undefined}
-                    class="flex-wrap"
-                    onclick={() => actions.setRunning(id, false)}
-                >
-                    <Square aria-hidden="true" />
-                    Stop
-                    {#if blocked}
-                        <span
-                            class="max-w-60 basis-full ps-6 text-xs text-muted-foreground"
-                        >
-                            {blocked}
-                        </span>
-                    {/if}
-                </ContextMenuItem>
+            {@const redeployable = deploysFromSpec(
+                actions.resourceType(id),
+            )}
+            {#if redeployable || runState}
+                <ContextMenuSeparator />
+                {#if redeployable}
+                    <!-- Staged edits ship through the apply bar instead. -->
+                    <ContextMenuItem
+                        disabled={!actions.canRedeploy(id)}
+                        onclick={() => actions.redeploy(id)}
+                    >
+                        <RotateCw aria-hidden="true" />
+                        Redeploy
+                    </ContextMenuItem>
+                {/if}
+                {#if runState === "stopped"}
+                    <ContextMenuItem
+                        onclick={() => actions.setRunning(id, true)}
+                    >
+                        <Play aria-hidden="true" />
+                        Start
+                    </ContextMenuItem>
+                {:else if runState === "running"}
+                    {@const blocked = actions.stopBlocked(id)}
+                    <!-- A disabled item gets no hover, so the reason is written under it. -->
+                    <ContextMenuItem
+                        disabled={blocked !== undefined}
+                        class="flex-wrap"
+                        onclick={() => actions.setRunning(id, false)}
+                    >
+                        <Square aria-hidden="true" />
+                        Stop
+                        {#if blocked}
+                            <span
+                                class="max-w-60 basis-full ps-6 text-xs text-muted-foreground"
+                            >
+                                {blocked}
+                            </span>
+                        {/if}
+                    </ContextMenuItem>
+                {/if}
             {/if}
 
             <ContextMenuSeparator />
