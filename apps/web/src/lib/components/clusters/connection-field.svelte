@@ -20,7 +20,7 @@
         label: string;
         value: string;
         secret?: boolean;
-        hideTitle: boolean;
+        hideTitle?: boolean;
     } = $props();
 
     const id = $props.id();

@@ -135,6 +135,7 @@
                     <ConnectionField
                         label="Password"
                         value={passwordQuery.data.password}
+                        hideTitle={true}
                         secret
                     />
                 {:else}
