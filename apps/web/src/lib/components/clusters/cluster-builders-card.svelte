@@ -42,8 +42,14 @@
         deploymentStatusVariant,
         isActiveDeploymentStatus,
     } from "$lib/deployments/status";
+    import { cn } from "$lib/utils";
+    import Cube from "phosphor-svelte/lib/CubeIcon";
+    import Database from "phosphor-svelte/lib/DatabaseIcon";
     import Ellipsis from "phosphor-svelte/lib/DotsThreeIcon";
+    import Hammer from "phosphor-svelte/lib/HammerIcon";
+    import HardDrives from "phosphor-svelte/lib/HardDrivesIcon";
     import Plus from "phosphor-svelte/lib/PlusIcon";
+    import Pulse from "phosphor-svelte/lib/PulseIcon";
     import {
         createMutation,
         createQuery,
@@ -154,11 +160,61 @@
         <Table variant="card">
             <TableHeader>
                 <TableRow>
-                    <TableHead>Builder</TableHead>
-                    <TableHead>Machine</TableHead>
-                    <TableHead>Runtime</TableHead>
-                    <TableHead>Cache limit</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Hammer
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Builder
+                        </span>
+                    </TableHead>
+                    <TableHead>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <HardDrives
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Machine
+                        </span>
+                    </TableHead>
+                    <TableHead>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Cube
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Runtime
+                        </span>
+                    </TableHead>
+                    <TableHead>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Database
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Cache limit
+                        </span>
+                    </TableHead>
+                    <TableHead>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Pulse
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Status
+                        </span>
+                    </TableHead>
                     <TableHead class="w-10">
                         <span class="sr-only">Actions</span>
                     </TableHead>
@@ -168,7 +224,11 @@
                 {#each builders as builder (builder.id)}
                     <TableRow>
                         <TableCell class="min-w-40">
-                            <span class="flex items-center gap-2">
+                            <span class="flex items-center gap-2.5">
+                                <Hammer
+                                    class="size-4 shrink-0 text-muted-foreground"
+                                    aria-hidden="true"
+                                />
                                 <a
                                     class="truncate font-medium hover:underline"
                                     href={resourceHref(
@@ -213,10 +273,13 @@
                         <TableCell class="text-end">
                             <Menu>
                                 <MenuTrigger
-                                    class={buttonVariants({
-                                        variant: "ghost",
-                                        size: "icon-sm",
-                                    })}
+                                    class={cn(
+                                        buttonVariants({
+                                            variant: "ghost",
+                                            size: "icon-sm",
+                                        }),
+                                        "text-muted-foreground hover:text-foreground",
+                                    )}
                                     aria-label={`Actions for ${builder.name}`}
                                 >
                                     <Ellipsis

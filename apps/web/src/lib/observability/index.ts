@@ -917,6 +917,7 @@ export function serviceRows(clusters: ClusterData[], machineKey = ""): ServiceRo
                     id: service.id,
                     name: service.name,
                     resource: service.resource,
+                    icon: service.icon,
                     key: `${cluster.id}:${service.id}`,
                     color: colors.get(service.name) ?? seriesColor(service.name),
                     clusterId: cluster.id,

@@ -28,6 +28,7 @@
         services,
         charts,
         loading,
+        tableLoading = false,
         start,
         end,
         search = $bindable(""),
@@ -35,6 +36,7 @@
         services: ServiceRow[];
         charts: ServiceChart[];
         loading: boolean;
+        tableLoading?: boolean;
         start: number;
         end: number;
         search?: string;
@@ -77,6 +79,7 @@
 
 <ServicesTable
     data={services}
+    loading={tableLoading}
     bind:search
     bind:hovered={hoveredService}
 />

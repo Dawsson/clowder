@@ -31,6 +31,9 @@
     } from "$lib/params/git-query-params";
     import { orpc, queryClient } from "$lib/api/orpc";
     import ArrowLeft from "phosphor-svelte/lib/ArrowLeftIcon";
+    import BookOpen from "phosphor-svelte/lib/BookOpenIcon";
+    import GitBranch from "phosphor-svelte/lib/GitBranchIcon";
+    import Link from "phosphor-svelte/lib/LinkIcon";
     import {
         createMutation,
         createQuery,
@@ -207,8 +210,8 @@
                     <h2>Repositories</h2>
                 </FrameTitle>
             </FrameHeader>
-            <FramePanel class="min-w-0 p-0">
-                {#if repositoriesQuery.isError}
+            {#if repositoriesQuery.isError}
+                <FramePanel class="min-w-0 p-0">
                     <div class="space-y-3 p-4">
                         <Alert variant="error">
                             <AlertDescription>
@@ -226,68 +229,102 @@
                             Retry
                         </Button>
                     </div>
-                {:else}
-                    <Skeleton
-                        loading={repositoriesQuery.isPending}
-                        label="Loading repositories"
-                    >
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Repository</TableHead>
-                                    <TableHead class="text-center">
+                </FramePanel>
+            {:else}
+                <Skeleton
+                    loading={repositoriesQuery.isPending}
+                    label="Loading repositories"
+                >
+                    <Table variant="card">
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>
+                                    <span
+                                        class="inline-flex items-center gap-1.5"
+                                    >
+                                        <BookOpen
+                                            class="size-3.5 opacity-70"
+                                            aria-hidden="true"
+                                        />
+                                        Repository
+                                    </span>
+                                </TableHead>
+                                <TableHead class="text-center">
+                                    <span
+                                        class="inline-flex items-center gap-1.5"
+                                    >
+                                        <GitBranch
+                                            class="size-3.5 opacity-70"
+                                            aria-hidden="true"
+                                        />
                                         Default branch
-                                    </TableHead>
-                                    <TableHead class="text-center">
+                                    </span>
+                                </TableHead>
+                                <TableHead class="text-center">
+                                    <span
+                                        class="inline-flex items-center gap-1.5"
+                                    >
+                                        <Link
+                                            class="size-3.5 opacity-70"
+                                            aria-hidden="true"
+                                        />
                                         URL
-                                    </TableHead>
+                                    </span>
+                                </TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {#each repositoriesQuery.isPending ? [{ url: "placeholder", name: "owner/repository", defaultBranch: "main" }] : repositories as repo (repo.url)}
+                                <TableRow>
+                                    <TableCell>
+                                        <span
+                                            class="flex items-center gap-2.5"
+                                        >
+                                            <BookOpen
+                                                class="size-4 shrink-0 text-muted-foreground"
+                                                aria-hidden="true"
+                                            />
+                                            <span class="font-medium">
+                                                {repo.name}
+                                            </span>
+                                        </span>
+                                    </TableCell>
+                                    <TableCell
+                                        class="text-center font-mono text-xs"
+                                    >
+                                        {repo.defaultBranch}
+                                    </TableCell>
+                                    <TableCell
+                                        class="max-w-0 truncate text-center text-muted-foreground"
+                                    >
+                                        {repo.url}
+                                    </TableCell>
                                 </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {#each repositoriesQuery.isPending ? [{ url: "placeholder", name: "owner/repository", defaultBranch: "main" }] : repositories as repo (repo.url)}
-                                    <TableRow>
-                                        <TableCell
-                                            class="font-medium"
-                                        >
-                                            {repo.name}
-                                        </TableCell>
-                                        <TableCell
-                                            class="text-center font-mono text-xs"
-                                        >
-                                            {repo.defaultBranch}
-                                        </TableCell>
-                                        <TableCell
-                                            class="max-w-0 truncate text-center text-muted-foreground"
-                                        >
-                                            {repo.url}
-                                        </TableCell>
-                                    </TableRow>
-                                {:else}
-                                    <TableRow>
-                                        <TableCell
-                                            colspan={3}
-                                            class="text-center text-muted-foreground"
-                                        >
-                                            {connection.provider ===
-                                            "generic"
-                                                ? "No repositories. Edit the connection to add known repository URLs."
-                                                : "No repositories available to this account."}
-                                        </TableCell>
-                                    </TableRow>
-                                {/each}
-                            </TableBody>
-                        </Table>
-                        {#if repositoriesQuery.data?.truncated}
-                            <p
-                                class="border-t border-border p-3 text-xs text-muted-foreground"
-                            >
-                                Partial list returned by the provider;
-                                not all repositories may be shown.
-                            </p>
-                        {/if}
-                    </Skeleton>
-                {/if}
-            </FramePanel>
+                            {:else}
+                                <TableRow>
+                                    <TableCell
+                                        colspan={3}
+                                        class="text-center text-muted-foreground"
+                                    >
+                                        {connection.provider ===
+                                        "generic"
+                                            ? "No repositories. Edit the connection to add known repository URLs."
+                                            : "No repositories available to this account."}
+                                    </TableCell>
+                                </TableRow>
+                            {/each}
+                        </TableBody>
+                    </Table>
+                    {#if repositoriesQuery.data?.truncated}
+                        <p
+                            class="px-3.5 py-2 text-xs text-muted-foreground"
+                        >
+                            Partial list returned by the provider; not
+                            all repositories may be shown.
+                        </p>
+                    {/if}
+                </Skeleton>
+            {/if}
         </Frame>
 
         <Frame>

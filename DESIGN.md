@@ -152,7 +152,26 @@ Use the resource Containers panel as the list recipe. Rows have 12px padding, 12
 
 Status badges remain readable labels, not color-only dots. Healthy uses success styling; unknown uses neutral styling. Default badges are 22px high below `sm` and 18px above, with 14px/12px text. Large badges are 26px/22px with 16px/14px text. Use medium weight, 4px gaps, and `rounded-sm`. Semantic fills are low-opacity (8% light, 16% dark), not saturated blocks. Resource type uses a large secondary badge.
 
-Neither the overview nor Variables is a table. For actual tabular data, reuse the table primitives: 14px text, 40px header, 10px cell padding, dividers, and restrained hover/selected states. Do not impose a fixed body-row height or replace the container list with a table merely to align status labels.
+Neither the overview nor Variables is a table, and the container list stays a list rather than becoming a table just to align status labels.
+
+### Tables
+
+Use `Table variant="card"` for entity and monitoring tables: clusters, machines, builders, repositories, HTTP services, and comparable row-per-record data. It is a single inset card inside the muted Frame: one `rounded-xl border bg-card` surface with the shared one-pixel inset highlight. Place the card table directly after `FrameHeader`; do not wrap it in a `FramePanel` (that would make a card inside a panel). Use an unpadded `FramePanel` only for the loading or empty state that replaces the table.
+
+- **Headers:** 40px high, 14px medium muted text, left aligned unless the column is numeric. Give columns a leading 14px (`size-3.5`) Phosphor icon at `opacity-70` where it helps scanning; action and visually hidden columns have no icon. Use the shared `TableHead` wrapper:
+    ```svelte
+    <TableHead>
+        <span class="inline-flex items-center gap-1.5">
+            <Pulse class="size-3.5 opacity-70" aria-hidden="true" />
+            Status
+        </span>
+    </TableHead>
+    ```
+    Sortable headings keep the icon inside the ghost sort button and use caret icons for sort direction instead of text arrows.
+- **Rows:** 14px text with 12–14px cell padding and hairline horizontal dividers only; no vertical grid lines and no fixed row height. Hover and selected rows use the restrained background tint from `TableRow`. Start the row with a service/cluster/machine icon or the entity's colored marker, followed by a 14px medium name and muted 12px metadata (a second line or inline text). Keep names and metadata in `min-w-0` with truncation.
+- **Cells:** Status is a readable semantic `Badge` with a label (and an icon when useful), never a color-only dot. Numeric columns are right aligned and `tabular-nums`. Sparklines, bars, and meters keep a fixed column width so rows stay aligned. Selection checkboxes, when batch actions exist, lead the row and header in their own column.
+- **Actions:** Trailing row actions use a ghost `icon-sm` ellipsis menu. Keep the trigger visible at rest in muted foreground; do not hide it behind row hover. Give it an accessible label that includes the row name.
+- **Not tables:** Keep the spreadsheet-like `DatabaseGrid`/SQL results, monospace log tables, the latency matrix, and the responsive deployments list in their specialized layouts. Those are data grids, logs, a numeric matrix, and a responsive list, respectively, not card-table records.
 
 ### Code editors
 
@@ -225,6 +244,7 @@ Use the existing Tailwind breakpoints. Let auth pages scroll on short screens; d
 - Shared tokens and components are used consistently.
 - Workspaces use muted Frames with inset FramePanels; ordinary forms use Cards only when a single surface is appropriate.
 - Frame headers, panel insets, row separators, compact badges, and editor gutters match the resource reference rather than approximate nested cards.
+- Card tables use one bordered surface with icon-led headers, hairline row dividers, readable status badges, and always-visible row action menus; they are not wrapped in a second panel.
 - Overview retains its 1:3 desktop column spans and aligned panel tops; Variables retains its compact single-editor toolbar.
 - Editor scrolling stays inside its panel; headings and actions wrap without page-wide overflow. Verify stacked, `xl` full-height, and short-screen layouts.
 - Both `.dark` and light rendering work, including focus, error, disabled, and loading states.

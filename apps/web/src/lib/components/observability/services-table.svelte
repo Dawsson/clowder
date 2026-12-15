@@ -1,5 +1,7 @@
 <script lang="ts">
     import { resourceHref } from "$lib/api/hrefs";
+    import { imageIcon } from "$lib/resources/image-icons";
+    import { Badge } from "$lib/components/ui/badge";
     import { Button } from "$lib/components/ui/button";
     import {
         Frame,
@@ -13,6 +15,7 @@
         MeterIndicator,
         MeterTrack,
     } from "$lib/components/ui/meter";
+    import { Skeleton } from "$lib/components/ui/skeleton";
     import {
         TableBody,
         TableCell,
@@ -20,6 +23,12 @@
         TableHeader,
         TableRow,
     } from "$lib/components/ui/table";
+    import {
+        Tooltip,
+        TooltipPopup,
+        TooltipProvider,
+        TooltipTrigger,
+    } from "$lib/components/ui/tooltip";
     import {
         bandwidth,
         bytes,
@@ -35,6 +44,14 @@
     import ArrowDown from "phosphor-svelte/lib/ArrowDownIcon";
     import ArrowUp from "phosphor-svelte/lib/ArrowUpIcon";
     import ChevronRight from "phosphor-svelte/lib/CaretRightIcon";
+    import CheckCircle from "phosphor-svelte/lib/CheckCircleIcon";
+    import Cpu from "phosphor-svelte/lib/CpuIcon";
+    import Cube from "phosphor-svelte/lib/CubeIcon";
+    import HardDrives from "phosphor-svelte/lib/HardDrivesIcon";
+    import Memory from "phosphor-svelte/lib/MemoryIcon";
+    import Pulse from "phosphor-svelte/lib/PulseIcon";
+    import Stack from "phosphor-svelte/lib/StackIcon";
+    import WarningCircle from "phosphor-svelte/lib/WarningCircleIcon";
     import {
         createTable,
         functionalUpdate,
@@ -51,11 +68,13 @@
 
     let {
         data,
+        loading = false,
         search = $bindable(""),
         expandAll = false,
         hovered = $bindable(""),
     }: {
         data: ServiceRow[];
+        loading?: boolean;
         search?: string;
         expandAll?: boolean;
         hovered?: string;
@@ -63,6 +82,7 @@
 
     const sortColumns = [
         "name",
+        "status",
         "clusterName",
         "machines",
         "cpu",
@@ -143,8 +163,18 @@
     // Keys whose expansion differs from the default, so `expandAll` needs no per-row setup.
     const toggled = new SvelteSet<string>();
 
+    const healthOf = (row: ServiceRow) =>
+        serviceHealth(row, Date.now());
+
+    const levelRank = { error: 0, warning: 1, ok: 2 };
+
     const columns: ColumnDef<ServiceRow>[] = [
         { id: "name", accessorKey: "name", header: "Service" },
+        {
+            id: "status",
+            accessorFn: (row) => levelRank[healthOf(row).level],
+            header: "Status",
+        },
         {
             id: "clusterName",
             accessorKey: "clusterName",
@@ -181,6 +211,17 @@
         },
     ];
 
+    const columnIcons = new Map<string, typeof Cube>([
+        ["name", Cube],
+        ["status", Pulse],
+        ["clusterName", Stack],
+        ["machines", HardDrives],
+        ["cpu", Cpu],
+        ["memory", Memory],
+        ["networkIn", ArrowDown],
+        ["networkOut", ArrowUp],
+    ]);
+
     const showCluster = $derived(
         new Set(data.map((row) => row.clusterId)).size > 1,
     );
@@ -214,11 +255,6 @@
 
         return instance;
     });
-
-    const healthOf = (row: ServiceRow) =>
-        serviceHealth(row, Date.now());
-
-    const levelRank = { error: 0, warning: 1, ok: 2 };
 
     // Problems come first until someone picks their own sort.
     const services = $derived.by(() => {
@@ -260,13 +296,13 @@
         ]),
     );
 
-    const rowHeight = 40;
+    const rowHeight = 56;
 
     // Share flexible tracks across the header and virtual rows, preserving readable minimums.
     const tableGrid = $derived(
         showCluster
-            ? "grid-cols-[minmax(16rem,3fr)_minmax(7rem,1fr)_minmax(8rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)]"
-            : "grid-cols-[minmax(16rem,3fr)_minmax(8rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)]",
+            ? "grid-cols-[minmax(18rem,3fr)_minmax(6.5rem,0.8fr)_minmax(7rem,1fr)_minmax(8rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)]"
+            : "grid-cols-[minmax(18rem,3fr)_minmax(6.5rem,0.8fr)_minmax(8rem,1fr)_minmax(10rem,1fr)_minmax(12rem,1fr)_minmax(7rem,1fr)_minmax(7rem,1fr)]",
     );
 
     const virtualizer = createVirtualizer<
@@ -305,17 +341,23 @@
         else toggled.add(key);
     }
 
-    const dotColors = {
-        ok: "bg-success",
-        warning: "bg-warning",
-        error: "bg-destructive",
-    };
-
     const reasonColors = {
         ok: "text-muted-foreground",
         warning: "text-warning-foreground",
         error: "text-destructive-foreground",
     };
+
+    const statusLabels = {
+        ok: "Running",
+        warning: "Degraded",
+        error: "Unhealthy",
+    };
+
+    const statusVariants = {
+        ok: "success",
+        warning: "warning",
+        error: "error",
+    } as const;
 
     const meterColors = {
         normal: "bg-primary",
@@ -344,13 +386,34 @@
     }
 </script>
 
-{#snippet dot(health: Health)}
-    <span
-        class="size-2 shrink-0 rounded-full {dotColors[health.level]}"
-        role="img"
-        aria-label={health.reason}
+{#snippet entityIcon(src: string | null)}
+    {#if src}
+        <img
+            {src}
+            alt=""
+            aria-hidden="true"
+            class="size-4.5 shrink-0 object-contain"
+        />
+    {:else}
+        <Cube
+            class="size-4.5 shrink-0 text-muted-foreground"
+            aria-hidden="true"
+        />
+    {/if}
+{/snippet}
+
+{#snippet status(health: Health)}
+    <Badge
+        variant={statusVariants[health.level]}
         title={health.reason}
-    ></span>
+    >
+        {#if health.level === "ok"}
+            <CheckCircle aria-hidden="true" />
+        {:else}
+            <WarningCircle aria-hidden="true" />
+        {/if}
+        {statusLabels[health.level]}
+    </Badge>
 {/snippet}
 
 {#snippet meter(
@@ -374,7 +437,7 @@
 
 {#snippet rate(value: number | null)}
     <TableCell
-        class="flex items-center justify-end tabular-nums {value
+        class="flex items-center justify-end px-3.5 py-0 tabular-nums {value
             ? ''
             : 'text-muted-foreground'}"
     >
@@ -384,14 +447,14 @@
 
 {#snippet usage(row: ServiceRow | ContainerRow)}
     <TableCell
-        class="flex items-center justify-end gap-3 tabular-nums"
+        class="flex items-center justify-end gap-3 px-3.5 py-0 tabular-nums"
         title={cpuTitle(row)}
     >
         {@render meter("CPU share", "cpu", row.cpuPercent)}
         <span class="w-14 text-right">{percent(row.cpu)}</span>
     </TableCell>
     <TableCell
-        class="flex items-center justify-end gap-3 tabular-nums"
+        class="flex items-center justify-end gap-3 px-3.5 py-0 tabular-nums"
         title={memoryTitle(row)}
     >
         {@render meter("Memory share", "memory", row.memoryPercent)}
@@ -401,279 +464,445 @@
     {@render rate(row.networkOut)}
 {/snippet}
 
-<Frame class="xl:min-h-0 xl:flex-1">
-    <FrameHeader
-        class="flex-row flex-wrap items-center justify-between gap-3"
-    >
-        <div class="flex items-center gap-3">
-            <FrameTitle>Services</FrameTitle>
-            <span class="text-xs text-muted-foreground">
-                {services.length} services
-            </span>
-            {#if needAttention}<span
-                    class="text-xs text-warning-foreground"
+{#snippet tableHeader()}
+    <TableHeader class="sticky top-0 z-10 grid bg-card">
+        <TableRow class="grid h-10 {tableGrid}">
+            {#each table.getHeaderGroups()[0]?.headers ?? [] as header (header.id)}
+                {@const sorted = header.column.getIsSorted()}
+                {@const numeric = numericColumns.includes(header.id)}
+                {@const Icon = columnIcons.get(header.id)}
+                <TableHead
+                    class="flex h-full min-w-0 items-center px-3.5 {numeric
+                        ? 'justify-end'
+                        : ''}"
+                    title={columnHints.get(header.id)}
+                    aria-sort={sorted === "desc"
+                        ? "descending"
+                        : sorted === "asc"
+                          ? "ascending"
+                          : "none"}
                 >
-                    {needAttention}
-                    {needAttention === 1 ? "needs" : "need"} attention
-                </span>{/if}
-        </div>
-        <Input
-            aria-label="Filter services"
-            placeholder="Filter services…"
-            value={search}
-            oninput={(event) => {
-                search = event.currentTarget.value;
-                viewport?.scrollTo({ top: 0 });
-            }}
-            class="max-w-64"
-        />
-    </FrameHeader>
-    <FramePanel
-        class="overflow-hidden p-0 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col"
-    >
-        {#if missingMetrics}<p
-                class="border-b px-4 py-3 text-sm text-muted-foreground"
-            >
-                No per-service samples are available. Check the
-                cluster's cAdvisor collector and service-label
-                collection. Host charts remain available.
-            </p>{/if}
-        <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the virtualized viewport.) -->
-        <div
-            bind:this={viewport}
-            class="max-h-[60vh] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
-            tabindex="0"
-            role="region"
-            aria-label="Services usage table"
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        class="h-8 px-2 text-sm font-medium text-muted-foreground hover:text-foreground {numeric
+                            ? '-mr-2 flex-row-reverse'
+                            : '-ml-2'}"
+                        onclick={header.column.getToggleSortingHandler()}
+                    >
+                        {#if Icon}
+                            <Icon
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                        {/if}
+                        {header.column.columnDef.header}
+                        {#if sorted === "desc"}
+                            <ArrowDown
+                                class="size-3"
+                                aria-hidden="true"
+                            />
+                        {:else if sorted === "asc"}
+                            <ArrowUp
+                                class="size-3"
+                                aria-hidden="true"
+                            />
+                        {/if}
+                    </Button>
+                </TableHead>
+            {/each}
+        </TableRow>
+    </TableHeader>
+{/snippet}
+
+{#snippet placeholderRow()}
+    <TableRow class="grid h-14 {tableGrid}">
+        <TableCell
+            class="flex min-w-0 items-center gap-2.5 px-3.5 py-0"
         >
-            <table
-                class="grid w-full min-w-[67rem] text-sm"
-                aria-rowcount={lines.length + 1}
+            <Button
+                variant="ghost"
+                size="icon-sm"
+                class="-ml-2 shrink-0"
+                tabindex={-1}
+                aria-hidden="true"
             >
-                <caption class="sr-only">
-                    Current usage per service, problems first,
-                    expandable to its containers. CPU 100% equals one
-                    core.
-                </caption>
-                <TableHeader
-                    class="sticky top-0 z-10 grid bg-background"
+                <ChevronRight class="size-4" />
+            </Button>
+            {@render entityIcon(null)}
+            <div class="min-w-0">
+                <div class="truncate font-medium leading-5">
+                    Service name
+                </div>
+                <div class="mt-0.5 truncate text-xs leading-4">
+                    2/2 running
+                </div>
+            </div>
+        </TableCell>
+        <TableCell class="flex items-center px-3.5 py-0">
+            <Badge variant="success">
+                <CheckCircle aria-hidden="true" />
+                Running
+            </Badge>
+        </TableCell>
+        {#if showCluster}
+            <TableCell
+                class="flex min-w-0 items-center px-3.5 py-0 text-muted-foreground"
+            >
+                <span class="truncate leading-5">cluster</span>
+            </TableCell>
+        {/if}
+        <TableCell
+            class="flex min-w-0 items-center px-3.5 py-0 text-muted-foreground"
+        >
+            <span class="truncate leading-5">machine</span>
+        </TableCell>
+        <TableCell
+            class="flex items-center justify-end gap-3 px-3.5 py-0 tabular-nums"
+        >
+            <span
+                class="block h-1.5 w-12 shrink-0 rounded-full bg-muted"
+            ></span>
+            <span class="w-14 text-right">0.0%</span>
+        </TableCell>
+        <TableCell
+            class="flex items-center justify-end gap-3 px-3.5 py-0 tabular-nums"
+        >
+            <span
+                class="block h-1.5 w-12 shrink-0 rounded-full bg-muted"
+            ></span>
+            <span class="w-20 text-right">0 MiB</span>
+        </TableCell>
+        <TableCell class="flex items-center justify-end px-3.5 py-0">
+            <span class="w-14 text-right">0 B/s</span>
+        </TableCell>
+        <TableCell class="flex items-center justify-end px-3.5 py-0">
+            <span class="w-14 text-right">0 B/s</span>
+        </TableCell>
+    </TableRow>
+{/snippet}
+
+<TooltipProvider delay={100}>
+    <Frame class="xl:min-h-0 xl:flex-1">
+        <FrameHeader
+            class="flex-row flex-wrap items-center justify-between gap-3"
+        >
+            <div class="flex items-center gap-3">
+                <FrameTitle>Services</FrameTitle>
+                {#if loading}
+                    <span
+                        class="flex items-center gap-3"
+                        aria-hidden="true"
+                    >
+                        <span
+                            class="block h-2 w-16 rounded-full bg-foreground/10"
+                        ></span>
+                        <span
+                            class="block h-2 w-20 rounded-full bg-foreground/5"
+                        ></span>
+                    </span>
+                {:else}
+                    <span class="text-xs text-muted-foreground">
+                        {services.length} services
+                    </span>
+                    {#if needAttention}<span
+                            class="text-xs text-warning-foreground"
+                        >
+                            {needAttention}
+                            {needAttention === 1 ? "needs" : "need"} attention
+                        </span>{/if}
+                {/if}
+            </div>
+            <Input
+                aria-label="Filter services"
+                placeholder="Filter services…"
+                value={search}
+                oninput={(event) => {
+                    search = event.currentTarget.value;
+                    viewport?.scrollTo({ top: 0 });
+                }}
+                class="max-w-64"
+            />
+        </FrameHeader>
+        <FramePanel
+            class="overflow-hidden bg-card p-0 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col"
+        >
+            {#if missingMetrics}<p
+                    class="border-b px-4 py-3 text-sm text-muted-foreground"
                 >
-                    <TableRow class="grid h-10 {tableGrid}">
-                        {#each table.getHeaderGroups()[0]?.headers ?? [] as header (header.id)}
-                            {@const sorted =
-                                header.column.getIsSorted()}
-                            {@const numeric = numericColumns.includes(
-                                header.id,
-                            )}
-                            <TableHead
-                                class="flex h-full min-w-0 items-center {numeric
-                                    ? 'justify-end'
-                                    : ''}"
-                                title={columnHints.get(header.id)}
-                                aria-sort={sorted === "desc"
-                                    ? "descending"
-                                    : sorted === "asc"
-                                      ? "ascending"
-                                      : "none"}
-                            >
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    class="h-8 px-2 text-sm font-medium text-muted-foreground hover:text-foreground {numeric
-                                        ? '-mr-2 flex-row-reverse'
-                                        : '-ml-2'}"
-                                    onclick={header.column.getToggleSortingHandler()}
-                                >
-                                    {header.column.columnDef.header}
-                                    {#if sorted === "desc"}
-                                        <ArrowDown class="size-3" />
-                                    {:else if sorted === "asc"}
-                                        <ArrowUp class="size-3" />
-                                    {/if}
-                                </Button>
-                            </TableHead>
-                        {/each}
-                    </TableRow>
-                </TableHeader>
-                <TableBody
-                    class="relative block"
-                    style={`height: ${$virtualizer.getTotalSize()}px`}
+                    No per-service samples are available. Check the
+                    cluster's cAdvisor collector and service-label
+                    collection. Host charts remain available.
+                </p>{/if}
+            {#if loading}
+                <Skeleton
+                    loading
+                    label="Loading services"
+                    class="min-w-[76rem]"
                 >
-                    {#each items as item (item.key)}
-                        {@const line = lines[item.index]}
-                        {#if line?.container}
-                            {@const container = line.container}
-                            {@const health = containerHealth(
-                                container,
-                                Date.now(),
-                            )}
-                            <TableRow
-                                aria-rowindex={item.index + 2}
-                                aria-level={2}
-                                class="absolute inset-x-0 top-0 grid h-10 {tableGrid} bg-muted/30"
-                                style={`transform: translateY(${item.start}px)`}
-                            >
-                                <TableCell
-                                    class="flex min-w-0 items-center gap-2 py-0"
-                                >
-                                    <!-- Lines the dot up with the service's, past its caret. -->
-                                    <span
-                                        class="-ml-2 size-8 shrink-0 sm:size-7"
-                                    ></span>
-                                    {@render dot(health)}
-                                    <div class="min-w-0">
-                                        <div
-                                            class="truncate font-mono text-xs"
-                                            title={container.name}
+                    <table class="grid w-full text-sm">
+                        {@render tableHeader()}
+                        <TableBody class="relative block">
+                            {#each { length: 8 }, index (index)}
+                                {@render placeholderRow()}
+                            {/each}
+                        </TableBody>
+                    </table>
+                </Skeleton>
+            {:else}
+                <!-- svelte-ignore a11y_no_noninteractive_tabindex (Keyboard users need to scroll the virtualized viewport.) -->
+                <div
+                    bind:this={viewport}
+                    class="max-h-[60vh] overflow-auto xl:max-h-none xl:min-h-0 xl:flex-1"
+                    tabindex="0"
+                    role="region"
+                    aria-label="Services usage table"
+                >
+                    <table
+                        class="grid w-full min-w-[76rem] text-sm"
+                        aria-rowcount={lines.length + 1}
+                    >
+                        <caption class="sr-only">
+                            Current usage per service, problems first,
+                            expandable to its containers. CPU 100%
+                            equals one core.
+                        </caption>
+                        {@render tableHeader()}
+                        <TableBody
+                            class="relative block"
+                            style={`height: ${$virtualizer.getTotalSize()}px`}
+                        >
+                            {#each items as item (item.key)}
+                                {@const line = lines[item.index]}
+                                {#if line?.container}
+                                    {@const container =
+                                        line.container}
+                                    {@const health = containerHealth(
+                                        container,
+                                        Date.now(),
+                                    )}
+                                    <TableRow
+                                        aria-rowindex={item.index + 2}
+                                        aria-level={2}
+                                        class="absolute inset-x-0 top-0 grid h-14 {tableGrid} bg-muted/30"
+                                        style={`transform: translateY(${item.start}px)`}
+                                    >
+                                        <TableCell
+                                            class="flex min-w-0 items-center gap-2.5 px-3.5 py-0"
                                         >
-                                            {container.name ||
-                                                container.id.slice(
-                                                    0,
-                                                    12,
-                                                )}
-                                        </div>
-                                        <div
-                                            class="mt-0.5 truncate text-xs {reasonColors[
-                                                health.level
-                                            ]}"
-                                            title={container.startedAt
-                                                ? `Started ${new Date(container.startedAt).toLocaleString()}`
-                                                : undefined}
+                                            <!-- Lines the tile up with the service's, past its caret. -->
+                                            <span
+                                                class="-ml-2 size-8 shrink-0 sm:size-7"
+                                            ></span>
+                                            {@render entityIcon(
+                                                line.service.icon ??
+                                                    imageIcon(
+                                                        container.image,
+                                                    ),
+                                            )}
+                                            <div class="min-w-0">
+                                                <div
+                                                    class="truncate font-mono text-xs leading-4"
+                                                    title={container.name}
+                                                >
+                                                    {container.name ||
+                                                        container.id.slice(
+                                                            0,
+                                                            12,
+                                                        )}
+                                                </div>
+                                                <div
+                                                    class="mt-0.5 truncate text-xs leading-4 {reasonColors[
+                                                        health.level
+                                                    ]}"
+                                                    title={container.startedAt
+                                                        ? `Started ${new Date(container.startedAt).toLocaleString()}`
+                                                        : undefined}
+                                                >
+                                                    {health.reason}
+                                                </div>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell
+                                            class="flex items-center px-3.5 py-0"
                                         >
-                                            {health.reason}
-                                        </div>
-                                    </div>
-                                </TableCell>
-                                {#if showCluster}<TableCell
-                                    ></TableCell>{/if}
-                                <TableCell
-                                    class="flex min-w-0 items-center text-muted-foreground"
-                                    title={container.machineName}
-                                >
-                                    <span class="truncate">
-                                        {container.machineName}
-                                    </span>
-                                </TableCell>
-                                {@render usage(container)}
-                            </TableRow>
-                        {:else if line}
-                            {@const row = line.service}
-                            {@const health = healthOf(row)}
-                            <TableRow
-                                aria-rowindex={item.index + 2}
-                                aria-level={1}
-                                class="absolute inset-x-0 top-0 grid h-10 {tableGrid} {row
-                                    .containers.length
-                                    ? 'cursor-pointer'
-                                    : ''}"
-                                style={`transform: translateY(${item.start}px)`}
-                                onpointerenter={() =>
-                                    (hovered = row.key)}
-                                onpointerleave={() => (hovered = "")}
-                                onclick={() => {
-                                    if (row.containers.length)
-                                        toggle(row.key);
-                                }}
-                            >
-                                <TableCell
-                                    class="flex min-w-0 items-center gap-2 py-0"
-                                >
-                                    <Button
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        class="-ml-2 shrink-0"
-                                        aria-label={`${expanded(row.key) ? "Hide" : "Show"} containers of ${row.name}`}
-                                        aria-expanded={expanded(
-                                            row.key,
-                                        )}
-                                        disabled={!row.containers
-                                            .length}
-                                        onclick={(
-                                            event: MouseEvent,
-                                        ) => {
-                                            event.stopPropagation();
-                                            toggle(row.key);
+                                            {@render status(health)}
+                                        </TableCell>
+                                        {#if showCluster}<TableCell
+                                                class="px-3.5 py-0"
+                                            ></TableCell>{/if}
+                                        <TableCell
+                                            class="flex min-w-0 items-center px-3.5 py-0 text-muted-foreground"
+                                            title={container.machineName}
+                                        >
+                                            <span
+                                                class="truncate leading-5"
+                                            >
+                                                {container.machineName}
+                                            </span>
+                                        </TableCell>
+                                        {@render usage(container)}
+                                    </TableRow>
+                                {:else if line}
+                                    {@const row = line.service}
+                                    {@const health = healthOf(row)}
+                                    <TableRow
+                                        aria-rowindex={item.index + 2}
+                                        aria-level={1}
+                                        class="absolute inset-x-0 top-0 grid h-14 {tableGrid} {row
+                                            .containers.length
+                                            ? 'cursor-pointer'
+                                            : ''}"
+                                        style={`transform: translateY(${item.start}px)`}
+                                        onpointerenter={() =>
+                                            (hovered = row.key)}
+                                        onpointerleave={() =>
+                                            (hovered = "")}
+                                        onclick={() => {
+                                            if (row.containers.length)
+                                                toggle(row.key);
                                         }}
                                     >
-                                        <ChevronRight
-                                            class="size-4 transition-transform {expanded(
-                                                row.key,
-                                            )
-                                                ? 'rotate-90'
-                                                : ''}"
-                                        />
-                                    </Button>
-                                    {@render dot(health)}
-                                    <div class="min-w-0">
-                                        <div
-                                            class="truncate font-medium"
-                                            title={row.name}
+                                        <TableCell
+                                            class="flex min-w-0 items-center gap-2.5 px-3.5 py-0"
                                         >
-                                            {#if row.resource}<a
-                                                    class="underline-offset-4 hover:underline focus-visible:underline"
-                                                    href={resourceHref(
-                                                        row.resource
-                                                            .projectId,
-                                                        row.resource
-                                                            .resourceId,
-                                                    )}
-                                                    onclick={(
-                                                        event,
-                                                    ) =>
-                                                        event.stopPropagation()}
-                                                >
-                                                    {row.name}
-                                                </a>{:else}{row.name}{/if}
-                                        </div>
-                                        {#if health.level !== "ok"}
-                                            <div
-                                                class="mt-0.5 truncate text-xs {reasonColors[
-                                                    health.level
-                                                ]}"
-                                                title={health.reason}
+                                            <Button
+                                                variant="ghost"
+                                                size="icon-sm"
+                                                class="-ml-2 shrink-0"
+                                                aria-label={`${expanded(row.key) ? "Hide" : "Show"} containers of ${row.name}`}
+                                                aria-expanded={expanded(
+                                                    row.key,
+                                                )}
+                                                disabled={!row
+                                                    .containers
+                                                    .length}
+                                                onclick={(
+                                                    event: MouseEvent,
+                                                ) => {
+                                                    event.stopPropagation();
+                                                    toggle(row.key);
+                                                }}
                                             >
-                                                {health.reason}
+                                                <ChevronRight
+                                                    class="size-4 transition-transform {expanded(
+                                                        row.key,
+                                                    )
+                                                        ? 'rotate-90'
+                                                        : ''}"
+                                                />
+                                            </Button>
+                                            {@render entityIcon(
+                                                row.icon ??
+                                                    imageIcon(
+                                                        row
+                                                            .containers[0]
+                                                            ?.image,
+                                                    ),
+                                            )}
+                                            <div class="min-w-0">
+                                                {#if row.resource}
+                                                    <Tooltip>
+                                                        <TooltipTrigger
+                                                            as="a"
+                                                            {...{
+                                                                href: resourceHref(
+                                                                    row
+                                                                        .resource
+                                                                        .projectId,
+                                                                    row
+                                                                        .resource
+                                                                        .resourceId,
+                                                                ),
+                                                            }}
+                                                            class="block truncate font-medium leading-5 underline-offset-4 hover:underline focus-visible:underline"
+                                                            onclick={(
+                                                                event: MouseEvent,
+                                                            ) =>
+                                                                event.stopPropagation()}
+                                                        >
+                                                            {row.name}
+                                                        </TooltipTrigger>
+                                                        <TooltipPopup
+                                                            side="top"
+                                                            sideOffset={6}
+                                                        >
+                                                            Open {row
+                                                                .resource
+                                                                .name} on
+                                                            the canvas
+                                                        </TooltipPopup>
+                                                    </Tooltip>
+                                                {:else}
+                                                    <span
+                                                        class="block truncate font-medium leading-5"
+                                                        title={row.name}
+                                                    >
+                                                        {row.name}
+                                                    </span>
+                                                {/if}
+                                                <div
+                                                    class="mt-0.5 truncate text-xs leading-4 {reasonColors[
+                                                        health.level
+                                                    ]}"
+                                                    title={health.reason}
+                                                >
+                                                    {health.reason}
+                                                </div>
                                             </div>
-                                        {/if}
-                                    </div>
-                                </TableCell>
-                                {#if showCluster}<TableCell
-                                        class="flex min-w-0 items-center text-muted-foreground"
-                                        title={row.clusterName}
-                                    >
-                                        <span class="truncate">
-                                            {row.clusterName}
-                                        </span>
-                                    </TableCell>{/if}
-                                <TableCell
-                                    class="flex min-w-0 items-center text-muted-foreground"
-                                    title={row.machines.join(", ")}
+                                        </TableCell>
+                                        <TableCell
+                                            class="flex items-center px-3.5 py-0"
+                                        >
+                                            {@render status(health)}
+                                        </TableCell>
+                                        {#if showCluster}<TableCell
+                                                class="flex min-w-0 items-center px-3.5 py-0 text-muted-foreground"
+                                                title={row.clusterName}
+                                            >
+                                                <span
+                                                    class="truncate leading-5"
+                                                >
+                                                    {row.clusterName}
+                                                </span>
+                                            </TableCell>{/if}
+                                        <TableCell
+                                            class="flex min-w-0 items-center px-3.5 py-0 text-muted-foreground"
+                                            title={row.machines.join(
+                                                ", ",
+                                            )}
+                                        >
+                                            <span
+                                                class="truncate leading-5"
+                                            >
+                                                {row.machines.length >
+                                                1
+                                                    ? `${row.machines.length} machines`
+                                                    : (row
+                                                          .machines[0] ??
+                                                      "Unscheduled")}
+                                            </span>
+                                        </TableCell>
+                                        {@render usage(row)}
+                                    </TableRow>
+                                {/if}
+                            {/each}
+                            {#if !lines.length}<TableRow
+                                    class="grid h-32 {tableGrid}"
                                 >
-                                    <span class="truncate">
-                                        {row.machines.length > 1
-                                            ? `${row.machines.length} machines`
-                                            : (row.machines[0] ??
-                                              "Unscheduled")}
-                                    </span>
-                                </TableCell>
-                                {@render usage(row)}
-                            </TableRow>
-                        {/if}
-                    {/each}
-                    {#if !lines.length}<TableRow
-                            class="grid h-32 {tableGrid}"
-                        >
-                            <TableCell
-                                colspan={columns.length}
-                                class="col-span-full flex items-center justify-center text-center text-muted-foreground"
-                            >
-                                {search
-                                    ? "No services match your search."
-                                    : "No services for the selected clusters and machines."}
-                            </TableCell>
-                        </TableRow>{/if}
-                </TableBody>
-            </table>
-        </div>
-    </FramePanel>
-</Frame>
+                                    <TableCell
+                                        colspan={columns.length}
+                                        class="col-span-full flex items-center justify-center text-center text-muted-foreground"
+                                    >
+                                        {search
+                                            ? "No services match your search."
+                                            : "No services for the selected clusters and machines."}
+                                    </TableCell>
+                                </TableRow>{/if}
+                        </TableBody>
+                    </table>
+                </div>
+            {/if}
+        </FramePanel>
+    </Frame>
+</TooltipProvider>

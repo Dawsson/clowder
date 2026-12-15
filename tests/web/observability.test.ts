@@ -75,7 +75,7 @@ const healthCluster = (containers: ObservabilityContainer[]): ClusterData => ({
     step: 15,
     unavailable: [],
     machines: [],
-    services: [{ id: "web", name: "Web", resource: null, containers }],
+    services: [{ id: "web", name: "Web", resource: null, icon: null, containers }],
     metrics: {},
 });
 
@@ -161,6 +161,7 @@ it("detects Postgres metrics from a Postgres server and postgres-exporter in any
             id: `s${index}`,
             name: `service-${index}`,
             resource: null,
+            icon: null,
             containers: [container({ image })],
         }));
 
@@ -265,7 +266,9 @@ it("keeps machine and service identities cluster-scoped and CPU above 100%, with
         step: 15,
         unavailable: [],
         machines: [{ id: "node", name: "Node", state: "Up" }],
-        services: [{ id: "web", name: "Web", resource: null, containers: [container({})] }],
+        services: [
+            { id: "web", name: "Web", resource: null, icon: null, containers: [container({})] },
+        ],
         metrics: {
             serviceCpu: [
                 {
@@ -360,6 +363,7 @@ it("combines a service's containers across machines and keeps each container's o
                 id: "web",
                 name: "Web",
                 resource: null,
+                icon: null,
                 containers: [
                     container({ restarts: 2, memoryLimit: 1000 }),
                     container({
@@ -645,6 +649,7 @@ it("detects MySQL metrics from a MySQL or MariaDB server and mysqld-exporter in 
             id: `s${index}`,
             name: `service-${index}`,
             resource: null,
+            icon: null,
             containers: [container({ image })],
         }));
 

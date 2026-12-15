@@ -386,7 +386,9 @@ export type ObservabilityContainer = {
 export type ObservabilityService = {
     id: string;
     name: string;
-    resource: { projectId: string; resourceId: string } | null;
+    resource: { projectId: string; resourceId: string; name: string } | null;
+    /** Resolved group or resource icon URL; null when neither has one. */
+    icon: string | null;
     containers: ObservabilityContainer[];
 };
 

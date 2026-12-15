@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { appSecret } from "@clowder/config/env";
 import { ORPCError } from "@orpc/server";
 import { currentWindow, swr } from "@clowder/cache";
@@ -8,6 +9,7 @@ import {
     clusters,
     kubernetesClusters,
     projects,
+    resourceGroups,
     resources,
 } from "@clowder/db/schema/index";
 import { kubernetesClient, type KubernetesClient } from "@clowder/kubernetes/client";
@@ -686,6 +688,27 @@ function podContainer(pod: Pod): ObservabilityContainer {
     };
 }
 
+/**
+ * Uploaded icons are data URLs; serve them from the versioned icon route instead of repeating
+ * them in every response. Groups win over their resources' own icons.
+ */
+function iconUrl(
+    id: string,
+    icon: string | null,
+    groupId: string | null = null,
+    groupIcon: string | null = null,
+) {
+    const [owner, value] = groupIcon ? [groupId ?? id, groupIcon] : [id, icon];
+
+    if (!value) return null;
+
+    if (!value.startsWith("data:")) return value;
+
+    const version = createHash("md5").update(value).digest("hex").slice(0, 12);
+
+    return `/resource-icons/${owner}?v=${version}`;
+}
+
 /** On Kubernetes, each manifests resource is a service and its pods are its containers. */
 async function kubernetesServices(
     db: Database,
@@ -693,9 +716,17 @@ async function kubernetesServices(
     kubernetes: KubernetesClient,
 ): Promise<ObservabilityService[]> {
     const rows = await db
-        .select({ id: resources.id, name: resources.name, projectId: resources.projectId })
+        .select({
+            id: resources.id,
+            name: resources.name,
+            projectId: resources.projectId,
+            icon: resources.icon,
+            groupId: resources.groupId,
+            groupIcon: resourceGroups.icon,
+        })
         .from(resources)
         .innerJoin(projects, eq(projects.id, resources.projectId))
+        .leftJoin(resourceGroups, eq(resourceGroups.id, resources.groupId))
         .where(and(eq(projects.clusterId, cluster.id), eq(resources.type, "manifests")))
         .orderBy(asc(resources.name));
 
@@ -717,7 +748,8 @@ async function kubernetesServices(
     return rows.map((row) => ({
         id: row.id,
         name: row.name,
-        resource: { projectId: row.projectId, resourceId: row.id },
+        resource: { projectId: row.projectId, resourceId: row.id, name: row.name },
+        icon: iconUrl(row.id, row.icon, row.groupId, row.groupIcon),
         containers: pods
             .filter((pod) => pod.metadata.labels?.[RESOURCE_LABEL] === row.id)
             .map(podContainer)
@@ -785,13 +817,24 @@ export const observabilityRouter = {
                     const [services, resourceList] = await Promise.all([
                         ucServices(cluster, sidecarOf(target)),
                         db
-                            .select(getTableColumns(resources))
+                            .select({
+                                ...getTableColumns(resources),
+                                groupIcon: resourceGroups.icon,
+                            })
                             .from(resources)
                             .innerJoin(projects, eq(projects.id, resources.projectId))
+                            .leftJoin(resourceGroups, eq(resourceGroups.id, resources.groupId))
                             .where(and(eq(projects.clusterId, cluster.id))),
                     ]);
 
-                    const links = new Map<string, ObservabilityService["resource"]>();
+                    type ServiceLink = {
+                        projectId: string;
+                        resourceId: string;
+                        name: string;
+                        icon: string | null;
+                    };
+
+                    const links = new Map<string, ServiceLink | null>();
 
                     for (const resource of resourceList) {
                         if (!resource.spec) continue;
@@ -808,6 +851,13 @@ export const observabilityRouter = {
                                         : {
                                               projectId: resource.projectId,
                                               resourceId: resource.id,
+                                              name: resource.name,
+                                              icon: iconUrl(
+                                                  resource.id,
+                                                  resource.icon,
+                                                  resource.groupId,
+                                                  resource.groupIcon,
+                                              ),
                                           },
                                 );
                         } catch {
@@ -815,32 +865,55 @@ export const observabilityRouter = {
                         }
                     }
 
-                    if (cluster.monitoringResource && cluster.monitoringProject)
+                    if (cluster.monitoringResource && cluster.monitoringProject) {
+                        const monitoring = resourceList.find(
+                            (resource) => resource.id === cluster.monitoringResource,
+                        );
+
                         for (const name of [GREPTIME_SERVICE, ALLOY_SERVICE])
                             links.set(name, {
                                 projectId: cluster.monitoringProject,
                                 resourceId: cluster.monitoringResource,
+                                name: monitoring?.name ?? "Monitoring",
+                                icon: monitoring
+                                    ? iconUrl(
+                                          monitoring.id,
+                                          monitoring.icon,
+                                          monitoring.groupId,
+                                          monitoring.groupIcon,
+                                      )
+                                    : null,
                             });
+                    }
 
                     return services.items
-                        .map((service) => ({
-                            id: service.id,
-                            name: service.name,
-                            resource: links.get(service.name) ?? null,
-                            containers: service.containers
-                                .map((item) =>
-                                    toContainer(
-                                        item.machineId,
-                                        item.machineName,
-                                        v.parse(containerInspect, item.container),
+                        .map((service) => {
+                            const link = links.get(service.name) ?? null;
+
+                            return {
+                                id: service.id,
+                                name: service.name,
+                                resource: link && {
+                                    projectId: link.projectId,
+                                    resourceId: link.resourceId,
+                                    name: link.name,
+                                },
+                                icon: link?.icon ?? null,
+                                containers: service.containers
+                                    .map((item) =>
+                                        toContainer(
+                                            item.machineId,
+                                            item.machineName,
+                                            v.parse(containerInspect, item.container),
+                                        ),
+                                    )
+                                    .sort(
+                                        (a, b) =>
+                                            a.machineName.localeCompare(b.machineName) ||
+                                            a.name.localeCompare(b.name),
                                     ),
-                                )
-                                .sort(
-                                    (a, b) =>
-                                        a.machineName.localeCompare(b.machineName) ||
-                                        a.name.localeCompare(b.name),
-                                ),
-                        }))
+                            };
+                        })
                         .sort((a, b) => a.name.localeCompare(b.name));
                 },
             ),
