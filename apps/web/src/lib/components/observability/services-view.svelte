@@ -22,7 +22,7 @@
         FrameTitle,
     } from "$lib/components/ui/frame";
     import { Input } from "$lib/components/ui/input";
-    import { Skeleton } from "$lib/components/ui/skeleton";
+    import ChartSkeleton from "./chart-skeleton.svelte";
 
     let {
         services,
@@ -59,11 +59,7 @@
             </FrameHeader>
             <FramePanel class="flex min-w-0 flex-1 flex-col p-4">
                 {#if loading}
-                    <Skeleton loading label="Loading service metrics">
-                        <div skullet-block class="h-40 sm:h-48">
-                            Loading chart
-                        </div>
-                    </Skeleton>
+                    <ChartSkeleton label="Loading service metrics" />
                 {:else}
                     <MetricChart
                         series={chart.series}

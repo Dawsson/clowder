@@ -42,7 +42,7 @@
         SelectTrigger,
         SelectValue,
     } from "$lib/components/ui/select";
-    import { Skeleton } from "$lib/components/ui/skeleton";
+    import ChartSkeleton from "./chart-skeleton.svelte";
     import {
         ToggleGroup,
         ToggleGroupItem,
@@ -698,30 +698,26 @@
             </AlertDescription>
         </Alert>{/if}
     {#if list.isPending || pending}
-        <Skeleton loading label={`Loading ${title} metrics`}>
-            <div class="grid gap-4 lg:grid-cols-2">
-                {#each loadingTitles[view] as heading, index (heading)}
-                    <Frame
-                        class={index === 0 ||
-                        heading === "CPU per machine"
-                            ? "min-w-0 lg:col-span-2"
-                            : "min-w-0"}
-                    >
-                        <FrameHeader>
-                            <FrameTitle>{heading}</FrameTitle>
-                        </FrameHeader>
-                        <FramePanel class="min-w-0 p-4">
-                            <div
-                                skullet-block
-                                class="h-40 min-w-0 w-full sm:h-48"
-                            >
-                                Loading chart
-                            </div>
-                        </FramePanel>
-                    </Frame>
-                {/each}
-            </div>
-        </Skeleton>
+        <div class="grid gap-4 lg:grid-cols-2">
+            {#each loadingTitles[view] as heading, index (heading)}
+                <Frame
+                    class={index === 0 ||
+                    heading === "CPU per machine"
+                        ? "min-w-0 lg:col-span-2"
+                        : "min-w-0"}
+                >
+                    <FrameHeader>
+                        <FrameTitle>{heading}</FrameTitle>
+                    </FrameHeader>
+                    <FramePanel class="min-w-0 p-4">
+                        <ChartSkeleton
+                            label={`Loading ${heading}`}
+                            legend={view === "machines"}
+                        />
+                    </FramePanel>
+                </Frame>
+            {/each}
+        </div>
     {/if}
     {#each unmonitoredSelection as cluster (cluster.id)}
         <Alert variant="warning">

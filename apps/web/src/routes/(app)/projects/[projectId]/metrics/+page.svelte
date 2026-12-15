@@ -23,7 +23,7 @@
         FramePanel,
         FrameTitle,
     } from "$lib/components/ui/frame";
-    import { Skeleton } from "$lib/components/ui/skeleton";
+    import ChartSkeleton from "$lib/components/observability/chart-skeleton.svelte";
     import {
         assembleCluster,
         bandwidth,
@@ -227,19 +227,26 @@
             </AlertDescription>
         </Alert>{/if}
     {#if pending}
-        <Skeleton loading label="Loading project observability">
-            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                {#each charts as chart (chart.title)}<Frame>
-                        <FrameHeader>
-                            <FrameTitle>{chart.title}</FrameTitle>
-                        </FrameHeader><FramePanel>
-                            <div skullet-block class="h-40 sm:h-48">
-                                Loading chart
-                            </div>
-                        </FramePanel>
-                    </Frame>{/each}
-            </div>
-        </Skeleton>
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {#each charts as chart (chart.title)}
+                <Frame class="min-w-0">
+                    <FrameHeader
+                        class="flex-row items-center justify-between gap-2"
+                    >
+                        <FrameTitle>{chart.title}</FrameTitle>
+                        <span
+                            class="h-4 w-12 rounded-full bg-foreground/10"
+                            aria-hidden="true"
+                        ></span>
+                    </FrameHeader>
+                    <FramePanel class="min-w-0 p-4">
+                        <ChartSkeleton
+                            label={`Loading ${chart.title}`}
+                        />
+                    </FramePanel>
+                </Frame>
+            {/each}
+        </div>
     {:else if !serviceIds.length}
         <Empty>
             <EmptyHeader>

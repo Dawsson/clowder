@@ -16,7 +16,7 @@
         type MetricUnit,
     } from "$lib/observability";
     import CanvasChart from "./canvas-chart.svelte";
-    import { Skeleton } from "$lib/components/ui/skeleton";
+    import ChartSkeleton from "./chart-skeleton.svelte";
     import { metricChartSync } from "./chart-sync";
     import {
         areaY,
@@ -579,11 +579,12 @@
         {/if}
     {/if}
 {:else if loading}
-    <Skeleton loading label="Loading chart">
-        <div class={compact ? compactClass : "h-40 sm:h-48"}>
-            Loading chart
-        </div>
-    </Skeleton>
+    <ChartSkeleton
+        label="Loading chart"
+        {compact}
+        {legend}
+        class={compact ? compactClass : undefined}
+    />
 {:else}
     <div
         class={compact
