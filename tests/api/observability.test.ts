@@ -369,7 +369,7 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
     const metric = (name: MetricName, range: ObservabilityRange, ctx = context) =>
         call(
             observabilityRouter.getObservabilityMetric,
-            // The services table draws CPU as a sparkline, so it asks for fewer points.
+            // Service metrics without a scope return only the latest sample; the rest keep chart points.
             { clusterId, name, range, points: name === "serviceCpu" ? 24 : 120 },
             { context: ctx },
         );
@@ -423,7 +423,7 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
         ).toBe(true);
     }
 
-    expect(result.metrics.serviceCpu?.[0]?.points.length).toBeLessThanOrEqual(25);
+    expect(result.metrics.serviceCpu?.[0]?.points).toHaveLength(1);
     expect(result.metrics.serviceCpu?.[0]?.container).toBe("web-1");
     expect(result.services).toMatchObject([
         {
@@ -487,6 +487,12 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
     expect((await metric("memoryTotal", range)).series[0]?.values).toHaveLength(31);
     await expect(scoped(["other-id"])).resolves.toMatchObject({ series: [] });
     await expect(scoped(['web-id"}) or vector(1'])).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    // Latest-only service samples are cached per scrape, never returning a stale end.
+    vi.mocked(Date.now).mockReturnValue((end + 30) * 1000);
+    expect((await metric("serviceCpu", "1h")).end).toBe(end + 30);
+    vi.mocked(Date.now).mockReturnValue((end + 60) * 1000);
+    expect((await metric("serviceCpu", "1h")).end).toBe(end + 60);
 
     const before = fetch.mock.calls.length;
     await expect(
