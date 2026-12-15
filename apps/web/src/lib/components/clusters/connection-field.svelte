@@ -15,10 +15,12 @@
         label,
         value,
         secret = false,
+        hideTitle = false,
     }: {
         label: string;
         value: string;
         secret?: boolean;
+        hideTitle?: boolean;
     } = $props();
 
     const id = $props.id();
@@ -57,7 +59,7 @@
 </script>
 
 <Field>
-    <Label for={id}>{label}</Label>
+    <Label class={hideTitle ? "hidden" : ""} for={id}>{label}</Label>
     <InputGroup>
         <!-- An input drops newlines, so selecting and copying a script by hand would break it. -->
         {#if value.includes("\n")}
