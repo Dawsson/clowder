@@ -9,6 +9,7 @@ import {
 } from "../../apps/web/src/lib/observability/http";
 import {
     mergeWindow,
+    sliceWindow,
     type StoredSeries,
 } from "../../apps/web/src/lib/observability/metric-store.svelte";
 import type { PackedMetricSeries } from "../../packages/api/src/observability";
@@ -21,6 +22,49 @@ const packed = (labels: Partial<PackedMetricSeries>, start: number, values: (num
     ...labels,
     start,
     values,
+});
+
+it("slices a custom subrange from stored coverage instead of fetching again", () => {
+    const slot = {
+        slot: "s",
+        start: 0,
+        end: 3600,
+        step: 30,
+        status: "ok" as const,
+        range: "1h",
+        local: new Set<string>(),
+        updatedAt: 0,
+    };
+
+    const request = {
+        clusterId: "c",
+        name: "cpu" as const,
+        range: { from: 600, to: 900 },
+        interval: 15,
+    };
+
+    expect(sliceWindow(request, slot, 3600)).toEqual({
+        slot: "s",
+        start: 600,
+        end: 900,
+        step: 30,
+        status: "ok",
+    });
+
+    // Once a range has been sliced locally, a later refetch of that same range hits the network.
+    slot.local.add("[600,900]");
+    expect(sliceWindow(request, slot, 3600)).toBeNull();
+
+    // Expanding outside coverage, or a grid too coarse for the span, fetches the server window.
+    expect(sliceWindow({ ...request, range: { from: 0, to: 3600 } }, slot, 3600)).not.toBeNull();
+    expect(sliceWindow({ ...request, range: { from: -1, to: 900 } }, slot, 3600)).toBeNull();
+    expect(
+        sliceWindow(
+            { ...request, range: { from: 600, to: 900 } },
+            { ...slot, step: 3600, local: new Set() },
+            3600,
+        ),
+    ).toBeNull();
 });
 
 it("folds a fetched tail into the stored window, pruning what fell out of it", () => {
