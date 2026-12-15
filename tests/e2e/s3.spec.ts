@@ -118,11 +118,13 @@ async function shownCredentials(page: Page, path: string) {
         await page.getByRole("button", { name: `Show ${name}` }).click();
         await expect(page.getByRole("button", { name: `Hide ${name}` })).toBeVisible();
 
-        return page
+        const value = await page
             .getByRole("listitem")
             .filter({ hasText: name })
-            .locator("span[title]")
-            .getAttribute("title");
+            .locator('[data-slot="variable-value"]')
+            .textContent();
+
+        return value?.trim();
     }
 
     return {

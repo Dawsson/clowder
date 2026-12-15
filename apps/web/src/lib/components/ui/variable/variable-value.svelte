@@ -26,12 +26,15 @@
 <div class="flex min-w-0 items-center gap-2">
     {#if visible}
         <span
+            data-slot="variable-value"
             class="min-w-0 rounded-md border bg-background px-2 py-1 font-mono text-sm break-all whitespace-pre-wrap"
         >
             {value || "(empty)"}
         </span>
     {:else}
-        <span class="font-mono text-sm">*******</span>
+        <span data-slot="variable-value" class="font-mono text-sm">
+            *******
+        </span>
     {/if}
     <span class="flex shrink-0">
         <Button
