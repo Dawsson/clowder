@@ -69,6 +69,12 @@
         type MetricRequest,
     } from "$lib/observability/metric-store.svelte";
     import ChevronDown from "phosphor-svelte/lib/CaretDownIcon";
+    import ChartBar from "phosphor-svelte/lib/ChartBarIcon";
+    import ChartLine from "phosphor-svelte/lib/ChartLineIcon";
+    import Cube from "phosphor-svelte/lib/CubeIcon";
+    import Database from "phosphor-svelte/lib/DatabaseIcon";
+    import Timer from "phosphor-svelte/lib/TimerIcon";
+    import WarningCircle from "phosphor-svelte/lib/WarningCircleIcon";
     import {
         httpTrafficMetricNames,
         type HttpBreakdown as Breakdown,
@@ -1039,137 +1045,179 @@
             <FrameHeader>
                 <FrameTitle>Services</FrameTitle>
             </FrameHeader>
-            <FramePanel class="min-w-0 overflow-x-auto p-0">
-                {#if chartsLoading && !rows.length}
+            {#if chartsLoading && !rows.length}
+                <FramePanel class="min-w-0 p-0">
                     <Skeleton loading label="Loading services">
                         <div skullet-block class="h-48">
                             Loading services
                         </div>
                     </Skeleton>
-                {:else}
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Service</TableHead>
-                                <TableHead class="text-right">
-                                    Requests
-                                </TableHead>
-                                <TableHead class="w-28">
-                                    <span class="sr-only">
-                                        Requests over time
-                                    </span>
-                                </TableHead>
-                                <TableHead class="text-right">
-                                    5xx
-                                </TableHead>
-                                <TableHead class="text-right">
-                                    P95
-                                </TableHead>
-                                <TableHead class="text-right">
-                                    Data served
-                                </TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {#each rows as row (row.key)}
-                                {@const active =
-                                    serviceFilter.includes(
-                                        row.serviceId,
-                                    )}
-                                <TableRow
-                                    data-state={active
-                                        ? "selected"
-                                        : undefined}
-                                    style={`opacity: ${hovered && hovered !== row.key ? 0.5 : 1}`}
-                                    onpointerenter={() =>
-                                        (hovered = row.key)}
-                                    onpointerleave={() =>
-                                        (hovered = "")}
+                </FramePanel>
+            {:else}
+                <Table variant="card">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>
+                                <span
+                                    class="inline-flex items-center gap-1.5"
                                 >
-                                    <TableCell class="max-w-80">
-                                        <button
-                                            type="button"
-                                            class="flex min-w-0 items-center gap-2 text-left"
-                                            aria-pressed={active}
-                                            title={active
-                                                ? "Remove from the filter"
-                                                : "Filter the page to this service"}
-                                            onclick={() =>
-                                                toggleService(
-                                                    row.serviceId,
-                                                )}
-                                        >
-                                            <span
-                                                class="size-2 shrink-0 rounded-full"
-                                                style:background={row.color}
-                                                aria-hidden="true"
-                                            ></span>
-                                            <span class="min-w-0">
-                                                <span
-                                                    class="block truncate font-medium"
-                                                >
-                                                    {multiCluster
-                                                        ? `${row.cluster.name} / ${row.name}`
-                                                        : row.name}
-                                                </span>
-                                                <span
-                                                    class="block truncate text-xs text-muted-foreground"
-                                                >
-                                                    {row.hosts.join(
-                                                        ", ",
-                                                    )}
-                                                </span>
-                                            </span>
-                                        </button>
-                                    </TableCell>
-                                    <TableCell
-                                        class="text-right tabular-nums"
-                                    >
-                                        {count(row.requests)}
-                                    </TableCell>
-                                    <TableCell class="w-28">
-                                        <MetricChart
-                                            compact
-                                            class="h-6 w-24"
-                                            series={requestCharts.filter(
-                                                (series) =>
-                                                    series.machineKey ===
-                                                    row.key,
+                                    <Cube
+                                        class="size-3.5 opacity-70"
+                                        aria-hidden="true"
+                                    />
+                                    Service
+                                </span>
+                            </TableHead>
+                            <TableHead class="text-right">
+                                <span
+                                    class="inline-flex items-center gap-1.5"
+                                >
+                                    <ChartLine
+                                        class="size-3.5 opacity-70"
+                                        aria-hidden="true"
+                                    />
+                                    Requests
+                                </span>
+                            </TableHead>
+                            <TableHead class="w-28">
+                                <span class="sr-only">
+                                    Requests over time
+                                </span>
+                                <ChartBar
+                                    class="size-3.5 opacity-70"
+                                    aria-hidden="true"
+                                />
+                            </TableHead>
+                            <TableHead class="text-right">
+                                <span
+                                    class="inline-flex items-center gap-1.5"
+                                >
+                                    <WarningCircle
+                                        class="size-3.5 opacity-70"
+                                        aria-hidden="true"
+                                    />
+                                    5xx
+                                </span>
+                            </TableHead>
+                            <TableHead class="text-right">
+                                <span
+                                    class="inline-flex items-center gap-1.5"
+                                >
+                                    <Timer
+                                        class="size-3.5 opacity-70"
+                                        aria-hidden="true"
+                                    />
+                                    P95
+                                </span>
+                            </TableHead>
+                            <TableHead class="text-right">
+                                <span
+                                    class="inline-flex items-center gap-1.5"
+                                >
+                                    <Database
+                                        class="size-3.5 opacity-70"
+                                        aria-hidden="true"
+                                    />
+                                    Data served
+                                </span>
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {#each rows as row (row.key)}
+                            {@const active = serviceFilter.includes(
+                                row.serviceId,
+                            )}
+                            <TableRow
+                                data-state={active
+                                    ? "selected"
+                                    : undefined}
+                                style={`opacity: ${hovered && hovered !== row.key ? 0.5 : 1}`}
+                                onpointerenter={() =>
+                                    (hovered = row.key)}
+                                onpointerleave={() => (hovered = "")}
+                            >
+                                <TableCell class="max-w-80">
+                                    <button
+                                        type="button"
+                                        class="flex min-w-0 items-center gap-2 text-left"
+                                        aria-pressed={active}
+                                        title={active
+                                            ? "Remove from the filter"
+                                            : "Filter the page to this service"}
+                                        onclick={() =>
+                                            toggleService(
+                                                row.serviceId,
                                             )}
-                                            unit="requests"
-                                            {start}
-                                            {end}
-                                            loading={chartsLoading}
-                                        />
-                                    </TableCell>
-                                    <TableCell
-                                        class="text-right tabular-nums {row.errors
-                                            ? 'text-destructive-foreground'
-                                            : 'text-muted-foreground'}"
                                     >
-                                        {row.requests
-                                            ? percent(
-                                                  (100 * row.errors) /
-                                                      row.requests,
-                                              )
-                                            : "—"}
-                                    </TableCell>
-                                    <TableCell
-                                        class="text-right tabular-nums"
-                                    >
-                                        {duration(row.latency)}
-                                    </TableCell>
-                                    <TableCell
-                                        class="text-right tabular-nums"
-                                    >
-                                        {bytes(row.bytes)}
-                                    </TableCell>
-                                </TableRow>
-                            {/each}
-                        </TableBody>
-                    </Table>
-                {/if}
-            </FramePanel>
+                                        <span
+                                            class="size-2 shrink-0 rounded-full"
+                                            style:background={row.color}
+                                            aria-hidden="true"
+                                        ></span>
+                                        <span class="min-w-0">
+                                            <span
+                                                class="block truncate font-medium"
+                                            >
+                                                {multiCluster
+                                                    ? `${row.cluster.name} / ${row.name}`
+                                                    : row.name}
+                                            </span>
+                                            <span
+                                                class="block truncate text-xs text-muted-foreground"
+                                            >
+                                                {row.hosts.join(", ")}
+                                            </span>
+                                        </span>
+                                    </button>
+                                </TableCell>
+                                <TableCell
+                                    class="text-right tabular-nums"
+                                >
+                                    {count(row.requests)}
+                                </TableCell>
+                                <TableCell class="w-28">
+                                    <MetricChart
+                                        compact
+                                        class="h-6 w-24"
+                                        series={requestCharts.filter(
+                                            (series) =>
+                                                series.machineKey ===
+                                                row.key,
+                                        )}
+                                        unit="requests"
+                                        {start}
+                                        {end}
+                                        loading={chartsLoading}
+                                    />
+                                </TableCell>
+                                <TableCell
+                                    class="text-right tabular-nums {row.errors
+                                        ? 'text-destructive-foreground'
+                                        : 'text-muted-foreground'}"
+                                >
+                                    {row.requests
+                                        ? percent(
+                                              (100 * row.errors) /
+                                                  row.requests,
+                                          )
+                                        : "—"}
+                                </TableCell>
+                                <TableCell
+                                    class="text-right tabular-nums"
+                                >
+                                    {duration(row.latency)}
+                                </TableCell>
+                                <TableCell
+                                    class="text-right tabular-nums"
+                                >
+                                    {bytes(row.bytes)}
+                                </TableCell>
+                            </TableRow>
+                        {/each}
+                    </TableBody>
+                </Table>
+            {/if}
         </Frame>
     {/if}
 </div>

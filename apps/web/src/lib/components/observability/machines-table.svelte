@@ -3,7 +3,6 @@
     import {
         Frame,
         FrameHeader,
-        FramePanel,
         FrameTitle,
     } from "$lib/components/ui/frame";
     import {
@@ -32,6 +31,15 @@
         type UsageAmount,
     } from "$lib/observability";
     import { usageDisplay } from "$lib/observability/usage-display.svelte";
+    import ArrowDown from "phosphor-svelte/lib/ArrowDownIcon";
+    import ArrowsDownUp from "phosphor-svelte/lib/ArrowsDownUpIcon";
+    import ArrowUp from "phosphor-svelte/lib/ArrowUpIcon";
+    import Cpu from "phosphor-svelte/lib/CpuIcon";
+    import Download from "phosphor-svelte/lib/DownloadIcon";
+    import HardDrive from "phosphor-svelte/lib/HardDriveIcon";
+    import HardDrives from "phosphor-svelte/lib/HardDrivesIcon";
+    import Memory from "phosphor-svelte/lib/MemoryIcon";
+    import Upload from "phosphor-svelte/lib/UploadIcon";
     import { parseAsString, useQueryState } from "nuqs-svelte";
 
     let {
@@ -69,42 +77,55 @@
     const columns: {
         id: string;
         label: string;
+        icon: typeof Cpu;
         value: (row: Row) => string | number | null;
     }[] = [
-        { id: "name", label: "Machine", value: (row) => row.label },
+        {
+            id: "name",
+            label: "Machine",
+            icon: HardDrives,
+            value: (row) => row.label,
+        },
         {
             id: "cpu",
             label: "CPU",
+            icon: Cpu,
             value: (row) => usageValue(row.cpu),
         },
         {
             id: "memory",
             label: "Memory",
+            icon: Memory,
             value: (row) => usageValue(row.memory),
         },
         {
             id: "disk",
             label: "Disk",
+            icon: HardDrive,
             value: (row) => usageValue(row.disk),
         },
         {
             id: "networkIn",
             label: "Network ↓",
+            icon: ArrowDown,
             value: (row) => row.networkIn,
         },
         {
             id: "networkOut",
             label: "Network ↑",
+            icon: ArrowUp,
             value: (row) => row.networkOut,
         },
         {
             id: "diskRead",
             label: "Disk read",
+            icon: Download,
             value: (row) => row.diskRead,
         },
         {
             id: "diskWrite",
             label: "Disk write",
+            icon: Upload,
             value: (row) => row.diskWrite,
         },
     ];
@@ -185,123 +206,144 @@
 
 <Frame class="min-w-0">
     <FrameHeader><FrameTitle>Machines</FrameTitle></FrameHeader>
-    <FramePanel class="min-w-0 p-4">
-        <Skeleton {loading} label="Loading machines">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        {#each columns as column, index (column.id)}
-                            <TableHead
-                                class={index ? "text-center" : ""}
-                                aria-sort={sortId === column.id
-                                    ? descending
-                                        ? "descending"
-                                        : "ascending"
-                                    : "none"}
+    <Skeleton {loading} label="Loading machines">
+        <Table variant="card">
+            <TableHeader>
+                <TableRow>
+                    {#each columns as column, index (column.id)}
+                        {@const Icon = column.icon}
+                        <TableHead
+                            class={index ? "text-center" : ""}
+                            aria-sort={sortId === column.id
+                                ? descending
+                                    ? "descending"
+                                    : "ascending"
+                                : "none"}
+                        >
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                class="h-8 px-2 text-sm font-medium text-muted-foreground hover:text-foreground {index
+                                    ? ''
+                                    : '-ml-2'}"
+                                onclick={() => toggleSort(column.id)}
                             >
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    class="h-8 px-2 text-sm font-medium text-muted-foreground hover:text-foreground {index
-                                        ? ''
-                                        : '-ml-2'}"
-                                    onclick={() =>
-                                        toggleSort(column.id)}
-                                >
-                                    {column.label}
-                                    {sortId === column.id
-                                        ? descending
-                                            ? "↓"
-                                            : "↑"
-                                        : "↕"}
-                                </Button>
-                            </TableHead>
+                                <Icon
+                                    class="size-3.5 opacity-70"
+                                    aria-hidden="true"
+                                />
+                                {column.label}
+                                {#if sortId === column.id}
+                                    {#if descending}
+                                        <ArrowDown
+                                            class="size-3"
+                                            aria-hidden="true"
+                                        />
+                                    {:else}
+                                        <ArrowUp
+                                            class="size-3"
+                                            aria-hidden="true"
+                                        />
+                                    {/if}
+                                {:else}
+                                    <ArrowsDownUp
+                                        class="size-3 opacity-50"
+                                        aria-hidden="true"
+                                    />
+                                {/if}
+                            </Button>
+                        </TableHead>
+                    {/each}
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {#each rows as row (row.item.key)}
+                    <TableRow
+                        class={[
+                            "cursor-pointer",
+                            machine === row.item.key && "bg-muted",
+                        ]}
+                        onclick={() =>
+                            (machine =
+                                machine === row.item.key
+                                    ? ""
+                                    : row.item.key)}
+                        onpointerenter={() =>
+                            (hoveredMachine = row.item.key)}
+                        onpointerleave={() => (hoveredMachine = "")}
+                    >
+                        <TableCell>
+                            <!-- The row handles the click; this makes it reachable by keyboard. -->
+                            <button
+                                type="button"
+                                class="flex items-center gap-2 text-left"
+                                aria-pressed={machine ===
+                                    row.item.key}
+                                onfocus={() =>
+                                    (hoveredMachine = row.item.key)}
+                                onblur={() => (hoveredMachine = "")}
+                            >
+                                <span
+                                    class="size-2 shrink-0 rounded-full"
+                                    style:background={row.item.color}
+                                ></span>
+                                <span class="min-w-0">
+                                    <span
+                                        class="block truncate font-medium"
+                                    >
+                                        {row.item.name}
+                                    </span>
+                                    <span
+                                        class="block truncate text-xs text-muted-foreground"
+                                    >
+                                        {row.item.cluster.name}
+                                    </span>
+                                </span>
+                            </button>
+                        </TableCell>
+                        <TableCell>
+                            {@render usage(
+                                `${row.label} CPU`,
+                                "cpu",
+                                row.cpu,
+                                cores,
+                            )}
+                        </TableCell>
+                        <TableCell>
+                            {@render usage(
+                                `${row.label} memory`,
+                                "memory",
+                                row.memory,
+                                bytes,
+                            )}
+                        </TableCell>
+                        <TableCell>
+                            {@render usage(
+                                `${row.label} disk`,
+                                "disk",
+                                row.disk,
+                                bytes,
+                            )}
+                        </TableCell>
+                        {#each [row.networkIn, row.networkOut, row.diskRead, row.diskWrite] as rate, index (index)}
+                            <TableCell
+                                class="text-center tabular-nums"
+                            >
+                                {bandwidth(rate)}
+                            </TableCell>
                         {/each}
                     </TableRow>
-                </TableHeader>
-                <TableBody>
-                    {#each rows as row (row.item.key)}
-                        <TableRow
-                            class={[
-                                "cursor-pointer",
-                                machine === row.item.key &&
-                                    "bg-muted",
-                            ]}
-                            onclick={() =>
-                                (machine =
-                                    machine === row.item.key
-                                        ? ""
-                                        : row.item.key)}
-                            onpointerenter={() =>
-                                (hoveredMachine = row.item.key)}
-                            onpointerleave={() =>
-                                (hoveredMachine = "")}
+                {:else}
+                    <TableRow>
+                        <TableCell
+                            colspan={columns.length}
+                            class="text-center text-muted-foreground"
                         >
-                            <TableCell>
-                                <!-- The row handles the click; this makes it reachable by keyboard. -->
-                                <button
-                                    type="button"
-                                    class="flex items-center gap-2 text-left"
-                                    aria-pressed={machine ===
-                                        row.item.key}
-                                    onfocus={() =>
-                                        (hoveredMachine =
-                                            row.item.key)}
-                                    onblur={() =>
-                                        (hoveredMachine = "")}
-                                >
-                                    <span
-                                        class="size-2 shrink-0 rounded-full"
-                                        style:background={row.item
-                                            .color}
-                                    ></span>
-                                    {row.label}
-                                </button>
-                            </TableCell>
-                            <TableCell>
-                                {@render usage(
-                                    `${row.label} CPU`,
-                                    "cpu",
-                                    row.cpu,
-                                    cores,
-                                )}
-                            </TableCell>
-                            <TableCell>
-                                {@render usage(
-                                    `${row.label} memory`,
-                                    "memory",
-                                    row.memory,
-                                    bytes,
-                                )}
-                            </TableCell>
-                            <TableCell>
-                                {@render usage(
-                                    `${row.label} disk`,
-                                    "disk",
-                                    row.disk,
-                                    bytes,
-                                )}
-                            </TableCell>
-                            {#each [row.networkIn, row.networkOut, row.diskRead, row.diskWrite] as rate, index (index)}
-                                <TableCell
-                                    class="text-center tabular-nums"
-                                >
-                                    {bandwidth(rate)}
-                                </TableCell>
-                            {/each}
-                        </TableRow>
-                    {:else}
-                        <TableRow>
-                            <TableCell
-                                colspan={columns.length}
-                                class="text-center text-muted-foreground"
-                            >
-                                No machines are reporting.
-                            </TableCell>
-                        </TableRow>
-                    {/each}
-                </TableBody>
-            </Table>
-        </Skeleton>
-    </FramePanel>
+                            No machines are reporting.
+                        </TableCell>
+                    </TableRow>
+                {/each}
+            </TableBody>
+        </Table>
+    </Skeleton>
 </Frame>

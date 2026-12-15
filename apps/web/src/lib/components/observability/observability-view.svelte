@@ -114,12 +114,7 @@
         overview: ["Disk reads", "CPU", "Memory", "Network receive"],
         machines: ["CPU by mode", "Memory", "Disk I/O", "Network"],
         dns: ["DNS queries", "DNS collection"],
-        services: [
-            "CPU by service",
-            "Memory by service",
-            "Network by service",
-            "Services",
-        ],
+        services: [],
         health: ["Uncloud scrape health"],
         // HTTP traffic renders its own page (http-traffic.svelte), never this view.
         http: [],
@@ -698,26 +693,41 @@
             </AlertDescription>
         </Alert>{/if}
     {#if list.isPending || pending}
-        <div class="grid gap-4 lg:grid-cols-2">
-            {#each loadingTitles[view] as heading, index (heading)}
-                <Frame
-                    class={index === 0 ||
-                    heading === "CPU per machine"
-                        ? "min-w-0 lg:col-span-2"
-                        : "min-w-0"}
-                >
-                    <FrameHeader>
-                        <FrameTitle>{heading}</FrameTitle>
-                    </FrameHeader>
-                    <FramePanel class="min-w-0 p-4">
-                        <ChartSkeleton
-                            label={`Loading ${heading}`}
-                            legend={view === "machines"}
-                        />
-                    </FramePanel>
-                </Frame>
-            {/each}
-        </div>
+        {#if view === "services"}
+            <ServicesView
+                services={[]}
+                charts={nextServiceCharts}
+                loading
+                tableLoading
+                start={0}
+                end={0}
+                bind:search={
+                    () => filters.q.current,
+                    (value) => (filters.q.current = value)
+                }
+            />
+        {:else}
+            <div class="grid gap-4 lg:grid-cols-2">
+                {#each loadingTitles[view] as heading, index (heading)}
+                    <Frame
+                        class={index === 0 ||
+                        heading === "CPU per machine"
+                            ? "min-w-0 lg:col-span-2"
+                            : "min-w-0"}
+                    >
+                        <FrameHeader>
+                            <FrameTitle>{heading}</FrameTitle>
+                        </FrameHeader>
+                        <FramePanel class="min-w-0 p-4">
+                            <ChartSkeleton
+                                label={`Loading ${heading}`}
+                                legend={view === "machines"}
+                            />
+                        </FramePanel>
+                    </Frame>
+                {/each}
+            </div>
+        {/if}
     {/if}
     {#each unmonitoredSelection as cluster (cluster.id)}
         <Alert variant="warning">

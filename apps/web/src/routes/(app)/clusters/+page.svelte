@@ -49,8 +49,11 @@
     } from "$lib/params/query-params";
     import ChevronDown from "phosphor-svelte/lib/CaretDownIcon";
     import Ellipsis from "phosphor-svelte/lib/DotsThreeIcon";
+    import Folder from "phosphor-svelte/lib/FolderIcon";
     import Plus from "phosphor-svelte/lib/PlusIcon";
     import Search from "phosphor-svelte/lib/MagnifyingGlassIcon";
+    import Pulse from "phosphor-svelte/lib/PulseIcon";
+    import Stack from "phosphor-svelte/lib/StackIcon";
     import Trash2 from "phosphor-svelte/lib/TrashIcon";
     import {
         createMutation,
@@ -318,9 +321,39 @@
         >
             {#snippet header()}
                 <TableRow>
-                    <TableHead class="w-px">Status</TableHead>
-                    <TableHead>Name</TableHead>
-                    <TableHead class="text-right">Projects</TableHead>
+                    <TableHead class="w-px">
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Pulse
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Status
+                        </span>
+                    </TableHead>
+                    <TableHead>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Stack
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Name
+                        </span>
+                    </TableHead>
+                    <TableHead class="text-right">
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Folder
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Projects
+                        </span>
+                    </TableHead>
                     <TableHead class="w-10">
                         <span class="sr-only">Actions</span>
                     </TableHead>
@@ -329,7 +362,7 @@
             {#snippet children()}
                 {#each items as cluster (cluster.id)}
                     <TableRow
-                        class="group cursor-pointer"
+                        class="cursor-pointer"
                         onclick={() => openCluster(cluster)}
                     >
                         <TableCell class="w-px">
@@ -407,7 +440,7 @@
                             <Menu>
                                 <MenuTrigger
                                     aria-label={`Actions for ${cluster.name}`}
-                                    class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                                    class="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-popup-open:bg-accent data-popup-open:text-foreground"
                                     onclick={(event) =>
                                         event.stopPropagation()}
                                 >

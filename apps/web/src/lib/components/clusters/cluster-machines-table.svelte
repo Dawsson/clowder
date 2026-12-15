@@ -33,7 +33,10 @@
     import Ellipsis from "phosphor-svelte/lib/DotsThreeIcon";
     import Plus from "phosphor-svelte/lib/PlusIcon";
     import Server from "phosphor-svelte/lib/HardDrivesIcon";
+    import ShareNetwork from "phosphor-svelte/lib/ShareNetworkIcon";
+    import Stack from "phosphor-svelte/lib/StackIcon";
     import Trash2 from "phosphor-svelte/lib/TrashIcon";
+    import { cn } from "$lib/utils";
     import type { AppRouterClient } from "@clowder/api/routers/index";
 
     type Machine = NonNullable<
@@ -108,17 +111,51 @@
             <TableHeader>
                 <TableRow>
                     <TableHead>
-                        <span>Machine</span>
-                        <Badge variant="secondary">
-                            {machines.length}
-                        </Badge>
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Server
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Machine
+                            <Badge variant="secondary">
+                                {machines.length}
+                            </Badge>
+                        </span>
                     </TableHead>
-                    <TableHead class="text-center">State</TableHead>
                     <TableHead class="text-center">
-                        Versions
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Activity
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            State
+                        </span>
                     </TableHead>
                     <TableHead class="text-center">
-                        WireGuard
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <Stack
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            Versions
+                        </span>
+                    </TableHead>
+                    <TableHead class="text-center">
+                        <span
+                            class="inline-flex items-center gap-1.5"
+                        >
+                            <ShareNetwork
+                                class="size-3.5 opacity-70"
+                                aria-hidden="true"
+                            />
+                            WireGuard
+                        </span>
                     </TableHead>
                     {#if onremove}
                         <TableHead class="w-10">
@@ -204,10 +241,13 @@
                                 {#if !machine.connected}
                                     <Menu>
                                         <MenuTrigger
-                                            class={buttonVariants({
-                                                variant: "ghost",
-                                                size: "icon-sm",
-                                            })}
+                                            class={cn(
+                                                buttonVariants({
+                                                    variant: "ghost",
+                                                    size: "icon-sm",
+                                                }),
+                                                "text-muted-foreground hover:text-foreground",
+                                            )}
                                             aria-label={`Actions for ${machine.name}`}
                                         >
                                             <Ellipsis
