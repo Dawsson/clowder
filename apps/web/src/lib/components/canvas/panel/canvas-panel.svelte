@@ -25,7 +25,11 @@
     import { cubicOut, expoOut } from "svelte/easing";
     import { prefersReducedMotion } from "svelte/motion";
     import { fly } from "svelte/transition";
-    import type { CanvasResource, CanvasService } from "../graph";
+    import {
+        deploysFromSpec,
+        type CanvasResource,
+        type CanvasService,
+    } from "../graph";
     import { queryClient } from "$lib/api/orpc";
     import CanvasCompose from "./canvas-compose.svelte";
     import { clusterImageSizes } from "./editor-image-sizes.svelte";
@@ -478,7 +482,7 @@
                 deploymentId={deployment.current}
                 name={resource.name}
                 {icon}
-                redeploy={!changed
+                redeploy={!changed && deploysFromSpec(resource.type)
                     ? {
                           projectId: resource.projectId,
                           resourceId: resource.id,

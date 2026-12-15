@@ -61,6 +61,7 @@
         buildEdges,
         COLUMN_GAP,
         configNodeId,
+        deploysFromSpec,
         frameRect,
         landResourceCards,
         loadCollapsed,
@@ -348,6 +349,10 @@
             null,
         redeploy: (resourceId) => dialogs?.askRedeploy(resourceId),
         canRedeploy: (resourceId) =>
+            deploysFromSpec(
+                resources.find((item) => item.id === resourceId)
+                    ?.type,
+            ) &&
             !graph.find((item) => item.id === resourceId)?.changed,
         setRunning: (resourceId, running) => {
             if (running) void dialogs?.start(resourceId);

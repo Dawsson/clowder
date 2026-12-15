@@ -40,7 +40,11 @@
         useQueryState,
     } from "nuqs-svelte";
     import { getCanvasClock } from "../context";
-    import type { CanvasResource, CanvasService } from "../graph";
+    import {
+        deploysFromSpec,
+        type CanvasResource,
+        type CanvasService,
+    } from "../graph";
 
     let {
         clusterId,
@@ -327,8 +331,8 @@
                 >
                     View logs
                 </MenuItem>
-                <!-- A sandbox is redeployed by retrying, not from a Compose spec. -->
-                {#if deployment === live && !changed && resource.type !== "sandbox"}
+                <!-- Only resources deployed from a spec can be redeployed from their live config. -->
+                {#if deployment === live && !changed && deploysFromSpec(resource.type)}
                     <MenuItem
                         disabled={pending !== undefined}
                         onclick={redeploy}
