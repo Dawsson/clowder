@@ -319,9 +319,15 @@ export function metricQueryOptions(request: MetricRequest) {
             const { series, start, end, step, status } = response;
             const state = { slot, start, end, step, status };
 
-            // A newer range request took over this slot while this fetch was in flight: don't write
-            // stale rows or remove the active query.
-            if (latestRequest.get(slot) !== requestId) {
+            // A newer range request took over this slot while this fetch was in flight, or an older
+            // cached range became the active observer again without starting a fetch: don't write
+            // stale rows or remove that active query.
+            const otherActive = queryClient
+                .getQueryCache()
+                .findAll({ queryKey: [queryPrefix, slot] })
+                .some((query) => query.queryKey[2] !== key && query.getObserversCount() > 0);
+
+            if (latestRequest.get(slot) !== requestId || otherActive) {
                 queryClient.removeQueries({
                     queryKey: [queryPrefix, slot, key],
                     exact: true,
