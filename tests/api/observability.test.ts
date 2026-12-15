@@ -488,6 +488,12 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
     await expect(scoped(["other-id"])).resolves.toMatchObject({ series: [] });
     await expect(scoped(['web-id"}) or vector(1'])).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
+    // Latest-only service samples are cached per scrape, never returning a stale end.
+    vi.mocked(Date.now).mockReturnValue((end + 30) * 1000);
+    expect((await metric("serviceCpu", "1h")).end).toBe(end + 30);
+    vi.mocked(Date.now).mockReturnValue((end + 60) * 1000);
+    expect((await metric("serviceCpu", "1h")).end).toBe(end + 60);
+
     const before = fetch.mock.calls.length;
     await expect(
         metric("cpu", "1h", { ...context, apiKey: { id: "other", organizationId: randomUUID() } }),

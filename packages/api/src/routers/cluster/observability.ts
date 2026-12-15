@@ -989,8 +989,13 @@ export const observabilityRouter = {
                 const from = Math.max(start, resumeAt(window, after));
 
                 // Full windows stay cached across scrape windows so the last answer can be served
-                // while it refreshes; only the newest-sample query is independent of the range.
-                const part = latestOnlyQuery ? "latest" : after === undefined ? "full" : from;
+                // while it refreshes. Latest-only samples are cached per scrape so their end stays
+                // aligned with the shared cluster end instead of trailing it.
+                const part = latestOnlyQuery
+                    ? `latest:${window.latest}`
+                    : after === undefined
+                      ? "full"
+                      : from;
 
                 return swr(
                     `metric:${cluster.id}:${name}:${JSON.stringify(range)}:${points}:${part}:${serviceIds?.toSorted().join(",") ?? ""}`,
