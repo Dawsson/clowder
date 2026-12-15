@@ -369,7 +369,7 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
     const metric = (name: MetricName, range: ObservabilityRange, ctx = context) =>
         call(
             observabilityRouter.getObservabilityMetric,
-            // The services table draws CPU as a sparkline, so it asks for fewer points.
+            // Service metrics without a scope return only the latest sample; the rest keep chart points.
             { clusterId, name, range, points: name === "serviceCpu" ? 24 : 120 },
             { context: ctx },
         );
@@ -423,7 +423,7 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
         ).toBe(true);
     }
 
-    expect(result.metrics.serviceCpu?.[0]?.points.length).toBeLessThanOrEqual(25);
+    expect(result.metrics.serviceCpu?.[0]?.points).toHaveLength(1);
     expect(result.metrics.serviceCpu?.[0]?.container).toBe("web-1");
     expect(result.services).toMatchObject([
         {

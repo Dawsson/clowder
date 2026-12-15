@@ -111,8 +111,9 @@ const containerInspect = v.fallback(
 
 const unreachable = () => new ORPCError("BAD_GATEWAY", { message: "Monitoring is unreachable." });
 
-// Shown only as the latest value, never charted, so a single sample is enough.
+// Shown only as the latest value without a service scope, never charted, so a single sample is enough.
 const latestOnly = new Set<MetricName | DnsMetricName>([
+    "serviceCpu",
     "serviceMemory",
     "serviceNetworkIn",
     "serviceNetworkOut",
@@ -474,7 +475,7 @@ async function httpMetric(
     if (!recorded) return { ...shown, series: [], status: "not-collecting" };
 
     return swr(
-        `http:${cluster.id}:${name}:${JSON.stringify(range)}:${points}:${from}:${JSON.stringify([...hosts].sort())}`,
+        `http:${cluster.id}:${name}:${JSON.stringify(range)}:${points}:${after === undefined ? "full" : from}:${JSON.stringify([...hosts].sort())}`,
         window.latest,
         async () => {
             try {
@@ -983,13 +984,16 @@ export const observabilityRouter = {
                 const window = metricWindow(range, cluster.interval, points);
                 const { step, latest: end } = window;
 
-                const start =
-                    latestOnly.has(name) && !serviceIds?.length ? window.end : window.start;
-
+                const latestOnlyQuery = latestOnly.has(name) && !serviceIds?.length;
+                const start = latestOnlyQuery ? window.end : window.start;
                 const from = Math.max(start, resumeAt(window, after));
 
+                // Full windows stay cached across scrape windows so the last answer can be served
+                // while it refreshes; only the newest-sample query is independent of the range.
+                const part = latestOnlyQuery ? "latest" : after === undefined ? "full" : from;
+
                 return swr(
-                    `metric:${cluster.id}:${name}:${JSON.stringify(range)}:${points}:${from}:${serviceIds?.toSorted().join(",") ?? ""}`,
+                    `metric:${cluster.id}:${name}:${JSON.stringify(range)}:${points}:${part}:${serviceIds?.toSorted().join(",") ?? ""}`,
                     window.latest,
                     async () => {
                         try {
@@ -1011,23 +1015,29 @@ export const observabilityRouter = {
                                 ...dnsMetricQueries(cluster.id, step, cluster.interval),
                             }[name];
 
-                            return {
-                                start,
-                                end,
-                                step,
-                                series: await gridWithLatest(window, from, (first, last) =>
-                                    queryRange(
-                                        cluster,
-                                        target.greptime,
-                                        query,
-                                        first,
-                                        last,
-                                        step,
-                                        labels,
-                                    ),
-                                ),
-                                status: "ok" as const,
-                            };
+                            const series = latestOnlyQuery
+                                ? await queryRange(
+                                      cluster,
+                                      target.greptime,
+                                      query,
+                                      end,
+                                      end,
+                                      step,
+                                      labels,
+                                  )
+                                : await gridWithLatest(window, from, (first, last) =>
+                                      queryRange(
+                                          cluster,
+                                          target.greptime,
+                                          query,
+                                          first,
+                                          last,
+                                          step,
+                                          labels,
+                                      ),
+                                  );
+
+                            return { start, end, step, series, status: "ok" as const };
                         } catch {
                             throw unreachable();
                         }

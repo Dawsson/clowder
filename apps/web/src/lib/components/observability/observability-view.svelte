@@ -220,8 +220,6 @@
                 clusterId: cluster.id,
                 name,
                 range: range.value,
-                // Only drawn as the services table's ~96px sparkline.
-                points: name === "serviceCpu" ? 24 : 120,
             })),
         ),
     );
@@ -317,6 +315,26 @@
         );
     }
 
+    /** Whether one cluster's table metrics among `names` are still loading. */
+    function clusterMetricsPending(
+        clusterIndex: number,
+        names: readonly MachineMetricName[],
+    ) {
+        const offset = clusterIndex * machineMetricNames.length;
+
+        return metricQueries
+            .slice(offset, offset + machineMetricNames.length)
+            .some((query, index) => {
+                const name = machineMetricNames[index];
+
+                return (
+                    name !== undefined &&
+                    names.includes(name) &&
+                    query.isPending
+                );
+            });
+    }
+
     const scrapeStep = $derived(
         Math.min(
             ...data.flatMap((cluster) =>
@@ -375,23 +393,47 @@
             : services;
     });
 
-    // The table's queries only carry the latest sample (and a coarse CPU sparkline), so fetch full history for the charted services only.
+    // The table's queries only carry the latest sample, so fetch full history for each chart's own
+    // top services only, once their rankings are complete instead of re-scoping as metrics land.
     const chartedIds = $derived(
-        monitoredSelection.map((cluster) =>
-            [
-                ...new Set(
-                    [rankCpu, rankMemory, rankTraffic].flatMap(
-                        (rank) =>
-                            topServices(chartServices, rank).flatMap(
-                                (row) =>
-                                    row.clusterId === cluster.id
-                                        ? [row.id]
-                                        : [],
-                            ),
+        monitoredSelection.map((cluster, index) => {
+            const ids: Record<
+                (typeof serviceNames)[number],
+                string[]
+            > = {
+                serviceCpu: [],
+                serviceMemory: [],
+                serviceNetworkIn: [],
+                serviceNetworkOut: [],
+            };
+
+            if (
+                serviceQueries[index]?.isPending ||
+                clusterMetricsPending(index, serviceNames)
+            )
+                return ids;
+
+            const top = (rank: typeof rankCpu) =>
+                [
+                    ...new Set(
+                        topServices(chartServices, rank).flatMap(
+                            (row) =>
+                                row.clusterId === cluster.id
+                                    ? [row.id]
+                                    : [],
+                        ),
                     ),
-                ),
-            ].toSorted(),
-        ),
+                ].toSorted();
+
+            const traffic = top(rankTraffic);
+
+            return {
+                serviceCpu: top(rankCpu),
+                serviceMemory: top(rankMemory),
+                serviceNetworkIn: traffic,
+                serviceNetworkOut: traffic,
+            };
+        }),
     );
 
     const chartRequests = $derived(
@@ -401,7 +443,7 @@
                     clusterId: cluster.id,
                     name,
                     range: range.value,
-                    serviceIds: chartedIds[index] ?? [],
+                    serviceIds: chartedIds[index]?.[name] ?? [],
                 })),
         ),
     );
@@ -437,8 +479,8 @@
     const chartsPending = $derived(
         chartQueries.some(
             (query, index) =>
-                chartedIds[Math.floor(index / serviceNames.length)]
-                    ?.length && query.isPending,
+                Boolean(chartRequests[index]?.serviceIds?.length) &&
+                query.isPending,
         ),
     );
 

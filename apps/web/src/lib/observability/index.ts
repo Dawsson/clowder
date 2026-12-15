@@ -741,6 +741,11 @@ export const rankTraffic = (row: ServiceRow) =>
         ? null
         : (row.networkIn ?? 0) + (row.networkOut ?? 0);
 
+const networkDirections = new Map<MetricName, string>([
+    ["serviceNetworkIn", "RX"],
+    ["serviceNetworkOut", "TX"],
+]);
+
 /** One line per service (all its containers combined) for the top services by `rank`. */
 export function serviceSeries(
     clusters: ClusterData[],
@@ -754,13 +759,17 @@ export function serviceSeries(
     return names.flatMap((name) =>
         top.flatMap((row) => {
             const cluster = clusters.find((item) => item.id === row.clusterId);
+            const direction = networkDirections.get(name) ?? "";
 
             return cluster
                 ? [
                       {
                           key: `${row.key}:${name}`,
                           machineKey: row.key,
-                          label: row.name,
+                          label:
+                              names.length > 1 && direction
+                                  ? `${row.name} · ${direction}`
+                                  : row.name,
                           color: row.color,
                           // Send is only dashed when it shares a chart with receive.
                           dashed: name === "serviceNetworkOut" && names.length > 1,

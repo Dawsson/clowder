@@ -42,6 +42,7 @@ import {
     serviceRows,
     serviceSeries,
     rankMemory,
+    rankTraffic,
     maxPoints,
     partPoints,
     successPoints,
@@ -400,9 +401,21 @@ it("combines a service's containers across machines and keeps each container's o
     const [scoped] = serviceRows([cluster], "a:other");
     expect(scoped).toMatchObject({ cpu: 20, memory: 500, containers: [{ name: "web-2" }] });
     expect(serviceRows([cluster], "b:other")).toEqual([]);
-    expect(serviceSeries([cluster], [scoped!], ["serviceMemory"], rankMemory)[0]?.points).toEqual([
-        { time: 60000, value: 500 },
-    ]);
+
+    const memory = serviceSeries([cluster], [scoped!], ["serviceMemory"], rankMemory)[0];
+
+    expect(memory?.label).toBe("Web");
+    expect(memory?.points).toEqual([{ time: 60000, value: 500 }]);
+
+    const network = serviceSeries(
+        [cluster],
+        [scoped!],
+        ["serviceNetworkIn", "serviceNetworkOut"],
+        rankTraffic,
+    );
+
+    expect(network.map((item) => item.label)).toEqual(["Web · RX", "Web · TX"]);
+    expect(network.map((item) => item.dashed)).toEqual([false, true]);
 });
 
 it("maps ingress hostnames to per-service HTTP queries", () => {
