@@ -11,6 +11,7 @@
         gap = 0,
         fill = false,
         class: className,
+        skeleton,
         children,
     }: {
         loading?: boolean;
@@ -22,28 +23,46 @@
         /** Fills a flex column, so a `flex-1` child keeps filling the space. */
         fill?: boolean;
         class?: string;
+        /** Replaces the measured skeleton with a fixed drawing. */
+        skeleton?: Snippet;
         children: Snippet;
     } = $props();
 </script>
 
-<Skeleton
-    {loading}
-    {label}
-    class={cn(
-        fill && "skeleton-fill flex min-h-0 flex-1 flex-col",
-        className,
-    )}
->
-    {#if loading && count > 1}
-        <div class="flex flex-col" style:gap="{gap}px">
-            {#each { length: count }, index (index)}
-                {@render children()}
-            {/each}
-        </div>
-    {:else}
+{#if skeleton}
+    <Skeleton
+        {loading}
+        class={cn(
+            fill && "skeleton-fill flex min-h-0 flex-1 flex-col",
+            className,
+        )}
+        {skeleton}
+    >
         {@render children()}
+    </Skeleton>
+    {#if loading && label}
+        <span class="sr-only">{label}</span>
     {/if}
-</Skeleton>
+{:else}
+    <Skeleton
+        {loading}
+        {label}
+        class={cn(
+            fill && "skeleton-fill flex min-h-0 flex-1 flex-col",
+            className,
+        )}
+    >
+        {#if loading && count > 1}
+            <div class="flex flex-col" style:gap="{gap}px">
+                {#each { length: count }, index (index)}
+                    {@render children()}
+                {/each}
+            </div>
+        {:else}
+            {@render children()}
+        {/if}
+    </Skeleton>
+{/if}
 
 <style>
     /* Long sample lines would otherwise widen the page while loading. */

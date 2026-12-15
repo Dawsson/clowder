@@ -17,13 +17,7 @@
         EmptyHeader,
         EmptyTitle,
     } from "$lib/components/ui/empty";
-    import {
-        Frame,
-        FrameHeader,
-        FramePanel,
-        FrameTitle,
-    } from "$lib/components/ui/frame";
-    import { Skeleton } from "$lib/components/ui/skeleton";
+    import ChartSkeleton from "$lib/components/observability/chart-skeleton.svelte";
     import {
         assembleCluster,
         bandwidth,
@@ -725,24 +719,24 @@
     {/if}
 
     {#if pending}
-        <Skeleton loading label="Loading resource metrics">
-            <div class="grid gap-4 lg:grid-cols-2">
-                {#each ["CPU", "Memory", "Network · receive", "Network · send"] as title (title)}<Frame
-                        class="min-w-0"
+        <div
+            class={layout.current === "grid"
+                ? "grid gap-4 @2xl:grid-cols-2"
+                : "grid gap-4"}
+        >
+            {#each ["CPU", "Memory", "Network · receive", "Network · send"] as title (title)}
+                <section
+                    class="min-w-0 rounded-lg border bg-card p-4"
+                >
+                    <header
+                        class="mb-3 flex items-center justify-between gap-2"
                     >
-                        <FrameHeader>
-                            <FrameTitle>{title}</FrameTitle>
-                        </FrameHeader><FramePanel class="min-w-0 p-4">
-                            <div
-                                skullet-block
-                                class="h-40 min-w-0 w-full sm:h-48"
-                            >
-                                Loading chart
-                            </div>
-                        </FramePanel>
-                    </Frame>{/each}
-            </div>
-        </Skeleton>
+                        <h4 class="font-medium">{title}</h4>
+                    </header>
+                    <ChartSkeleton label={`Loading ${title}`} />
+                </section>
+            {/each}
+        </div>
     {:else if services.isSuccess && !serviceIds.length}
         <Empty>
             <EmptyHeader>

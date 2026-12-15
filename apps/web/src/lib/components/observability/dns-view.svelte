@@ -6,7 +6,7 @@
         FramePanel,
         FrameTitle,
     } from "$lib/components/ui/frame";
-    import { Skeleton } from "$lib/components/ui/skeleton";
+    import ChartSkeleton from "./chart-skeleton.svelte";
     import {
         chartSeries,
         percent,
@@ -94,11 +94,29 @@
         </FrameHeader>
         <FramePanel class="min-w-0 p-4">
             {#if loading}
-                <Skeleton loading label="Loading DNS queries">
-                    <div skullet-block class="h-40 sm:h-48">
-                        Loading chart
-                    </div>
-                </Skeleton>
+                <ChartSkeleton label="Loading DNS queries" />
+                <div class="mt-6 border-t pt-4">
+                    <p
+                        class="mb-2 text-xs font-medium text-muted-foreground"
+                    >
+                        Failed query rate
+                    </p>
+                    <ChartSkeleton
+                        label="Loading failed query rate"
+                    />
+                </div>
+                <div class="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+                    {#each { length: 2 }, index (index)}
+                        <span class="flex items-center gap-2 text-xs">
+                            <span
+                                class="size-2 rounded-full bg-foreground/10"
+                            ></span>
+                            <span
+                                class="h-1.5 w-14 rounded-full bg-foreground/10"
+                            ></span>
+                        </span>
+                    {/each}
+                </div>
             {:else}
                 <MetricChart
                     {series}
