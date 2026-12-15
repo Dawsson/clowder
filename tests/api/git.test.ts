@@ -188,6 +188,7 @@ describe("Git validation", () => {
     it("exports only the requested runtime adapter and encryption functions", async () => {
         expect(Object.keys(await import("../../packages/api/src/git")).sort()).toEqual([
             "checkoutGitCommit",
+            "composePath",
             "gitBlobId",
             "inspectGitRemote",
             "listGitFiles",

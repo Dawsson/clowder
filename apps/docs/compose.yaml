@@ -1,5 +1,4 @@
 services:
-
     clowder-docs:
         build:
             dockerfile: apps/docs/Dockerfile

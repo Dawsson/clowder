@@ -167,7 +167,7 @@ test("a resource is created from a repository's Compose file", async ({ page }) 
     await page.getByRole("combobox", { name: /Repository/u }).click();
     await page.getByRole("option", { name: /app/u }).click();
     await page.getByLabel("Branch").fill("main");
-    await page.getByLabel("Compose file or directory").fill("compose.yaml");
+    await page.getByLabel("Compose file, Dockerfile or directory").fill("compose.yaml");
     await page.getByRole("button", { name: "Create resource" }).click();
     const id = await openCreatedResource(page, project.id);
 
