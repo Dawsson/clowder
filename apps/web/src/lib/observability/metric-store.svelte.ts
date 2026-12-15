@@ -89,10 +89,16 @@ function rangeKey(range: ObservabilityRange) {
     return range instanceof Object ? JSON.stringify([range.from, range.to]) : range;
 }
 
+const queryPrefix = "metric-series";
+
 /** The last window each slot showed, kept on screen while another range loads. */
 const lastShown = new Map<string, MetricWindowState>();
 
 const slots = new Map<string, SlotState>();
+
+const latestRequest = new Map<string, number>();
+
+let requestSequence = 0;
 
 const MAX_SLOTS = 64;
 
@@ -189,13 +195,20 @@ function dropSlot(slot: string) {
     sync.commit();
 }
 
+function slotActive(slot: string) {
+    return queryClient
+        .getQueryCache()
+        .findAll({ queryKey: [queryPrefix, slot] })
+        .some((query) => query.getObserversCount() > 0 || query.state.fetchStatus === "fetching");
+}
+
 function rememberSlot(slot: string, state: SlotState) {
     slots.set(slot, state);
 
     if (slots.size <= MAX_SLOTS) return;
 
     const oldest = [...slots.entries()]
-        .filter(([key]) => key !== slot)
+        .filter(([key]) => key !== slot && !slotActive(key))
         .sort(([, a], [, b]) => a.updatedAt - b.updatedAt)[0];
 
     if (oldest) dropSlot(oldest[0]);
@@ -242,8 +255,6 @@ export function sliceWindow(
     };
 }
 
-const queryPrefix = "metric-series";
-
 // A slot's rows go when TanStack Query drops every range query for it, so pages don't leak memory.
 if (browser)
     queryClient.getQueryCache().subscribe((event) => {
@@ -272,6 +283,10 @@ export function metricQueryOptions(request: MetricRequest) {
         queryKey: [queryPrefix, slot, key],
         gcTime: 60_000,
         queryFn: async (): Promise<MetricWindowState> => {
+            const requestId = ++requestSequence;
+
+            latestRequest.set(slot, requestId);
+
             const current = slots.get(slot);
             const local = sliceWindow(request, current);
 
@@ -302,10 +317,23 @@ export function metricQueryOptions(request: MetricRequest) {
             }
 
             const { series, start, end, step, status } = response;
+            const state = { slot, start, end, step, status };
+
+            // A newer range request took over this slot while this fetch was in flight: don't write
+            // stale rows or remove the active query.
+            if (latestRequest.get(slot) !== requestId) {
+                queryClient.removeQueries({
+                    queryKey: [queryPrefix, slot, key],
+                    exact: true,
+                    predicate: (query) => query.getObserversCount() === 0,
+                });
+
+                return state;
+            }
+
             const full = after === undefined;
 
             apply(slot, start, series, full);
-            const state = { slot, start, end, step, status };
             lastShown.set(slot, state);
             rememberSlot(slot, {
                 ...state,
@@ -317,7 +345,7 @@ export function metricQueryOptions(request: MetricRequest) {
             // This coverage replaced the slot's rows, so older range states can't read them.
             queryClient.removeQueries({
                 queryKey: [queryPrefix, slot],
-                predicate: (query) => query.queryKey[2] !== key,
+                predicate: (query) => query.queryKey[2] !== key && query.getObserversCount() === 0,
             });
 
             return state;

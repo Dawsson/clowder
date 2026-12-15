@@ -552,7 +552,10 @@
     let heldServiceCharts: HeldServiceCharts | undefined;
 
     const serviceChartState = $derived.by(() => {
-        if (chartsPending && heldServiceCharts?.scope === chartScope)
+        if (
+            (chartsPending || chartsRefetching) &&
+            heldServiceCharts?.scope === chartScope
+        )
             return heldServiceCharts;
 
         const empty = nextServiceCharts.every(
