@@ -246,6 +246,7 @@
                 clusterId: cluster.id,
                 name,
                 range: range.value,
+                interval: cluster.scrapeIntervalSeconds,
             })),
         ),
     );
@@ -259,9 +260,7 @@
     }));
 
     const stored = useMetricSeries(() =>
-        charts.flatMap((query) =>
-            query.data ? [query.data.window] : [],
-        ),
+        charts.flatMap((query) => (query.data ? [query.data] : [])),
     );
 
     type HostMetric = (typeof httpTrafficMetricNames)[number];
@@ -311,7 +310,7 @@
 
             const raw = (name: HostMetric) =>
                 stored.current.get(
-                    chartQuery(index, name)?.data?.window ?? "",
+                    chartQuery(index, name)?.data?.slot ?? "",
                 ) ?? [];
 
             const status = raw("httpHostStatus");

@@ -209,12 +209,19 @@
         ),
     }));
 
+    // The services table only reads latest values, never the selected chart range: keep its
+    // metrics on one stable window so selecting a chart timeline doesn't refetch them.
+    const tableRange = $derived(
+        view === "services" ? ("1h" as const) : range.value,
+    );
+
     const metricRequests = $derived(
         monitoredSelection.flatMap((cluster) =>
             machineMetricNames.map((name): MetricRequest => ({
                 clusterId: cluster.id,
                 name,
-                range: range.value,
+                range: tableRange,
+                interval: cluster.scrapeIntervalSeconds,
                 // Only drawn as the services table's ~96px sparkline.
                 points: name === "serviceCpu" ? 24 : 120,
             })),
@@ -232,7 +239,7 @@
 
     const stored = useMetricSeries(() =>
         metricQueries.flatMap((query) =>
-            query.data ? [query.data.window] : [],
+            query.data ? [query.data] : [],
         ),
     );
 
@@ -240,7 +247,7 @@
         metricQueries.map((query) => ({
             data: query.data && {
                 ...query.data,
-                series: stored.current.get(query.data.window) ?? [],
+                series: stored.current.get(query.data.slot) ?? [],
             },
             error: query.error,
             isPending: query.isPending,
@@ -396,6 +403,7 @@
                     clusterId: cluster.id,
                     name,
                     range: range.value,
+                    interval: cluster.scrapeIntervalSeconds,
                     serviceIds: chartedIds[index] ?? [],
                 })),
         ),
@@ -413,7 +421,7 @@
 
     const chartStored = useMetricSeries(() =>
         chartQueries.flatMap((query) =>
-            query.data ? [query.data.window] : [],
+            query.data ? [query.data] : [],
         ),
     );
 
@@ -422,7 +430,7 @@
             data: query.data && {
                 ...query.data,
                 series:
-                    chartStored.current.get(query.data.window) ?? [],
+                    chartStored.current.get(query.data.slot) ?? [],
             },
             error: query.error,
             isPending: query.isPending,
@@ -508,39 +516,65 @@
         },
     ]);
 
-    // createQueries cannot keep previous data when the top-service IDs change.
-    // Retain the lines and their legends together until the new history is ready.
+    // createQueries cannot keep previous data when the top-service IDs or range change.
+    // Retain the lines, legends and x-domain together until the new history is ready.
     const chartScope = $derived(
         JSON.stringify([
             selected,
             filters.machine.current,
             filters.q.current,
-            range.value,
         ]),
     );
 
-    const showServiceSkeleton = $derived(
-        chartsPending &&
-            nextServiceCharts.every(
-                (chart) => chart.series.length === 0,
-            ),
-    );
+    const chartWindow = $derived.by(() => {
+        const states = chartResults.flatMap((result) =>
+            result.data ? [result.data] : [],
+        );
 
-    let heldServiceCharts:
-        | { scope: string; charts: ServiceChart[] }
-        | undefined;
+        return states.length
+            ? {
+                  start: Math.min(
+                      ...states.map((state) => state.start),
+                  ),
+                  end: Math.max(...states.map((state) => state.end)),
+              }
+            : { start, end };
+    });
 
-    const serviceCharts = $derived.by(() => {
-        if (chartsPending && heldServiceCharts?.scope === chartScope)
-            return heldServiceCharts.charts;
+    type HeldServiceCharts = {
+        scope: string;
+        charts: ServiceChart[];
+        start: number;
+        end: number;
+        loading: boolean;
+    };
 
-        heldServiceCharts = {
+    let heldServiceCharts: HeldServiceCharts | undefined;
+
+    const serviceChartState = $derived.by(() => {
+        if (
+            (chartsPending || chartsRefetching) &&
+            heldServiceCharts?.scope === chartScope
+        )
+            return heldServiceCharts;
+
+        const empty = nextServiceCharts.every(
+            (chart) => chart.series.length === 0,
+        );
+
+        const next: HeldServiceCharts = {
             scope: chartScope,
             charts: nextServiceCharts,
+            ...chartWindow,
+            loading: chartsPending && empty,
         };
 
-        return nextServiceCharts;
+        heldServiceCharts = next;
+
+        return next;
     });
+
+    const serviceCharts = $derived(serviceChartState.charts);
 
     useHeaderActions(toolbar);
 
@@ -829,9 +863,9 @@
             <ServicesView
                 {services}
                 charts={serviceCharts}
-                loading={showServiceSkeleton}
-                {start}
-                {end}
+                loading={serviceChartState.loading}
+                start={serviceChartState.start}
+                end={serviceChartState.end}
                 bind:search={
                     () => filters.q.current,
                     (value) => (filters.q.current = value)
