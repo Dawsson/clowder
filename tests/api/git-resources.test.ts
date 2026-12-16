@@ -3415,6 +3415,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
 
             const [deployment] = await resourceDeployments();
 
+            expect(deployment?.metadata).toMatchObject({ configOverrides: ["site.css"] });
             expect(
                 (
                     await db
@@ -3423,6 +3424,28 @@ describe("Git connections/resources (PostgreSQL)", () => {
                         .where(eq(resourceDeploymentInputs.deploymentId, deployment!.id))
                 )[0],
             ).toMatchObject({ configFiles: { "site.css": "edited in Clowder" } });
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, deployment!.id));
+            await db
+                .update(resources)
+                .set({
+                    spec: "services:\n  api:\n    image: app\n",
+                    draftConfigFiles: { "site.css": "later edit" },
+                })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.discardChanges,
+                { projectId, resourceIds: [resourceId] },
+                { context: adminContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toEqual({
+                "site.css": "edited in Clowder",
+            });
         });
 
         it("only checks the branch head while nothing was pushed", async () => {

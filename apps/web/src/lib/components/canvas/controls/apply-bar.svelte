@@ -194,7 +194,7 @@
                     projectId,
                     resourceId: resource.id,
                     force,
-                    commit: commit && committable,
+                    commit: commit && resource.gitCommittable,
                 });
 
                 if (rest.length) await finished(id, resource.name);
@@ -206,7 +206,7 @@
                     projectId,
                     resourceId: resource.id,
                     force,
-                    commit: commit && committable,
+                    commit: commit && resource.gitCommittable,
                 });
 
             confirming = false;

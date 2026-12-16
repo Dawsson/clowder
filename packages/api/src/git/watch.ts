@@ -5,6 +5,7 @@ import {
     gitConnections,
     projects,
     resources,
+    type DeploymentMetadata,
     type ResourceGitSource,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
@@ -192,19 +193,32 @@ async function syncResource(
         if (!configFiles) return null;
 
         try {
+            const shippedConfigFiles = source.app
+                ? { ...configFiles, ...locked.draftConfigFiles }
+                : configFiles;
+
+            const metadata: DeploymentMetadata = {
+                source: deploymentSource(provider ?? "generic"),
+                trigger,
+                commit: { sha: file.revision, message: file.message },
+            };
+
+            if (source.app) {
+                const overrides = Object.entries(locked.draftConfigFiles ?? {})
+                    .filter(([configFile, content]) => configFiles[configFile] !== content)
+                    .map(([configFile]) => configFile);
+
+                if (overrides.length > 0) metadata.configOverrides = overrides;
+            }
+
             return await insertResourceDeployment(
                 tx,
                 db,
                 pulled!,
                 clusterId,
                 false,
-                {
-                    source: deploymentSource(provider ?? "generic"),
-                    trigger,
-                    commit: { sha: file.revision, message: file.message },
-                },
-                // An app source's config file edits are Clowder's, like its Compose file, so they ship.
-                source.app ? { ...configFiles, ...locked.draftConfigFiles } : configFiles,
+                metadata,
+                shippedConfigFiles,
             );
         } catch (error) {
             // An invalid Compose file stays pulled but undeployed, like a manual pull would.
