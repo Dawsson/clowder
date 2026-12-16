@@ -222,6 +222,7 @@ export const resourceGraphRouter = {
                 .select({
                     env: resourceDeploymentInputs.env,
                     prefix: resourceDeploymentInputs.prefix,
+                    configFiles: resourceDeploymentInputs.configFiles,
                 })
                 .from(deployments)
                 .innerJoin(
@@ -256,11 +257,13 @@ export const resourceGraphRouter = {
                     next: resource.draftSpec ?? resource.spec ?? "",
                 },
                 env: { live: live?.env ?? "", next: env },
-                configFiles: Object.entries(edited).map(([file, next]) => ({
-                    file,
-                    live: committed[file] ?? "",
-                    next,
-                })),
+                configFiles: Object.entries(edited)
+                    .map(([file, next]) => ({
+                        file,
+                        live: live?.configFiles?.[file] ?? committed[file] ?? "",
+                        next,
+                    }))
+                    .filter(({ live: liveText, next }) => liveText !== next),
                 prefix: {
                     live: live?.prefix ?? null,
                     next: resourceComposePrefix(resource) ?? "",

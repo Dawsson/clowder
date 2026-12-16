@@ -437,6 +437,25 @@ describe("buildProjectGraph staged edits", () => {
             expect(graphOf(shipped)?.changed).toBe(false);
         });
 
+        it("stages reverting a deployed Git config override", () => {
+            const attempted = {
+                spec,
+                env: "",
+                prefix: "api-k3f9x2",
+                configFiles: { "./site.css": "override\n" },
+                failed: false,
+            };
+
+            expect(
+                graphOf(
+                    deployedRow("", {
+                        draftConfigFiles: { "./site.css": "branch\n" },
+                        attempted,
+                    }),
+                )?.changed,
+            ).toBe(true);
+        });
+
         it("keeps a failed deploy's unfinished removals staged so Apply retries the cleanup", () => {
             const draftSpec = "services:\n  app:\n    image: nginx\n";
 

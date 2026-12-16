@@ -1039,6 +1039,8 @@ export const publicRouter = {
                         projectId: resource.projectId,
                         resourceId: resource.id,
                         recreate: input.recreate,
+                        // API keys can't commit dashboard edits; ship them as overrides instead.
+                        commit: false,
                     },
                     { context },
                 );

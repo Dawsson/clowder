@@ -64,8 +64,9 @@ export const resourceDeployRouter = {
         .handler(async ({ context: { db, organizationId, session }, input }) => {
             const [preview] = await deployTarget(db, organizationId, input);
             const staged = preview ? unpushedGitSource(preview.resource) : null;
-            // Nothing can commit to a public repository, so its edits always ship as overrides.
-            const expected = input.commit && staged?.connectionId ? staged : null;
+            // A redeploy never commits edits; nothing can commit to a public repository either.
+            const committing = input.commit && !input.recreate;
+            const expected = committing && staged?.connectionId ? staged : null;
 
             if (preview && expected) assertPushable(preview.resource.type, expected.source.path);
 
@@ -157,7 +158,7 @@ export const resourceDeployRouter = {
 
                 const unpushed = unpushedGitSource(resource);
 
-                if (!unpushed?.connectionId || !input.commit) return deploymentId;
+                if (!unpushed?.connectionId || !committing) return deploymentId;
 
                 const { source } = unpushed;
 

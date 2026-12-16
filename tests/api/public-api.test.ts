@@ -366,6 +366,45 @@ describe("public API v1 (PostgreSQL)", () => {
         ).toBe(404);
     });
 
+    it("deploys Git-backed dashboard overrides without committing them", async () => {
+        const projectId = randomUUID();
+        const resourceId = randomUUID();
+        const connectionId = randomUUID();
+        const spec = "services:\n  app:\n    image: nginx\n";
+
+        await db.insert(projects).values({ id: projectId, clusterId, name: "Overrides" });
+        await db.insert(gitConnections).values({
+            id: connectionId,
+            organizationId: owner.apiKey!.organizationId,
+            name: "Forge",
+            provider: "generic",
+            serverUrl: "https://git.example.test",
+        });
+        await db.insert(resources).values({
+            id: resourceId,
+            projectId,
+            name: "overridden",
+            draftSpec: spec,
+            gitConnectionId: connectionId,
+            gitSource: {
+                repositoryUrl: "https://git.example.test/shop.git",
+                branch: "main",
+                path: "compose.yaml",
+                revision: "a".repeat(40),
+                message: "Initial",
+                blob: "b".repeat(40),
+                tree: "c".repeat(40),
+                autoDeploy: false,
+                watchPath: ".",
+            },
+        });
+
+        expect(await request(owner, "POST", `/resources/${resourceId}/deployments`)).toMatchObject({
+            status: 201,
+            body: { status: "queued" },
+        });
+    });
+
     it("has no built-ins for manifests, whose Compose variables don't apply", async () => {
         const projectId = randomUUID();
         const resourceId = randomUUID();

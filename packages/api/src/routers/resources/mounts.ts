@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
-import { resources } from "@clowder/db/schema/index";
-import { eq } from "drizzle-orm";
+import { deployments, resourceDeploymentInputs, resources } from "@clowder/db/schema/index";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import * as v from "valibot";
 
@@ -303,12 +303,39 @@ export const resourceMountsRouter = {
                         message: "The Git source changed. Reload the resource.",
                     });
 
+                const [shipped] = await tx
+                    .select({ configFiles: resourceDeploymentInputs.configFiles })
+                    .from(deployments)
+                    .innerJoin(
+                        resourceDeploymentInputs,
+                        eq(resourceDeploymentInputs.deploymentId, deployments.id),
+                    )
+                    .where(
+                        and(
+                            eq(deployments.resourceId, resource.id),
+                            eq(deployments.name, "DeployResource"),
+                            eq(deployments.status, "ready"),
+                        ),
+                    )
+                    .orderBy(
+                        sql`${deployments.finishedAt} desc nulls last`,
+                        desc(deployments.createdAt),
+                    )
+                    .limit(1);
+
                 const { [input.file]: _previous, ...rest } = locked.draftConfigFiles ?? {};
 
-                const files =
-                    input.content === null || input.content === original
-                        ? rest
-                        : { ...rest, [input.file]: input.content };
+                // Reverting a deployed override must stage the branch version so the next deploy restores it.
+                const deployed = shipped?.configFiles?.[input.file];
+                const keepRevert = deployed !== undefined && deployed !== original;
+
+                let files = rest;
+
+                if (input.content === null || input.content === original) {
+                    if (keepRevert) files = { ...rest, [input.file]: original };
+                } else {
+                    files = { ...rest, [input.file]: input.content };
+                }
 
                 await tx
                     .update(resources)

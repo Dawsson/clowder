@@ -42,16 +42,47 @@ overrides:
 patchedDependencies:
     nuqs-svelte@1.2.2: patches/nuqs-svelte@1.2.2.patch
 permissions:
-  '@tanstack/charts':
-    skills: [build-chart-interactions, compose-marks-and-views, configure-scales-guides-color, coordinate-charts-with-tanstack, debug-and-verify-charts, design-a-chart, design-responsive-charts, extend-tanstack-charts, migrate-to-tanstack-charts, prepare-chart-data, ship-accessible-charts, update-and-animate-charts]
-  '@tanstack/oracles':
-    skills: [oracles-design, oracles-evaluate-review, oracles-explore, oracles-review, oracles-setup]
-  '@tanstack/svelte-db':
-    skills: true
-  drizzle-kit:
-    skills: [drizzle, drizzle-generate, drizzle-hints, drizzle-migrations, drizzle-output-modes, drizzle-pull, drizzle-push, drizzle-responses-and-errors]
-  varlock:
-    skills: true
+    "@tanstack/charts":
+        skills:
+            [
+                build-chart-interactions,
+                compose-marks-and-views,
+                configure-scales-guides-color,
+                coordinate-charts-with-tanstack,
+                debug-and-verify-charts,
+                design-a-chart,
+                design-responsive-charts,
+                extend-tanstack-charts,
+                migrate-to-tanstack-charts,
+                prepare-chart-data,
+                ship-accessible-charts,
+                update-and-animate-charts,
+            ]
+    "@tanstack/oracles":
+        skills:
+            [
+                oracles-design,
+                oracles-evaluate-review,
+                oracles-explore,
+                oracles-review,
+                oracles-setup,
+            ]
+    "@tanstack/svelte-db":
+        skills: true
+    drizzle-kit:
+        skills:
+            [
+                drizzle,
+                drizzle-generate,
+                drizzle-hints,
+                drizzle-migrations,
+                drizzle-output-modes,
+                drizzle-pull,
+                drizzle-push,
+                drizzle-responses-and-errors,
+            ]
+    varlock:
+        skills: true
 skills:
-  dirs:
-    - .claude/skills
+    dirs:
+        - .claude/skills
