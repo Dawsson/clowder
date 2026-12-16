@@ -20,6 +20,7 @@ import { assertProjectVisible } from "./access";
 import { getBoundGitRepository } from "../connections";
 import { readComposeConfigFiles } from "../../resources/deployment";
 import { buildProjectGraph, volumeGraph } from "../../project-graph";
+import { readBranchConfigFiles } from "./git";
 
 export const resourceGraphRouter = {
     // Services and same-project references for the project canvas; status comes from
@@ -108,6 +109,8 @@ export const resourceGraphRouter = {
                     draftConfigFiles: resources.draftConfigFiles,
                     pendingDelete: resources.pendingDelete,
                     settings: resources.settings,
+                    gitSource: resources.gitSource,
+                    gitConnectionId: resources.gitConnectionId,
                     deployedEnv: lastDeploy.env,
                     deployedPrefix: lastDeploy.prefix,
                     attemptedSpec: lastAttempt.spec,
@@ -122,6 +125,21 @@ export const resourceGraphRouter = {
                 .leftJoin(lastAttempt, eq(lastAttempt.resourceId, resources.id))
                 .where(eq(resources.projectId, input.projectId))
                 .orderBy(asc(resources.createdAt));
+
+            // Only read branch config files when a shipped override is no longer in the draft.
+            const branchConfigs = new Map<string, Record<string, string> | null>();
+
+            for (const row of rows) {
+                const missingOverride = (row.attemptedMetadata?.configOverrides ?? []).some(
+                    (file) => !(file in (row.draftConfigFiles ?? {})),
+                );
+
+                if (!missingOverride || !row.gitSource) continue;
+
+                const compose = row.spec?.trim() ? row.spec : (row.draftSpec ?? "");
+                const files = await readBranchConfigFiles(db, organizationId, row, compose);
+                branchConfigs.set(row.id, files);
+            }
 
             // Sandboxes and volume cards have no Compose; their volume rows say what to draw.
             const disks = await db
@@ -149,9 +167,12 @@ export const resourceGraphRouter = {
                         attemptedConfigFiles,
                         attemptedMetadata,
                         attemptedStatus,
+                        gitSource: _gitSource,
+                        gitConnectionId: _gitConnectionId,
                         ...row
                     }) => ({
                         ...row,
+                        branchConfigFiles: branchConfigs.get(row.id),
                         deployed:
                             deployedEnv === null || deployedPrefix === null
                                 ? null
@@ -206,27 +227,12 @@ export const resourceGraphRouter = {
             const edited = resource.draftConfigFiles ?? {};
             const { gitSource, gitConnectionId } = resource;
 
-            // What the branch has for each edited Git config file, in one fetch.
-            const committed =
-                Object.keys(edited).length && gitSource
-                    ? await readComposeConfigFiles(
-                          await getBoundGitRepository(
-                              db,
-                              organizationId,
-                              gitConnectionId,
-                              gitSource.repositoryUrl,
-                              gitSource.branch,
-                          ),
-                          gitSource,
-                          resource.draftSpec ?? "",
-                      )
-                    : {};
-
             const [live] = await db
                 .select({
                     env: resourceDeploymentInputs.env,
                     prefix: resourceDeploymentInputs.prefix,
                     configFiles: resourceDeploymentInputs.configFiles,
+                    metadata: deployments.metadata,
                 })
                 .from(deployments)
                 .innerJoin(
@@ -246,6 +252,27 @@ export const resourceGraphRouter = {
                 )
                 .limit(1);
 
+            const configFiles = new Set([
+                ...Object.keys(edited),
+                ...(live?.metadata?.configOverrides ?? []),
+            ]);
+
+            // What the branch has for each changed Git config file, in one fetch.
+            const committed =
+                configFiles.size && gitSource
+                    ? await readComposeConfigFiles(
+                          await getBoundGitRepository(
+                              db,
+                              organizationId,
+                              gitConnectionId,
+                              gitSource.repositoryUrl,
+                              gitSource.branch,
+                          ),
+                          gitSource,
+                          resource.draftSpec ?? resource.spec ?? "",
+                      )
+                    : {};
+
             let env = "";
 
             try {
@@ -261,13 +288,13 @@ export const resourceGraphRouter = {
                     next: resource.draftSpec ?? resource.spec ?? "",
                 },
                 env: { live: live?.env ?? "", next: env },
-                configFiles: Object.entries(edited)
-                    .map(([file, next]) => ({
-                        file,
-                        live: live?.configFiles?.[file] ?? committed[file] ?? "",
-                        next,
-                    }))
-                    .filter(({ live: liveText, next }) => liveText !== next),
+                configFiles: [...configFiles].flatMap((file) => {
+                    const branch = committed[file] ?? "";
+                    const liveText = live?.configFiles?.[file] ?? branch;
+                    const next = edited[file] ?? branch;
+
+                    return liveText === next ? [] : [{ file, live: liveText, next }];
+                }),
                 prefix: {
                     live: live?.prefix ?? null,
                     next: resourceComposePrefix(resource) ?? "",

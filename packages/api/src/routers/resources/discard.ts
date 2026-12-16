@@ -1,5 +1,4 @@
 import { ORPCError } from "@orpc/server";
-import type { Database } from "@clowder/db";
 import {
     clusters,
     deployments,
@@ -7,47 +6,14 @@ import {
     resourceDeploymentInputs,
     resources,
 } from "@clowder/db/schema/index";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
-import { composeConfigFiles } from "@clowder/uncloud/compose";
 import { organizationProcedure } from "../..";
-import { getBoundGitRepository } from "../connections";
 import { composeResourceTypes } from "../../databases";
-import { readComposeConfigFiles } from "../../resources/deployment";
 import { removeResources } from "../../resources/removal";
 import { editableResource } from "./access";
-
-type ConfigRow = Pick<
-    typeof resources.$inferSelect,
-    "spec" | "draftSpec" | "gitSource" | "gitConnectionId"
->;
-
-/** The branch's config files for a resource, or null when Git can't be read. */
-async function branchConfigFiles(db: Database, organizationId: string, row: ConfigRow) {
-    const { gitSource } = row;
-
-    if (!gitSource) return null;
-
-    const compose = row.spec ?? row.draftSpec ?? "";
-
-    if (composeConfigFiles(compose).length === 0) return {};
-
-    try {
-        const repo = await getBoundGitRepository(
-            db,
-            organizationId,
-            row.gitConnectionId,
-            gitSource.repositoryUrl,
-            gitSource.branch,
-        );
-
-        return await readComposeConfigFiles(repo, gitSource, compose);
-    } catch {
-        // Best effort: without the branch baseline, keep the last deployed files as overrides.
-        return null;
-    }
-}
+import { readBranchConfigFiles } from "./git";
 
 export const resourceDiscardRouter = {
     /**
@@ -67,13 +33,10 @@ export const resourceDiscardRouter = {
             }),
         )
         .handler(async ({ context: { db, organizationId }, input }) => {
-            // Read the branch baseline before locking rows, to tell deployed overrides from branch files.
             const candidates = await db
                 .select({
                     id: resources.id,
                     spec: resources.spec,
-                    draftSpec: resources.draftSpec,
-                    draftConfigFiles: resources.draftConfigFiles,
                     gitSource: resources.gitSource,
                     gitConnectionId: resources.gitConnectionId,
                 })
@@ -89,22 +52,58 @@ export const resourceDiscardRouter = {
                     ),
                 );
 
-            const branchFiles = new Map<string, Record<string, string>>();
+            // Restore only the config files a successful deploy shipped as overrides.
+            const deployedOverrides = new Map<string, Record<string, string>>();
 
-            await Promise.all(
-                candidates
-                    .filter(
-                        (row) =>
-                            row.gitSource &&
-                            row.spec?.trim() &&
-                            Object.keys(row.draftConfigFiles ?? {}).length > 0,
+            for (const candidate of candidates) {
+                if (!candidate.gitSource || !candidate.spec?.trim()) continue;
+
+                const [last] = await db
+                    .select({
+                        configFiles: resourceDeploymentInputs.configFiles,
+                        metadata: deployments.metadata,
+                    })
+                    .from(deployments)
+                    .innerJoin(
+                        resourceDeploymentInputs,
+                        eq(resourceDeploymentInputs.deploymentId, deployments.id),
                     )
-                    .map(async (row) => {
-                        const files = await branchConfigFiles(db, organizationId, row);
+                    .where(
+                        and(
+                            eq(deployments.resourceId, candidate.id),
+                            eq(deployments.name, "DeployResource"),
+                            eq(deployments.status, "ready"),
+                        ),
+                    )
+                    .orderBy(
+                        sql`${deployments.finishedAt} desc nulls last`,
+                        desc(deployments.createdAt),
+                    )
+                    .limit(1);
 
-                        if (files) branchFiles.set(row.id, files);
+                const overrides = last?.metadata?.configOverrides ?? [];
+
+                if (!last || overrides.length === 0) continue;
+
+                const branch = await readBranchConfigFiles(
+                    db,
+                    organizationId,
+                    candidate,
+                    candidate.spec,
+                );
+
+                const restored = Object.fromEntries(
+                    overrides.flatMap((file) => {
+                        const value = last.configFiles[file];
+
+                        if (value === undefined || branch?.[file] === value) return [];
+
+                        return [[file, value]];
                     }),
-            );
+                );
+
+                if (Object.keys(restored).length > 0) deployedOverrides.set(candidate.id, restored);
+            }
 
             return db.transaction(async (tx) => {
                 const [project] = await tx
@@ -168,7 +167,6 @@ export const resourceDiscardRouter = {
                         .select({
                             env: resourceDeploymentInputs.env,
                             prefix: resourceDeploymentInputs.prefix,
-                            configFiles: resourceDeploymentInputs.configFiles,
                         })
                         .from(deployments)
                         .innerJoin(
@@ -193,46 +191,11 @@ export const resourceDiscardRouter = {
                         ? sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${last.env}::text, 'prefixNames', ${last.prefix !== ""}::boolean)`
                         : resources.settings;
 
-                    const [attempt] = await tx
-                        .select({ configFiles: resourceDeploymentInputs.configFiles })
-                        .from(deployments)
-                        .innerJoin(
-                            resourceDeploymentInputs,
-                            eq(resourceDeploymentInputs.deploymentId, deployments.id),
-                        )
-                        .where(
-                            and(
-                                eq(deployments.resourceId, row.id),
-                                eq(deployments.name, "DeployResource"),
-                                ne(deployments.status, "cancelled"),
-                            ),
-                        )
-                        .orderBy(desc(deployments.createdAt))
-                        .limit(1);
-
-                    const shipped = last?.configFiles ?? {};
-                    const attempted = attempt?.configFiles ?? {};
-                    const committed = branchFiles.get(row.id);
-
-                    const restored = Object.fromEntries(
-                        Object.keys(row.draftConfigFiles ?? {}).flatMap((file) => {
-                            const value = shipped[file];
-
-                            if (value === undefined) return [];
-
-                            // Keep a key when the branch differs from the last deploy, or an active
-                            // attempt shipped something else the stage has to undo.
-                            if (committed?.[file] === value && attempted[file] === value) return [];
-
-                            return [[file, value]];
-                        }),
-                    );
-
                     await tx
                         .update(resources)
                         .set({
                             draftSpec: row.spec,
-                            draftConfigFiles: Object.keys(restored).length ? restored : null,
+                            draftConfigFiles: deployedOverrides.get(row.id) ?? null,
                             settings,
                             pendingDelete: false,
                         })

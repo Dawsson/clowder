@@ -471,6 +471,27 @@ describe("buildProjectGraph staged edits", () => {
             );
         });
 
+        it("does not stage a removed override when the branch now matches it", () => {
+            const attempted = {
+                spec,
+                env: "",
+                prefix: "api-k3f9x2",
+                configFiles: { "./site.css": "branch\n" },
+                configOverrides: ["./site.css"],
+                failed: false,
+            };
+
+            expect(
+                graphOf(
+                    deployedRow("", {
+                        draftConfigFiles: null,
+                        branchConfigFiles: { "./site.css": "branch\n" },
+                        attempted,
+                    }),
+                )?.changed,
+            ).toBe(false);
+        });
+
         it("keeps a failed deploy's unfinished removals staged so Apply retries the cleanup", () => {
             const draftSpec = "services:\n  app:\n    image: nginx\n";
 

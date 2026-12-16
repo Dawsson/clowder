@@ -77,7 +77,7 @@
     const committable = $derived(
         changes.some(
             ({ resource, pendingDelete }) =>
-                !pendingDelete && resource.gitConnectionId,
+                !pendingDelete && resource.gitCommittable,
         ),
     );
 

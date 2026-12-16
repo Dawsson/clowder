@@ -176,7 +176,29 @@ export const resourceDeployRouter = {
                     { ...configFiles, ...resource.draftConfigFiles },
                 );
 
-                if (!unpushed?.connectionId || !committing) return deploymentId;
+                if (!unpushed?.connectionId || !committing) {
+                    const files = resource.draftConfigFiles;
+
+                    if (files) {
+                        const remaining = Object.fromEntries(
+                            Object.entries(files).filter(
+                                ([file, content]) => configFiles[file] !== content,
+                            ),
+                        );
+
+                        if (Object.keys(remaining).length !== Object.keys(files).length)
+                            await tx
+                                .update(resources)
+                                .set({
+                                    draftConfigFiles: Object.keys(remaining).length
+                                        ? remaining
+                                        : null,
+                                })
+                                .where(eq(resources.id, resource.id));
+                    }
+
+                    return deploymentId;
+                }
 
                 const { source } = unpushed;
 

@@ -8,7 +8,7 @@ import * as v from "valibot";
 import { clusterUc, organizationProcedure, requireAuth, resourceMiddleware } from "../..";
 import { unwrap } from "@clowder/uncloud";
 import { appCompose } from "@clowder/uncloud/build-spec";
-import { formatComposeFile } from "@clowder/uncloud/compose";
+import { composeConfigFiles, formatComposeFile } from "@clowder/uncloud/compose";
 import {
     gitBlobId,
     listGitFiles,
@@ -17,8 +17,13 @@ import {
     readGitFile,
     validateGitPath,
 } from "../../git";
-import { validateManifests } from "../../resources/deployment";
 import {
+    configFilePath,
+    readComposeConfigFiles,
+    validateManifests,
+} from "../../resources/deployment";
+import {
+    getBoundGitRepository,
     getGitConnection,
     gitFilePath,
     gitMessage,
@@ -142,6 +147,34 @@ export function assertPushable(type: string | null, path: string, app = false) {
 }
 
 /** A public repository is read without credentials, so there is nothing to commit with. */
+/** The branch's config files for a resource, or null when Git can't be read. */
+export async function readBranchConfigFiles(
+    db: Database,
+    organizationId: string,
+    source: Pick<typeof resources.$inferSelect, "gitSource" | "gitConnectionId">,
+    compose: string,
+) {
+    const { gitSource } = source;
+
+    if (!gitSource) return null;
+
+    if (composeConfigFiles(compose).length === 0) return {};
+
+    try {
+        const repo = await getBoundGitRepository(
+            db,
+            organizationId,
+            source.gitConnectionId,
+            gitSource.repositoryUrl,
+            gitSource.branch,
+        );
+
+        return await readComposeConfigFiles(repo, gitSource, compose);
+    } catch {
+        return null;
+    }
+}
+
 export function assertConnected(connectionId: string | null) {
     if (!connectionId)
         throw new ORPCError("BAD_REQUEST", {
@@ -529,7 +562,7 @@ export const resourceGitRouter = {
                         message: "The Git source changed. Reload the resource before pushing.",
                     });
 
-                const result = await pushGitFile(repo, {
+                const request: Parameters<typeof pushGitFile>[1] = {
                     path: resource.gitSource.path,
                     content: input.spec,
                     expectedRevision: input.expectedRevision,
@@ -537,12 +570,24 @@ export const resourceGitRouter = {
                     author: { name: session.user.name, email: session.user.email },
                     watchPath: resource.gitSource.watchPath,
                     expectedTree: resource.gitSource.tree,
-                });
+                };
+
+                const configFiles = Object.entries(resource.draftConfigFiles ?? {}).map(
+                    ([file, content]) => ({
+                        path: configFilePath(resource.gitSource!.path, file),
+                        content,
+                    }),
+                );
+
+                if (configFiles.length > 0) request.files = configFiles;
+
+                const result = await pushGitFile(repo, request);
 
                 const [updated] = await tx
                     .update(resources)
                     .set({
                         draftSpec: input.spec,
+                        draftConfigFiles: null,
                         gitSource: { ...resource.gitSource, ...result },
                     })
                     .where(eq(resources.id, resource.id))

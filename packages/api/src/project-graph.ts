@@ -113,6 +113,8 @@ export type GraphResourceInput = {
     draftSpec: string | null;
     /** Edited Git config files by `configs.*.file`, not committed yet (maybe deployed). */
     draftConfigFiles?: Record<string, string> | null;
+    /** Branch config files, read only when a deployed override was removed from the draft. */
+    branchConfigFiles?: Record<string, string> | null;
     /** Staged for deletion: the next apply removes the whole resource. */
     pendingDelete?: boolean;
     settings: unknown;
@@ -471,12 +473,21 @@ export function buildProjectGraph(
         // A failed deploy may not have removed its services yet, which would leave the old ones
         // running (a moved service next to its new copy), so those stay staged until one succeeds.
         const configOverrides = row.draftConfigFiles ?? {};
+        const branchConfigs = row.branchConfigFiles;
 
         // Config edits stay staged until shipped, committed or not; removing a shipped override stages the branch file again.
+        const removedOverride = (row.attempted?.configOverrides ?? [])
+            .filter((file) => !(file in configOverrides))
+            .some((file) => {
+                if (!branchConfigs) return true;
+
+                return (row.attempted?.configFiles?.[file] ?? "") !== (branchConfigs[file] ?? "");
+            });
+
         const configChanged =
             Object.entries(configOverrides).some(
                 ([file, text]) => row.attempted?.configFiles?.[file] !== text,
-            ) || (row.attempted?.configOverrides ?? []).some((file) => !(file in configOverrides));
+            ) || removedOverride;
 
         const changed =
             row.pendingDelete ||
