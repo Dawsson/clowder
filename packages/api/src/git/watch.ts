@@ -5,6 +5,7 @@ import {
     gitConnections,
     projects,
     resources,
+    type DeploymentMetadata,
     type ResourceGitSource,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
@@ -17,7 +18,6 @@ import {
     readComposeConfigFiles,
 } from "../resources/deployment";
 import { getBoundGitRepository } from "../routers/connections";
-import { unpushedGitSource } from "../routers/resources/git";
 
 type Watched = {
     resource: typeof resources.$inferSelect;
@@ -153,15 +153,14 @@ async function syncResource(
             .where(eq(resources.id, resource.id))
             .for("update");
 
-        // Skip when the source changed meanwhile, or when pulling would overwrite unpushed
-        // draft edits. Those wait until the user deploys (which pushes) or pulls.
+        // Skip when the source changed meanwhile. Uncommitted edits (overrides) don't hold it back:
+        // a push that changed the watched files replaces them below.
         if (
             !locked?.gitSource?.autoDeploy ||
             // Staged for deletion after the watch query above picked it up.
             locked.pendingDelete ||
             locked.gitConnectionId !== connectionId ||
-            !sameSource(locked.gitSource, source) ||
-            unpushedGitSource(locked)
+            !sameSource(locked.gitSource, source)
         )
             return null;
 
@@ -181,8 +180,12 @@ async function syncResource(
 
         const [pulled] = await tx
             .update(resources)
-            // An app source's Compose file is Clowder's; only its commit moves.
-            .set(source.app ? { gitSource } : { draftSpec: file.content, gitSource })
+            // An app source's Compose file and config edits are Clowder's; only its commit moves.
+            .set(
+                source.app
+                    ? { gitSource }
+                    : { draftSpec: file.content, draftConfigFiles: null, gitSource },
+            )
             .where(eq(resources.id, resource.id))
             .returning();
 
@@ -190,19 +193,32 @@ async function syncResource(
         if (!configFiles) return null;
 
         try {
+            const shippedConfigFiles = source.app
+                ? { ...configFiles, ...locked.draftConfigFiles }
+                : configFiles;
+
+            const metadata: DeploymentMetadata = {
+                source: deploymentSource(provider ?? "generic"),
+                trigger,
+                commit: { sha: file.revision, message: file.message },
+            };
+
+            if (source.app) {
+                const overrides = Object.entries(locked.draftConfigFiles ?? {})
+                    .filter(([configFile, content]) => configFiles[configFile] !== content)
+                    .map(([configFile]) => configFile);
+
+                if (overrides.length > 0) metadata.configOverrides = overrides;
+            }
+
             return await insertResourceDeployment(
                 tx,
                 db,
                 pulled!,
                 clusterId,
                 false,
-                {
-                    source: deploymentSource(provider ?? "generic"),
-                    trigger,
-                    commit: { sha: file.revision, message: file.message },
-                },
-                // An app source's config file edits are Clowder's, like its Compose file, so they ship.
-                source.app ? { ...configFiles, ...locked.draftConfigFiles } : configFiles,
+                metadata,
+                shippedConfigFiles,
             );
         } catch (error) {
             // An invalid Compose file stays pulled but undeployed, like a manual pull would.

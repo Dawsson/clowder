@@ -2416,6 +2416,34 @@ describe("Git connections/resources (PostgreSQL)", () => {
         expectNoCredentials(result);
     });
 
+    it("commits staged config files with Commit & push", async () => {
+        const spec = `${draftSpec}configs:\n  site:\n    file: ./site.css\n`;
+        await db
+            .update(resources)
+            .set({
+                draftSpec: spec,
+                draftConfigFiles: { "./site.css": "body { color: red; }\n" },
+            })
+            .where(eq(resources.id, resourceId));
+
+        const result = await call(
+            resourcesRouter.pushGitSource,
+            { ...pushInput(), spec, expectedSpec: spec },
+            { context: adminContext },
+        );
+
+        expect(push).toHaveBeenCalledExactlyOnceWith(
+            { url: repositoryUrl, branch: "release", credentials },
+            expect.objectContaining({
+                content: spec,
+                files: [{ path: "deploy/site.css", content: "body { color: red; }\n" }],
+            }),
+        );
+        expect(result.draftConfigFiles).toEqual({
+            "./site.css": "body { color: red; }\n",
+        });
+    });
+
     it.each(["services: [", "not-a-compose-document"])(
         "rejects invalid Compose push before Git I/O or mutation: %s",
         async (spec) => {
@@ -2799,6 +2827,54 @@ describe("Git connections/resources (PostgreSQL)", () => {
             ]);
         });
 
+        it("deploys draft changes as overrides without committing them", async () => {
+            const edited = { "./site.css": "edited\n" };
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    draftConfigFiles: edited,
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+            const before = await storedResource();
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            expect(push).not.toHaveBeenCalled();
+            // The edits stay uncommitted for a later commit, and the source still points at the branch.
+            expect(await storedResource()).toMatchObject({
+                draftSpec: configSpec,
+                draftConfigFiles: edited,
+                gitSource: before.gitSource,
+            });
+            expect(await resourceDeployments()).toEqual([
+                expect.objectContaining({ spec: configSpec, status: "queued" }),
+            ]);
+        });
+
+        it("never commits a redeploy even when commit is requested", async () => {
+            await db.update(resources).set({ draftSpec }).where(eq(resources.id, resourceId));
+
+            const result = await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, recreate: true, commit: true },
+                { context: adminContext },
+            );
+
+            expect(push).not.toHaveBeenCalled();
+            expect(await resourceDeployments()).toEqual([
+                expect.objectContaining({ id: result.id, spec: draftSpec }),
+            ]);
+        });
+
         it("uses the given commit message", async () => {
             await db.update(resources).set({ draftSpec }).where(eq(resources.id, resourceId));
             await call(
@@ -2968,6 +3044,288 @@ describe("Git connections/resources (PostgreSQL)", () => {
             ).rejects.toMatchObject({ code: "NOT_FOUND" });
         });
 
+        it("stages reverting a deployed config override", async () => {
+            const edited = "body { color: red; }\n";
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": edited },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            const result = await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, result.id));
+
+            await call(
+                resourcesRouter.updateConfigFile,
+                { projectId, resourceId, file: "./site.css", content: null },
+                { context: memberContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toEqual({
+                "./site.css": "contents of deploy/site.css",
+            });
+        });
+
+        it("keeps a config revert staged while its override deployment is active", async () => {
+            const edited = "body { color: red; }\n";
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": edited },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+            await call(
+                resourcesRouter.updateConfigFile,
+                { projectId, resourceId, file: "./site.css", content: null },
+                { context: memberContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toEqual({
+                "./site.css": "contents of deploy/site.css",
+            });
+        });
+
+        it("discards later edits back to deployed config overrides", async () => {
+            const edited = "body { color: red; }\n";
+            await db
+                .update(resources)
+                .set({
+                    spec: configSpec,
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": edited },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            const result = await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, result.id));
+            await db
+                .update(resources)
+                .set({ draftConfigFiles: { "./site.css": "later edit\n" } })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.discardChanges,
+                { projectId, resourceIds: [resourceId] },
+                { context: adminContext },
+            );
+
+            expect(await storedResource()).toMatchObject({
+                draftSpec: configSpec,
+                draftConfigFiles: { "./site.css": edited },
+            });
+        });
+
+        it("restores a deployed config override after a pull clears the draft", async () => {
+            const edited = "body { color: red; }\n";
+            await db
+                .update(resources)
+                .set({
+                    spec: configSpec,
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": edited },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            const result = await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, result.id));
+            await db
+                .update(resources)
+                .set({ draftConfigFiles: null })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.discardChanges,
+                { projectId, resourceIds: [resourceId] },
+                { context: adminContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toEqual({
+                "./site.css": edited,
+            });
+        });
+
+        it("drops a config revert once a non-committing deploy ships it", async () => {
+            const edited = "body { color: red; }\n";
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": edited },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            const first = await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, first.id));
+            await call(
+                resourcesRouter.updateConfigFile,
+                { projectId, resourceId, file: "./site.css", content: null },
+                { context: memberContext },
+            );
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toBeNull();
+        });
+
+        it("drops draft config files the Compose no longer references", async () => {
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: rawSpec,
+                    draftConfigFiles: { "./site.css": "edited\n" },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(rawSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toBeNull();
+        });
+
+        it("shows deployed config overrides as live in pending changes", async () => {
+            const shipped = "body { color: red; }\n";
+            const further = "body { color: blue; }\n";
+            await db
+                .update(resources)
+                .set({
+                    spec: configSpec,
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": shipped },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            const result = await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, result.id));
+
+            expect(
+                await call(
+                    resourcesRouter.getPendingChanges,
+                    { projectId, resourceId },
+                    { context: adminContext },
+                ),
+            ).toMatchObject({ configFiles: [] });
+
+            await db
+                .update(resources)
+                .set({ draftConfigFiles: { "./site.css": further } })
+                .where(eq(resources.id, resourceId));
+
+            expect(
+                await call(
+                    resourcesRouter.getPendingChanges,
+                    { projectId, resourceId },
+                    { context: adminContext },
+                ),
+            ).toMatchObject({
+                configFiles: [{ file: "./site.css", live: shipped, next: further }],
+            });
+
+            await db
+                .update(resources)
+                .set({ draftConfigFiles: null })
+                .where(eq(resources.id, resourceId));
+
+            expect(
+                await call(
+                    resourcesRouter.getPendingChanges,
+                    { projectId, resourceId },
+                    { context: adminContext },
+                ),
+            ).toMatchObject({
+                configFiles: [
+                    {
+                        file: "./site.css",
+                        live: shipped,
+                        next: "contents of deploy/site.css",
+                    },
+                ],
+            });
+        });
+
         it("rejects config files outside the repository or missing from Git", async () => {
             for (const [file, failure] of [
                 ["../../secret.txt", undefined],
@@ -3093,6 +3451,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
 
             const [deployment] = await resourceDeployments();
 
+            expect(deployment?.metadata).toMatchObject({ configOverrides: ["site.css"] });
             expect(
                 (
                     await db
@@ -3101,6 +3460,28 @@ describe("Git connections/resources (PostgreSQL)", () => {
                         .where(eq(resourceDeploymentInputs.deploymentId, deployment!.id))
                 )[0],
             ).toMatchObject({ configFiles: { "site.css": "edited in Clowder" } });
+
+            await db
+                .update(deployments)
+                .set({ status: "ready", finishedAt: new Date() })
+                .where(eq(deployments.id, deployment!.id));
+            await db
+                .update(resources)
+                .set({
+                    spec: "services:\n  api:\n    image: app\n",
+                    draftConfigFiles: { "site.css": "later edit" },
+                })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.discardChanges,
+                { projectId, resourceIds: [resourceId] },
+                { context: adminContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toEqual({
+                "site.css": "edited in Clowder",
+            });
         });
 
         it("only checks the branch head while nothing was pushed", async () => {
@@ -3192,7 +3573,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
             ]);
         });
 
-        it("keeps a public repository's unpushed draft, and refuses to deploy it", async () => {
+        it("keeps a public repository's draft over unrelated pushes, and deploys it as an override", async () => {
             await db
                 .update(resources)
                 .set({ gitConnectionId: null, draftSpec })
@@ -3203,13 +3584,17 @@ describe("Git connections/resources (PostgreSQL)", () => {
             expect((await storedResource()).draftSpec).toBe(draftSpec);
             expect(await resourceDeployments()).toEqual([]);
 
-            await expect(
-                call(resourcesRouter.deploy, { projectId, resourceId }, { context: adminContext }),
-            ).rejects.toMatchObject({
-                code: "BAD_REQUEST",
-                message: expect.stringContaining("public repository"),
-            });
+            // Committing is the default, but nothing can commit to a public repository.
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId },
+                { context: adminContext },
+            );
+
             expect(push).not.toHaveBeenCalled();
+            expect(await resourceDeployments()).toEqual([
+                expect.objectContaining({ spec: draftSpec, status: "queued" }),
+            ]);
         });
 
         it("deploys normally when another file in the watched directory changed", async () => {
@@ -3301,13 +3686,12 @@ describe("Git connections/resources (PostgreSQL)", () => {
             expect(await resourceDeployments()).toEqual([]);
         });
 
-        it("never overwrites a draft with unpushed changes", async () => {
+        it("replaces uncommitted edits when a push changes the watched files", async () => {
             const edited = rawSpec.replace("nginx:alpine", "nginx:edited");
             await db
                 .update(resources)
-                .set({ draftSpec: edited })
+                .set({ draftSpec: edited, draftConfigFiles: { "./site.css": "edited\n" } })
                 .where(eq(resources.id, resourceId));
-            const before = await storedResource();
             head.mockResolvedValue(nextRevision);
             read.mockResolvedValue({
                 revision: nextRevision,
@@ -3319,29 +3703,14 @@ describe("Git connections/resources (PostgreSQL)", () => {
             });
             await watch();
 
-            expect(await storedResource()).toEqual(before);
-            expect(await resourceDeployments()).toEqual([]);
-        });
-
-        it("never ships the branch's config file over a staged edit of it", async () => {
-            await db
-                .update(resources)
-                .set({ draftConfigFiles: { "./site.css": "edited\n" } })
-                .where(eq(resources.id, resourceId));
-            const before = await storedResource();
-            head.mockResolvedValue(nextRevision);
-            read.mockResolvedValue({
-                revision: nextRevision,
-                message: "Update Compose",
-                path: "deploy/compose.yaml",
-                content: draftSpec,
-                blob: gitBlobId(draftSpec, nextRevision),
-                tree: "d".repeat(40),
+            expect(await storedResource()).toMatchObject({
+                draftSpec,
+                draftConfigFiles: null,
+                gitSource: { revision: nextRevision },
             });
-            await watch();
-
-            expect(await storedResource()).toEqual(before);
-            expect(await resourceDeployments()).toEqual([]);
+            expect(await resourceDeployments()).toEqual([
+                expect.objectContaining({ spec: draftSpec, status: "queued" }),
+            ]);
         });
 
         it("retries on the next tick while a deployment is active", async () => {

@@ -97,7 +97,7 @@ configs:
 
 Like Variables, a change is a draft until the next deploy. A mount path must be absolute.
 
-For a [Git resource](/docs/deploy/git), `file: ./nginx.conf` reads the file from the repository, relative to the Compose file, at deploy. Editing it in the dashboard commits the change when you deploy. External configs aren't supported.
+For a [Git resource](/docs/deploy/git), `file: ./nginx.conf` reads the file from the repository, relative to the Compose file, at deploy. Editing it in the dashboard stages the change: it ships on deploy, and is committed only when **Commit to Git** is ticked or with **Commit & push**. External configs aren't supported.
 
 ## Storage
 

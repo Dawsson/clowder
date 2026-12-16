@@ -422,6 +422,76 @@ describe("buildProjectGraph staged edits", () => {
             expect(graphOf({ ...row, settings: { env: "A=3" } })?.changed).toBe(true);
         });
 
+        it("stages an edited Git config file until a deploy ships it, committed or not", () => {
+            const attempted = { spec, env: "", prefix: "api-k3f9x2", failed: false };
+            const draftConfigFiles = { "./site.css": "edited\n" };
+
+            expect(graphOf(deployedRow("", { draftConfigFiles, attempted }))?.changed).toBe(true);
+
+            // Deployed as an override: still uncommitted, but nothing left to apply.
+            const shipped = deployedRow("", {
+                draftConfigFiles,
+                attempted: { ...attempted, configFiles: draftConfigFiles },
+            });
+
+            expect(graphOf(shipped)?.changed).toBe(false);
+        });
+
+        it("stages reverting a deployed Git config override", () => {
+            const attempted = {
+                spec,
+                env: "",
+                prefix: "api-k3f9x2",
+                configFiles: { "./site.css": "override\n" },
+                failed: false,
+            };
+
+            expect(
+                graphOf(
+                    deployedRow("", {
+                        draftConfigFiles: { "./site.css": "branch\n" },
+                        attempted,
+                    }),
+                )?.changed,
+            ).toBe(true);
+        });
+
+        it("stages removing an override a deploy shipped", () => {
+            const attempted = {
+                spec,
+                env: "",
+                prefix: "api-k3f9x2",
+                configFiles: { "./site.css": "override\n" },
+                configOverrides: ["./site.css"],
+                failed: false,
+            };
+
+            expect(graphOf(deployedRow("", { draftConfigFiles: null, attempted }))?.changed).toBe(
+                true,
+            );
+        });
+
+        it("does not stage a removed override when the branch now matches it", () => {
+            const attempted = {
+                spec,
+                env: "",
+                prefix: "api-k3f9x2",
+                configFiles: { "./site.css": "branch\n" },
+                configOverrides: ["./site.css"],
+                failed: false,
+            };
+
+            expect(
+                graphOf(
+                    deployedRow("", {
+                        draftConfigFiles: null,
+                        branchConfigFiles: { "./site.css": "branch\n" },
+                        attempted,
+                    }),
+                )?.changed,
+            ).toBe(false);
+        });
+
         it("keeps a failed deploy's unfinished removals staged so Apply retries the cleanup", () => {
             const draftSpec = "services:\n  app:\n    image: nginx\n";
 

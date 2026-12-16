@@ -111,8 +111,10 @@ export type GraphResourceInput = {
     type?: string | null;
     spec: string | null;
     draftSpec: string | null;
-    /** Edited Git config files by `configs.*.file`, not committed yet. */
+    /** Edited Git config files by `configs.*.file`, not committed yet (maybe deployed). */
     draftConfigFiles?: Record<string, string> | null;
+    /** Branch config files, read only when a deployed override was removed from the draft. */
+    branchConfigFiles?: Record<string, string> | null;
     /** Staged for deletion: the next apply removes the whole resource. */
     pendingDelete?: boolean;
     settings: unknown;
@@ -124,7 +126,16 @@ export type GraphResourceInput = {
      * `failed` means it stopped before finishing, so the services it should have removed may
      * still be running.
      */
-    attempted: { spec: string; env: string; prefix: string; failed: boolean } | null;
+    attempted: {
+        spec: string;
+        env: string;
+        prefix: string;
+        /** The Git config files it shipped, edited ones included. */
+        configFiles?: Record<string, string>;
+        /** Config files it shipped as overrides instead of branch versions. */
+        configOverrides?: string[];
+        failed: boolean;
+    } | null;
 };
 
 type GraphTemplate = Pick<Template, "appId" | "logo"> & {
@@ -457,14 +468,30 @@ export function buildProjectGraph(
                 (!ownedElsewhere.has(name) && (prefixChanged || !kept.has(name))),
         );
 
-        // Like Railway, deploying commits staged changes: a queued, running or failed deploy
+        // Like Railway, deploying ships staged changes: a queued, running or failed deploy
         // reports on its card, and only edits made after it count as staged again.
         // A failed deploy may not have removed its services yet, which would leave the old ones
         // running (a moved service next to its new copy), so those stay staged until one succeeds.
+        const configOverrides = row.draftConfigFiles ?? {};
+        const branchConfigs = row.branchConfigFiles;
+
+        // Config edits stay staged until shipped, committed or not; removing a shipped override stages the branch file again.
+        const removedOverride = (row.attempted?.configOverrides ?? [])
+            .filter((file) => !(file in configOverrides))
+            .some((file) => {
+                if (!branchConfigs) return true;
+
+                return (row.attempted?.configFiles?.[file] ?? "") !== (branchConfigs[file] ?? "");
+            });
+
+        const configChanged =
+            Object.entries(configOverrides).some(
+                ([file, text]) => row.attempted?.configFiles?.[file] !== text,
+            ) || removedOverride;
+
         const changed =
             row.pendingDelete ||
-            // Edited Git config files are committed and shipped by the next deploy.
-            Object.keys(row.draftConfigFiles ?? {}).length > 0 ||
+            configChanged ||
             (row.attempted
                 ? row.draftSpec !== row.attempted.spec ||
                   safeEnv(row) !== row.attempted.env ||

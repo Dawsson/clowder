@@ -318,8 +318,8 @@ export const resources = t.pgTable(
         // Last successfully deployed source; edits are saved separately.
         spec: t.text("spec"),
         draftSpec: t.text("draft_spec"),
-        // Edited Git config files (`configs.*.file`, as written in Compose) not committed yet;
-        // the next deploy commits them with the draft.
+        // Staged Git config files (`configs.*.file`, as written in Compose); the next deploy
+        // ships them whether or not they are already committed to the branch.
         draftConfigFiles: t.jsonb("draft_config_files").$type<Record<string, string>>(),
         // Staged for deletion: removed when the staged changes are applied, cleared by discard.
         pendingDelete: t.boolean("pending_delete").notNull().default(false),
@@ -424,6 +424,8 @@ export type DeploymentMetadata = {
     };
     /** Each service's image with Variables and references resolved, saved by the worker. */
     images?: Record<string, string>;
+    /** Config files shipped as overrides instead of Git versions, by `configs.*.file`. */
+    configOverrides?: string[];
 };
 
 export const deployments = t.pgTable(

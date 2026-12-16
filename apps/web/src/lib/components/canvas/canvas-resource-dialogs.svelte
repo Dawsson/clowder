@@ -268,6 +268,8 @@
                 projectId,
                 resourceId,
                 recreate: true,
+                // A redeploy never commits edits to Git.
+                commit: false,
             });
 
             pendingRedeploy = undefined;

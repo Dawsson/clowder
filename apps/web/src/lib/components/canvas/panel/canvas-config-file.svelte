@@ -1,4 +1,4 @@
-<!-- A Git config file (`configs.*.file`): edits stage, and the next deploy commits them. -->
+<!-- A Git config file (`configs.*.file`): edits stage, and the next deploy ships them; committing is opt-in. -->
 <script lang="ts">
     import { client, orpc, queryClient } from "$lib/api/orpc";
     import CodeEditor from "$lib/components/shared/code-editor.svelte";
@@ -85,7 +85,7 @@
     >
         <p class="min-w-0 flex-1 truncate font-mono">{file}</p>
         {#if fileQuery.data?.edited}
-            <Badge variant="outline">Commits on deploy</Badge>
+            <Badge variant="outline">Ships on deploy</Badge>
             <Button
                 size="xs"
                 variant="outline"

@@ -377,6 +377,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     type,
                     projectId,
                     gitSource,
+                    gitConnectionId,
                     createdAt,
                     updatedAt,
                 }) => ({
@@ -389,6 +390,8 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     projectId,
                     groupId: null,
                     gitBranch: gitSource?.branch ?? null,
+                    gitConnectionId,
+                    gitCommittable: true,
                     createdAt,
                     updatedAt,
                     deploymentId: null,

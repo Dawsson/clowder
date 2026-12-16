@@ -6,6 +6,7 @@ import {
     gitConnections,
     projects,
     resources,
+    type DeploymentMetadata,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -14,7 +15,7 @@ import * as v from "valibot";
 import { organizationProcedure } from "../..";
 import { composeConfigFiles } from "@clowder/uncloud/compose";
 import { editableResource } from "./access";
-import { assertConnected, assertPushable, unpushedGitSource } from "./git";
+import { assertPushable, unpushedGitSource } from "./git";
 import { getBoundGitRepository, getGitConnection, gitMessage } from "../connections";
 import { removeResources } from "../../resources/removal";
 import {
@@ -57,16 +58,18 @@ export const resourceDeployRouter = {
                 force: v.optional(v.boolean(), false),
                 // Commit message used when the draft has changes that are not in Git yet.
                 message: v.optional(gitMessage),
+                // False ships Git-backed edits as overrides, left out of the branch until a commit.
+                commit: v.optional(v.boolean(), true),
             }),
         )
         .handler(async ({ context: { db, organizationId, session }, input }) => {
             const [preview] = await deployTarget(db, organizationId, input);
-            const expected = preview ? unpushedGitSource(preview.resource) : null;
+            const staged = preview ? unpushedGitSource(preview.resource) : null;
+            // A redeploy never commits edits; nothing can commit to a public repository either.
+            const committing = input.commit && !input.recreate;
+            const expected = committing && staged?.connectionId ? staged : null;
 
-            if (preview && expected) {
-                assertPushable(preview.resource.type, expected.source.path);
-                assertConnected(expected.connectionId);
-            }
+            if (preview && expected) assertPushable(preview.resource.type, expected.source.path);
 
             if (expected && !session?.user)
                 throw new ORPCError("BAD_REQUEST", {
@@ -128,43 +131,84 @@ export const resourceDeployRouter = {
                           .where(eq(gitConnections.id, resource.gitConnectionId))
                     : [];
 
+                const unpushed = unpushedGitSource(resource);
+                const commits = Boolean(committing && unpushed?.connectionId);
+                const active = new Set(composeConfigFiles(resource.draftSpec ?? ""));
+
+                const stagedFiles = Object.fromEntries(
+                    Object.entries(resource.draftConfigFiles ?? {}).filter(([file]) =>
+                        active.has(file),
+                    ),
+                );
+
+                // Files shipped differently from Git are overrides; a commit replaces the branch versions.
+                const overrides = commits
+                    ? []
+                    : Object.entries(stagedFiles)
+                          .filter(
+                              ([file, content]) =>
+                                  configFiles[file] !== undefined && configFiles[file] !== content,
+                          )
+                          .map(([file]) => file);
+
+                const baseMetadata: DeploymentMetadata = resource.gitSource
+                    ? {
+                          source: deploymentSource(connection?.provider ?? "generic"),
+                          trigger: "manual",
+                          // Sources synced before messages were recorded have none yet.
+                          commit: resource.gitSource.message
+                              ? {
+                                    sha: resource.gitSource.revision,
+                                    message: resource.gitSource.message,
+                                }
+                              : undefined,
+                      }
+                    : {
+                          source: resource.type === "manifests" ? "manifests" : "docker",
+                          trigger: "manual",
+                      };
+
+                const metadata: DeploymentMetadata = overrides.length
+                    ? { ...baseMetadata, configOverrides: overrides }
+                    : baseMetadata;
+
                 const deploymentId = await insertResourceDeployment(
                     tx,
                     db,
                     resource,
                     clusterId,
                     input.recreate,
-                    resource.gitSource
-                        ? {
-                              source: deploymentSource(connection?.provider ?? "generic"),
-                              trigger: "manual",
-                              // Sources synced before messages were recorded have none yet.
-                              commit: resource.gitSource.message
-                                  ? {
-                                        sha: resource.gitSource.revision,
-                                        message: resource.gitSource.message,
-                                    }
-                                  : undefined,
-                          }
-                        : {
-                              source: resource.type === "manifests" ? "manifests" : "docker",
-                              trigger: "manual",
-                          },
-                    // Edited files ship as edited; the push below commits them.
-                    { ...configFiles, ...resource.draftConfigFiles },
+                    metadata,
+                    // Edited files ship as edited; the push below commits them when committing.
+                    { ...configFiles, ...stagedFiles },
                 );
 
-                const unpushed = unpushedGitSource(resource);
+                if (!unpushed?.connectionId || !committing) {
+                    const remaining = Object.fromEntries(
+                        Object.entries(stagedFiles).filter(
+                            ([file, content]) => configFiles[file] !== content,
+                        ),
+                    );
 
-                if (!unpushed) return deploymentId;
+                    if (
+                        Object.keys(remaining).length !==
+                        Object.keys(resource.draftConfigFiles ?? {}).length
+                    )
+                        await tx
+                            .update(resources)
+                            .set({
+                                draftConfigFiles: Object.keys(remaining).length ? remaining : null,
+                            })
+                            .where(eq(resources.id, resource.id));
+
+                    return deploymentId;
+                }
 
                 const { source } = unpushed;
 
                 if (
                     !repo ||
                     !session?.user ||
-                    // Public sources were refused above; this one became public since.
-                    !unpushed.connectionId ||
                     unpushed.connectionId !== expected?.connectionId ||
                     source.repositoryUrl !== expected.source.repositoryUrl ||
                     source.branch !== expected.source.branch ||

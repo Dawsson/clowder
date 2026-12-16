@@ -285,7 +285,7 @@ async function copyRow(
             settings: remapReferences(resource.settings, copies),
             gitConnectionId: keepsGit ? resource.gitConnectionId : null,
             gitSource: keepsGit ? resource.gitSource : null,
-            // Staged edits to its Git config files, which its deploy ships and commits.
+            // Staged edits to its Git config files, which its deploy ships and commits on request.
             draftConfigFiles: keepsGit ? resource.draftConfigFiles : null,
             projectId,
             groupId,

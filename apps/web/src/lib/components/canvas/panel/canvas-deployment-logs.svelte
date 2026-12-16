@@ -346,6 +346,8 @@
                                 redeployMutation.mutate({
                                     ...redeploy,
                                     recreate: true,
+                                    // A redeploy never commits edits to Git.
+                                    commit: false,
                                 })}
                         >
                             Redeploy

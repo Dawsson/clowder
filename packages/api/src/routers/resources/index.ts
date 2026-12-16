@@ -419,6 +419,10 @@ export const resourcesRouter = {
                     projectId: resources.projectId,
                     groupId: resources.groupId,
                     gitBranch: sql<string | null>`${resources.gitSource}->>'branch'`,
+                    // Null with a branch is a public repository, which never takes commits.
+                    gitConnectionId: resources.gitConnectionId,
+                    // Connected, not an app source, and (for manifests) a single YAML file.
+                    gitCommittable: sql<boolean>`${resources.gitConnectionId} is not null and coalesce(${resources.gitSource}->>'app', 'false') <> 'true' and (${resources.type} <> 'manifests' or coalesce(${resources.gitSource}->>'path', '') ~* '\\.ya?ml$')`,
                     createdAt: resources.createdAt,
                     updatedAt: resources.updatedAt,
                     deploymentId: latest.id,

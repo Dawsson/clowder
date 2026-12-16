@@ -15,7 +15,7 @@ A Git connection gives Clowder access to your repositories, so you can deploy th
     - **OAuth**: you authorize Clowder in the provider. Offered for providers with GitHub-style OAuth.
     - **Access token**: paste a personal access token that can read the repositories and, for [deploy on push](/docs/deploy/git#deploy-on-push), write them and manage webhooks. For a generic Git server, this can be SSH credentials instead.
 
-Clowder commits dashboard edits of a Git resource to its branch when you deploy, so the token needs write access to deploy changes made in Clowder.
+Clowder can commit dashboard edits of a Git resource to its branch when you ask it to, with **Commit to Git** on deploy or **Commit & push** under **Settings → Source**. The token needs write access for that; deploying without committing only reads the repository.
 
 ## Push webhook
 

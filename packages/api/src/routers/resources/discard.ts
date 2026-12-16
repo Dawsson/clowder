@@ -94,6 +94,8 @@ export const resourceDiscardRouter = {
                         .select({
                             env: resourceDeploymentInputs.env,
                             prefix: resourceDeploymentInputs.prefix,
+                            configFiles: resourceDeploymentInputs.configFiles,
+                            metadata: deployments.metadata,
                         })
                         .from(deployments)
                         .innerJoin(
@@ -118,11 +120,23 @@ export const resourceDiscardRouter = {
                         ? sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${last.env}::text, 'prefixNames', ${last.prefix !== ""}::boolean)`
                         : resources.settings;
 
+                    const shipped = last?.configFiles ?? {};
+
+                    const restored = Object.fromEntries(
+                        (last?.metadata?.configOverrides ?? []).flatMap((file) => {
+                            const value = shipped[file];
+
+                            if (value === undefined) return [];
+
+                            return [[file, value]];
+                        }),
+                    );
+
                     await tx
                         .update(resources)
                         .set({
                             draftSpec: row.spec,
-                            draftConfigFiles: null,
+                            draftConfigFiles: Object.keys(restored).length ? restored : null,
                             settings,
                             pendingDelete: false,
                         })

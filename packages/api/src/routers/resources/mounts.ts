@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
-import { resources } from "@clowder/db/schema/index";
-import { eq } from "drizzle-orm";
+import { deployments, resourceDeploymentInputs, resources } from "@clowder/db/schema/index";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import * as v from "valibot";
 
@@ -268,10 +268,14 @@ export const resourceMountsRouter = {
             const original = await readGitConfigFile(db, organizationId, resource, input.file);
             const draft = resource.draftConfigFiles?.[input.file];
 
-            return { content: draft ?? original, original, edited: draft !== undefined };
+            return {
+                content: draft ?? original,
+                original,
+                edited: draft !== undefined && draft !== original,
+            };
         }),
 
-    // Stages an edit of a Git config file; the next deploy commits it with the Compose draft.
+    // Stages an edit of a Git config file; the next deploy ships it, and commits it on request.
     // Content matching the branch, or null, drops the edit.
     updateConfigFile: organizationProcedure
         .input(
@@ -303,12 +307,36 @@ export const resourceMountsRouter = {
                         message: "The Git source changed. Reload the resource.",
                     });
 
+                const [shipped] = await tx
+                    .select({ configFiles: resourceDeploymentInputs.configFiles })
+                    .from(deployments)
+                    .innerJoin(
+                        resourceDeploymentInputs,
+                        eq(resourceDeploymentInputs.deploymentId, deployments.id),
+                    )
+                    .where(
+                        and(
+                            eq(deployments.resourceId, resource.id),
+                            eq(deployments.name, "DeployResource"),
+                            ne(deployments.status, "cancelled"),
+                        ),
+                    )
+                    .orderBy(desc(deployments.createdAt))
+                    .limit(1);
+
                 const { [input.file]: _previous, ...rest } = locked.draftConfigFiles ?? {};
 
-                const files =
-                    input.content === null || input.content === original
-                        ? rest
-                        : { ...rest, [input.file]: input.content };
+                // Reverting a deployed override must stage the branch version so the next deploy restores it.
+                const deployed = shipped?.configFiles?.[input.file];
+                const keepRevert = deployed !== undefined && deployed !== original;
+
+                let files = rest;
+
+                if (input.content === null || input.content === original) {
+                    if (keepRevert) files = { ...rest, [input.file]: original };
+                } else {
+                    files = { ...rest, [input.file]: input.content };
+                }
 
                 await tx
                     .update(resources)
