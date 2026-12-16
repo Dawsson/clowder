@@ -268,7 +268,11 @@ export const resourceMountsRouter = {
             const original = await readGitConfigFile(db, organizationId, resource, input.file);
             const draft = resource.draftConfigFiles?.[input.file];
 
-            return { content: draft ?? original, original, edited: draft !== undefined };
+            return {
+                content: draft ?? original,
+                original,
+                edited: draft !== undefined && draft !== original,
+            };
         }),
 
     // Stages an edit of a Git config file; the next deploy ships it, and commits it on request.

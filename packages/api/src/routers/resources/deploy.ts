@@ -133,11 +133,18 @@ export const resourceDeployRouter = {
 
                 const unpushed = unpushedGitSource(resource);
                 const commits = Boolean(committing && unpushed?.connectionId);
+                const active = new Set(composeConfigFiles(resource.draftSpec ?? ""));
+
+                const stagedFiles = Object.fromEntries(
+                    Object.entries(resource.draftConfigFiles ?? {}).filter(([file]) =>
+                        active.has(file),
+                    ),
+                );
 
                 // Files shipped differently from Git are overrides; a commit replaces the branch versions.
                 const overrides = commits
                     ? []
-                    : Object.entries(resource.draftConfigFiles ?? {})
+                    : Object.entries(stagedFiles)
                           .filter(
                               ([file, content]) =>
                                   configFiles[file] !== undefined && configFiles[file] !== content,
@@ -173,29 +180,26 @@ export const resourceDeployRouter = {
                     input.recreate,
                     metadata,
                     // Edited files ship as edited; the push below commits them when committing.
-                    { ...configFiles, ...resource.draftConfigFiles },
+                    { ...configFiles, ...stagedFiles },
                 );
 
                 if (!unpushed?.connectionId || !committing) {
-                    const files = resource.draftConfigFiles;
+                    const remaining = Object.fromEntries(
+                        Object.entries(stagedFiles).filter(
+                            ([file, content]) => configFiles[file] !== content,
+                        ),
+                    );
 
-                    if (files) {
-                        const remaining = Object.fromEntries(
-                            Object.entries(files).filter(
-                                ([file, content]) => configFiles[file] !== content,
-                            ),
-                        );
-
-                        if (Object.keys(remaining).length !== Object.keys(files).length)
-                            await tx
-                                .update(resources)
-                                .set({
-                                    draftConfigFiles: Object.keys(remaining).length
-                                        ? remaining
-                                        : null,
-                                })
-                                .where(eq(resources.id, resource.id));
-                    }
+                    if (
+                        Object.keys(remaining).length !==
+                        Object.keys(resource.draftConfigFiles ?? {}).length
+                    )
+                        await tx
+                            .update(resources)
+                            .set({
+                                draftConfigFiles: Object.keys(remaining).length ? remaining : null,
+                            })
+                            .where(eq(resources.id, resource.id));
 
                     return deploymentId;
                 }

@@ -13,7 +13,6 @@ import { organizationProcedure } from "../..";
 import { composeResourceTypes } from "../../databases";
 import { removeResources } from "../../resources/removal";
 import { editableResource } from "./access";
-import { readBranchConfigFiles } from "./git";
 
 export const resourceDiscardRouter = {
     /**
@@ -32,80 +31,8 @@ export const resourceDiscardRouter = {
                 ),
             }),
         )
-        .handler(async ({ context: { db, organizationId }, input }) => {
-            const candidates = await db
-                .select({
-                    id: resources.id,
-                    spec: resources.spec,
-                    gitSource: resources.gitSource,
-                    gitConnectionId: resources.gitConnectionId,
-                })
-                .from(resources)
-                .innerJoin(projects, eq(resources.projectId, projects.id))
-                .innerJoin(clusters, eq(projects.clusterId, clusters.id))
-                .where(
-                    and(
-                        inArray(resources.id, input.resourceIds),
-                        eq(resources.projectId, input.projectId),
-                        eq(clusters.organizationId, organizationId),
-                        editableResource,
-                    ),
-                );
-
-            // Restore only the config files a successful deploy shipped as overrides.
-            const deployedOverrides = new Map<string, Record<string, string>>();
-
-            for (const candidate of candidates) {
-                if (!candidate.gitSource || !candidate.spec?.trim()) continue;
-
-                const [last] = await db
-                    .select({
-                        configFiles: resourceDeploymentInputs.configFiles,
-                        metadata: deployments.metadata,
-                    })
-                    .from(deployments)
-                    .innerJoin(
-                        resourceDeploymentInputs,
-                        eq(resourceDeploymentInputs.deploymentId, deployments.id),
-                    )
-                    .where(
-                        and(
-                            eq(deployments.resourceId, candidate.id),
-                            eq(deployments.name, "DeployResource"),
-                            eq(deployments.status, "ready"),
-                        ),
-                    )
-                    .orderBy(
-                        sql`${deployments.finishedAt} desc nulls last`,
-                        desc(deployments.createdAt),
-                    )
-                    .limit(1);
-
-                const overrides = last?.metadata?.configOverrides ?? [];
-
-                if (!last || overrides.length === 0) continue;
-
-                const branch = await readBranchConfigFiles(
-                    db,
-                    organizationId,
-                    candidate,
-                    candidate.spec,
-                );
-
-                const restored = Object.fromEntries(
-                    overrides.flatMap((file) => {
-                        const value = last.configFiles[file];
-
-                        if (value === undefined || branch?.[file] === value) return [];
-
-                        return [[file, value]];
-                    }),
-                );
-
-                if (Object.keys(restored).length > 0) deployedOverrides.set(candidate.id, restored);
-            }
-
-            return db.transaction(async (tx) => {
+        .handler(async ({ context: { db, organizationId }, input }) =>
+            db.transaction(async (tx) => {
                 const [project] = await tx
                     .select({ clusterId: projects.clusterId })
                     .from(projects)
@@ -167,6 +94,8 @@ export const resourceDiscardRouter = {
                         .select({
                             env: resourceDeploymentInputs.env,
                             prefix: resourceDeploymentInputs.prefix,
+                            configFiles: resourceDeploymentInputs.configFiles,
+                            metadata: deployments.metadata,
                         })
                         .from(deployments)
                         .innerJoin(
@@ -191,11 +120,23 @@ export const resourceDiscardRouter = {
                         ? sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${last.env}::text, 'prefixNames', ${last.prefix !== ""}::boolean)`
                         : resources.settings;
 
+                    const shipped = last?.configFiles ?? {};
+
+                    const restored = Object.fromEntries(
+                        (last?.metadata?.configOverrides ?? []).flatMap((file) => {
+                            const value = shipped[file];
+
+                            if (value === undefined) return [];
+
+                            return [[file, value]];
+                        }),
+                    );
+
                     await tx
                         .update(resources)
                         .set({
                             draftSpec: row.spec,
-                            draftConfigFiles: deployedOverrides.get(row.id) ?? null,
+                            draftConfigFiles: Object.keys(restored).length ? restored : null,
                             settings,
                             pendingDelete: false,
                         })
@@ -207,6 +148,6 @@ export const resourceDiscardRouter = {
                 await removeResources(tx, project.clusterId, drafts);
 
                 return { restored: live.length, removed: drafts.length };
-            });
-        }),
+            }),
+        ),
 };

@@ -146,7 +146,6 @@ export function assertPushable(type: string | null, path: string, app = false) {
         });
 }
 
-/** A public repository is read without credentials, so there is nothing to commit with. */
 /** The branch's config files for a resource, or null when Git can't be read. */
 export async function readBranchConfigFiles(
     db: Database,
@@ -175,6 +174,7 @@ export async function readBranchConfigFiles(
     }
 }
 
+/** A public repository is read without credentials, so there is nothing to commit with. */
 export function assertConnected(connectionId: string | null) {
     if (!connectionId)
         throw new ORPCError("BAD_REQUEST", {
@@ -282,7 +282,11 @@ export function unpushedGitSource(resource: typeof resources.$inferSelect) {
     // An app source's Compose file is never in Git.
     if (!source || source.app || content === null) return null;
 
-    const files = resource.draftConfigFiles ?? {};
+    const active = new Set(composeConfigFiles(content));
+
+    const files = Object.fromEntries(
+        Object.entries(resource.draftConfigFiles ?? {}).filter(([file]) => active.has(file)),
+    );
 
     if (gitBlobId(content, source.revision) === source.blob && Object.keys(files).length === 0)
         return null;
@@ -572,12 +576,18 @@ export const resourceGitRouter = {
                     expectedTree: resource.gitSource.tree,
                 };
 
-                const configFiles = Object.entries(resource.draftConfigFiles ?? {}).map(
-                    ([file, content]) => ({
-                        path: configFilePath(resource.gitSource!.path, file),
-                        content,
-                    }),
+                const active = new Set(composeConfigFiles(input.spec));
+
+                const stagedFiles = Object.fromEntries(
+                    Object.entries(resource.draftConfigFiles ?? {}).filter(([file]) =>
+                        active.has(file),
+                    ),
                 );
+
+                const configFiles = Object.entries(stagedFiles).map(([file, content]) => ({
+                    path: configFilePath(resource.gitSource!.path, file),
+                    content,
+                }));
 
                 if (configFiles.length > 0) request.files = configFiles;
 
@@ -588,6 +598,7 @@ export const resourceGitRouter = {
                     .set({
                         draftSpec: input.spec,
                         // Committed config edits stay staged until a deploy ships them.
+                        draftConfigFiles: Object.keys(stagedFiles).length ? stagedFiles : null,
                         gitSource: { ...resource.gitSource, ...result },
                     })
                     .where(eq(resources.id, resource.id))

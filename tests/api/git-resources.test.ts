@@ -2417,18 +2417,25 @@ describe("Git connections/resources (PostgreSQL)", () => {
     });
 
     it("commits staged config files with Commit & push", async () => {
+        const spec = `${draftSpec}configs:\n  site:\n    file: ./site.css\n`;
         await db
             .update(resources)
-            .set({ draftConfigFiles: { "./site.css": "body { color: red; }\n" } })
+            .set({
+                draftSpec: spec,
+                draftConfigFiles: { "./site.css": "body { color: red; }\n" },
+            })
             .where(eq(resources.id, resourceId));
 
-        const result = await call(resourcesRouter.pushGitSource, pushInput(), {
-            context: adminContext,
-        });
+        const result = await call(
+            resourcesRouter.pushGitSource,
+            { ...pushInput(), spec, expectedSpec: spec },
+            { context: adminContext },
+        );
 
         expect(push).toHaveBeenCalledExactlyOnceWith(
             { url: repositoryUrl, branch: "release", credentials },
             expect.objectContaining({
+                content: spec,
                 files: [{ path: "deploy/site.css", content: "body { color: red; }\n" }],
             }),
         );
@@ -2824,7 +2831,14 @@ describe("Git connections/resources (PostgreSQL)", () => {
             const edited = { "./site.css": "edited\n" };
             await db
                 .update(resources)
-                .set({ draftSpec, draftConfigFiles: edited })
+                .set({
+                    draftSpec: configSpec,
+                    draftConfigFiles: edited,
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
                 .where(eq(resources.id, resourceId));
             const before = await storedResource();
 
@@ -2837,12 +2851,12 @@ describe("Git connections/resources (PostgreSQL)", () => {
             expect(push).not.toHaveBeenCalled();
             // The edits stay uncommitted for a later commit, and the source still points at the branch.
             expect(await storedResource()).toMatchObject({
-                draftSpec,
+                draftSpec: configSpec,
                 draftConfigFiles: edited,
                 gitSource: before.gitSource,
             });
             expect(await resourceDeployments()).toEqual([
-                expect.objectContaining({ spec: draftSpec, status: "queued" }),
+                expect.objectContaining({ spec: configSpec, status: "queued" }),
             ]);
         });
 
@@ -3208,6 +3222,28 @@ describe("Git connections/resources (PostgreSQL)", () => {
                 { projectId, resourceId, file: "./site.css", content: null },
                 { context: memberContext },
             );
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toBeNull();
+        });
+
+        it("drops draft config files the Compose no longer references", async () => {
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: rawSpec,
+                    draftConfigFiles: { "./site.css": "edited\n" },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(rawSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
 
             await call(
                 resourcesRouter.deploy,
