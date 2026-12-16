@@ -1,7 +1,7 @@
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import { deployments, resourceDeploymentInputs, resources } from "@clowder/db/schema/index";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import * as v from "valibot";
 
@@ -314,13 +314,10 @@ export const resourceMountsRouter = {
                         and(
                             eq(deployments.resourceId, resource.id),
                             eq(deployments.name, "DeployResource"),
-                            eq(deployments.status, "ready"),
+                            ne(deployments.status, "cancelled"),
                         ),
                     )
-                    .orderBy(
-                        sql`${deployments.finishedAt} desc nulls last`,
-                        desc(deployments.createdAt),
-                    )
+                    .orderBy(desc(deployments.createdAt))
                     .limit(1);
 
                 const { [input.file]: _previous, ...rest } = locked.draftConfigFiles ?? {};

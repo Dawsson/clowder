@@ -80,6 +80,7 @@ export const resourceGraphRouter = {
                     env: resourceDeploymentInputs.env,
                     prefix: resourceDeploymentInputs.prefix,
                     configFiles: resourceDeploymentInputs.configFiles,
+                    metadata: deployments.metadata,
                     status: deployments.status,
                 })
                 .from(deployments)
@@ -113,6 +114,7 @@ export const resourceGraphRouter = {
                     attemptedEnv: lastAttempt.env,
                     attemptedPrefix: lastAttempt.prefix,
                     attemptedConfigFiles: lastAttempt.configFiles,
+                    attemptedMetadata: lastAttempt.metadata,
                     attemptedStatus: lastAttempt.status,
                 })
                 .from(resources)
@@ -145,6 +147,7 @@ export const resourceGraphRouter = {
                         attemptedEnv,
                         attemptedPrefix,
                         attemptedConfigFiles,
+                        attemptedMetadata,
                         attemptedStatus,
                         ...row
                     }) => ({
@@ -163,6 +166,7 @@ export const resourceGraphRouter = {
                                       env: attemptedEnv,
                                       prefix: attemptedPrefix,
                                       configFiles: attemptedConfigFiles ?? {},
+                                      configOverrides: attemptedMetadata?.configOverrides ?? [],
                                       failed: attemptedStatus === "failed",
                                   },
                     }),

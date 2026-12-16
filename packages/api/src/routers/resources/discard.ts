@@ -7,7 +7,7 @@ import {
     resourceDeploymentInputs,
     resources,
 } from "@clowder/db/schema/index";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { composeConfigFiles } from "@clowder/uncloud/compose";
@@ -193,14 +193,36 @@ export const resourceDiscardRouter = {
                         ? sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('env', ${last.env}::text, 'prefixNames', ${last.prefix !== ""}::boolean)`
                         : resources.settings;
 
+                    const [attempt] = await tx
+                        .select({ configFiles: resourceDeploymentInputs.configFiles })
+                        .from(deployments)
+                        .innerJoin(
+                            resourceDeploymentInputs,
+                            eq(resourceDeploymentInputs.deploymentId, deployments.id),
+                        )
+                        .where(
+                            and(
+                                eq(deployments.resourceId, row.id),
+                                eq(deployments.name, "DeployResource"),
+                                ne(deployments.status, "cancelled"),
+                            ),
+                        )
+                        .orderBy(desc(deployments.createdAt))
+                        .limit(1);
+
                     const shipped = last?.configFiles ?? {};
+                    const attempted = attempt?.configFiles ?? {};
                     const committed = branchFiles.get(row.id);
 
                     const restored = Object.fromEntries(
                         Object.keys(row.draftConfigFiles ?? {}).flatMap((file) => {
                             const value = shipped[file];
 
-                            if (value === undefined || committed?.[file] === value) return [];
+                            if (value === undefined) return [];
+
+                            // Keep a key when the branch differs from the last deploy, or an active
+                            // attempt shipped something else the stage has to undo.
+                            if (committed?.[file] === value && attempted[file] === value) return [];
 
                             return [[file, value]];
                         }),

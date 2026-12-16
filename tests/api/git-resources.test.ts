@@ -3045,6 +3045,36 @@ describe("Git connections/resources (PostgreSQL)", () => {
             });
         });
 
+        it("keeps a config revert staged while its override deployment is active", async () => {
+            const edited = "body { color: red; }\n";
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    draftConfigFiles: { "./site.css": edited },
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId, commit: false },
+                { context: adminContext },
+            );
+            await call(
+                resourcesRouter.updateConfigFile,
+                { projectId, resourceId, file: "./site.css", content: null },
+                { context: memberContext },
+            );
+
+            expect((await storedResource()).draftConfigFiles).toEqual({
+                "./site.css": "contents of deploy/site.css",
+            });
+        });
+
         it("discards later edits back to deployed config overrides", async () => {
             const edited = "body { color: red; }\n";
             await db

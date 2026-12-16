@@ -130,6 +130,8 @@ export type GraphResourceInput = {
         prefix: string;
         /** The Git config files it shipped, edited ones included. */
         configFiles?: Record<string, string>;
+        /** Config files it shipped as overrides instead of branch versions. */
+        configOverrides?: string[];
         failed: boolean;
     } | null;
 };
@@ -468,12 +470,17 @@ export function buildProjectGraph(
         // reports on its card, and only edits made after it count as staged again.
         // A failed deploy may not have removed its services yet, which would leave the old ones
         // running (a moved service next to its new copy), so those stay staged until one succeeds.
+        const configOverrides = row.draftConfigFiles ?? {};
+
+        // Config edits stay staged until shipped, committed or not; removing a shipped override stages the branch file again.
+        const configChanged =
+            Object.entries(configOverrides).some(
+                ([file, text]) => row.attempted?.configFiles?.[file] !== text,
+            ) || (row.attempted?.configOverrides ?? []).some((file) => !(file in configOverrides));
+
         const changed =
             row.pendingDelete ||
-            // Edited Git config files stay staged until a deploy ships them, committed or not.
-            Object.entries(row.draftConfigFiles ?? {}).some(
-                ([file, text]) => row.attempted?.configFiles?.[file] !== text,
-            ) ||
+            configChanged ||
             (row.attempted
                 ? row.draftSpec !== row.attempted.spec ||
                   safeEnv(row) !== row.attempted.env ||

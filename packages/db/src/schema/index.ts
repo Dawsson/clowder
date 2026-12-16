@@ -424,6 +424,8 @@ export type DeploymentMetadata = {
     };
     /** Each service's image with Variables and references resolved, saved by the worker. */
     images?: Record<string, string>;
+    /** Config files shipped as overrides instead of Git versions, by `configs.*.file`. */
+    configOverrides?: string[];
 };
 
 export const deployments = t.pgTable(

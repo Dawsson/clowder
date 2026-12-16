@@ -456,6 +456,21 @@ describe("buildProjectGraph staged edits", () => {
             ).toBe(true);
         });
 
+        it("stages removing an override a deploy shipped", () => {
+            const attempted = {
+                spec,
+                env: "",
+                prefix: "api-k3f9x2",
+                configFiles: { "./site.css": "override\n" },
+                configOverrides: ["./site.css"],
+                failed: false,
+            };
+
+            expect(graphOf(deployedRow("", { draftConfigFiles: null, attempted }))?.changed).toBe(
+                true,
+            );
+        });
+
         it("keeps a failed deploy's unfinished removals staged so Apply retries the cleanup", () => {
             const draftSpec = "services:\n  app:\n    image: nginx\n";
 

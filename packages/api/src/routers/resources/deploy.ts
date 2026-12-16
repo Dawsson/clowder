@@ -6,6 +6,7 @@ import {
     gitConnections,
     projects,
     resources,
+    type DeploymentMetadata,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -130,33 +131,50 @@ export const resourceDeployRouter = {
                           .where(eq(gitConnections.id, resource.gitConnectionId))
                     : [];
 
+                const unpushed = unpushedGitSource(resource);
+                const commits = Boolean(committing && unpushed?.connectionId);
+
+                // Files shipped differently from Git are overrides; a commit replaces the branch versions.
+                const overrides = commits
+                    ? []
+                    : Object.entries(resource.draftConfigFiles ?? {})
+                          .filter(
+                              ([file, content]) =>
+                                  configFiles[file] !== undefined && configFiles[file] !== content,
+                          )
+                          .map(([file]) => file);
+
+                const baseMetadata: DeploymentMetadata = resource.gitSource
+                    ? {
+                          source: deploymentSource(connection?.provider ?? "generic"),
+                          trigger: "manual",
+                          // Sources synced before messages were recorded have none yet.
+                          commit: resource.gitSource.message
+                              ? {
+                                    sha: resource.gitSource.revision,
+                                    message: resource.gitSource.message,
+                                }
+                              : undefined,
+                      }
+                    : {
+                          source: resource.type === "manifests" ? "manifests" : "docker",
+                          trigger: "manual",
+                      };
+
+                const metadata: DeploymentMetadata = overrides.length
+                    ? { ...baseMetadata, configOverrides: overrides }
+                    : baseMetadata;
+
                 const deploymentId = await insertResourceDeployment(
                     tx,
                     db,
                     resource,
                     clusterId,
                     input.recreate,
-                    resource.gitSource
-                        ? {
-                              source: deploymentSource(connection?.provider ?? "generic"),
-                              trigger: "manual",
-                              // Sources synced before messages were recorded have none yet.
-                              commit: resource.gitSource.message
-                                  ? {
-                                        sha: resource.gitSource.revision,
-                                        message: resource.gitSource.message,
-                                    }
-                                  : undefined,
-                          }
-                        : {
-                              source: resource.type === "manifests" ? "manifests" : "docker",
-                              trigger: "manual",
-                          },
+                    metadata,
                     // Edited files ship as edited; the push below commits them when committing.
                     { ...configFiles, ...resource.draftConfigFiles },
                 );
-
-                const unpushed = unpushedGitSource(resource);
 
                 if (!unpushed?.connectionId || !committing) return deploymentId;
 
