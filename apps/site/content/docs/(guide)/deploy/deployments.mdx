@@ -18,7 +18,7 @@ If a deployment removes services or resources, Clowder asks first. Their volumes
 
 Resources deploy together. A [reference](/docs/deploy/configs#reference-another-resource) to a resource that has never been deployed reads its saved Variables and staged Compose file, so a new app and its new database can be deployed at once.
 
-For a [Git resource](/docs/deploy/git), **Deploy** first commits the staged Compose and config files to the branch, with the message `Deploy <name> from Clowder`.
+For a [Git resource](/docs/deploy/git), **Deploy** ships the staged Compose and config files as overrides without committing them. Tick **Commit to Git** next to **Deploy** to commit them to the branch too, with the message `Deploy <name> from Clowder`. Redeploying never commits edits.
 
 ## Status
 

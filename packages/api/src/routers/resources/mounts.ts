@@ -271,7 +271,7 @@ export const resourceMountsRouter = {
             return { content: draft ?? original, original, edited: draft !== undefined };
         }),
 
-    // Stages an edit of a Git config file; the next deploy commits it with the Compose draft.
+    // Stages an edit of a Git config file; the next deploy ships it, and commits it on request.
     // Content matching the branch, or null, drops the edit.
     updateConfigFile: organizationProcedure
         .input(

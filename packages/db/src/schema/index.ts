@@ -319,7 +319,7 @@ export const resources = t.pgTable(
         spec: t.text("spec"),
         draftSpec: t.text("draft_spec"),
         // Edited Git config files (`configs.*.file`, as written in Compose) not committed yet;
-        // the next deploy commits them with the draft.
+        // the next deploy ships them and commits them only when asked to.
         draftConfigFiles: t.jsonb("draft_config_files").$type<Record<string, string>>(),
         // Staged for deletion: removed when the staged changes are applied, cleared by discard.
         pendingDelete: t.boolean("pending_delete").notNull().default(false),

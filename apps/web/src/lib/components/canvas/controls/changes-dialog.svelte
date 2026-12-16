@@ -6,6 +6,7 @@
     } from "$lib/components/ui/alert";
     import { Badge } from "$lib/components/ui/badge";
     import { Button } from "$lib/components/ui/button";
+    import { Checkbox } from "$lib/components/ui/checkbox";
     import {
         Dialog,
         DialogContent,
@@ -26,6 +27,8 @@
         projectId,
         changes,
         deploying,
+        committable,
+        commit = $bindable(false),
         ondeploy,
         ondiscard,
     }: {
@@ -37,6 +40,9 @@
             pendingDelete: boolean;
         }[];
         deploying: boolean;
+        /** Some change belongs to a connected Git repository, so it can be committed. */
+        committable: boolean;
+        commit?: boolean;
         ondeploy: () => void;
         ondiscard: () => void;
     } = $props();
@@ -209,6 +215,19 @@
             >
                 Discard changes
             </Button>
+
+            {#if committable}
+                <label
+                    class="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground"
+                >
+                    <Checkbox
+                        checked={commit}
+                        disabled={deploying}
+                        onCheckedChange={(next) => (commit = next)}
+                    />
+                    Commit to Git
+                </label>
+            {/if}
 
             <Button variant="outline" onclick={() => (open = false)}>
                 Close

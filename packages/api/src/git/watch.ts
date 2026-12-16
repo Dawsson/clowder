@@ -17,7 +17,6 @@ import {
     readComposeConfigFiles,
 } from "../resources/deployment";
 import { getBoundGitRepository } from "../routers/connections";
-import { unpushedGitSource } from "../routers/resources/git";
 
 type Watched = {
     resource: typeof resources.$inferSelect;
@@ -153,15 +152,14 @@ async function syncResource(
             .where(eq(resources.id, resource.id))
             .for("update");
 
-        // Skip when the source changed meanwhile, or when pulling would overwrite unpushed
-        // draft edits. Those wait until the user deploys (which pushes) or pulls.
+        // Skip when the source changed meanwhile. Uncommitted edits (overrides) don't hold it back:
+        // a push that changed the watched files replaces them below.
         if (
             !locked?.gitSource?.autoDeploy ||
             // Staged for deletion after the watch query above picked it up.
             locked.pendingDelete ||
             locked.gitConnectionId !== connectionId ||
-            !sameSource(locked.gitSource, source) ||
-            unpushedGitSource(locked)
+            !sameSource(locked.gitSource, source)
         )
             return null;
 
@@ -181,8 +179,12 @@ async function syncResource(
 
         const [pulled] = await tx
             .update(resources)
-            // An app source's Compose file is Clowder's; only its commit moves.
-            .set(source.app ? { gitSource } : { draftSpec: file.content, gitSource })
+            // An app source's Compose file and config edits are Clowder's; only its commit moves.
+            .set(
+                source.app
+                    ? { gitSource }
+                    : { draftSpec: file.content, draftConfigFiles: null, gitSource },
+            )
             .where(eq(resources.id, resource.id))
             .returning();
 

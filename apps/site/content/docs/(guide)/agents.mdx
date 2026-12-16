@@ -70,7 +70,7 @@ Every route and field is in the [API reference](/docs/api).
 3. **Variables, not literals.** Put configuration and secrets in the resource's `variables` and use `${NAME}` in Compose. An unset `${NAME}` deploys as empty; use `${NAME:?}` for required values. See [Variables](/docs/deploy/configs).
 4. **Services are renamed.** Clowder prefixes service names, so use the built-ins `<SERVICE>_INTERNAL_HOST` and `<SERVICE>_SERVICE_NAME` instead of guessing hostnames. Every service has them in its environment, and Compose can use them as `${NAME}`.
 5. **Reference other resources by id.** `{{ <resource id>.<KEY> }}` in a Variable reads another resource's variable on the same cluster. It resolves when the referencing resource deploys, so redeploy it after the other one changes.
-6. **Git resources live in Git.** Commit Compose changes to the repository instead of updating a Git resource's `spec`: an API key can't commit dashboard edits, and staged edits pause deploy on push.
+6. **Git resources live in Git.** Commit Compose changes to the repository instead of updating a Git resource's `spec`: an API key can't commit dashboard edits, and pushes that change the watched files replace uncommitted dashboard edits.
 7. **Volumes pin services to a machine** and are never deleted by a deploy. See [Volumes](/docs/deploy/volumes).
 8. **Deleting is permanent.** Deleting a project through the API also deletes its volumes and their data. Confirm with a person first.
 9. **Errors say what to do.** Most errors name the fix; look them up in [Troubleshooting](/docs/troubleshooting).

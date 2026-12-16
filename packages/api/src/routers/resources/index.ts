@@ -419,6 +419,8 @@ export const resourcesRouter = {
                     projectId: resources.projectId,
                     groupId: resources.groupId,
                     gitBranch: sql<string | null>`${resources.gitSource}->>'branch'`,
+                    // Null with a branch is a public repository, which never takes commits.
+                    gitConnectionId: resources.gitConnectionId,
                     createdAt: resources.createdAt,
                     updatedAt: resources.updatedAt,
                     deploymentId: latest.id,

@@ -256,7 +256,7 @@
         <div>
             <SettingsTitle
                 text={"Auto Deploy"}
-                description={`Pull and deploy when ${source.branch} changes. Right away with the Git connection's push webhook, otherwise within a minute.${app ? "" : " Paused while the draft has changes that are not in Git."}`}
+                description={`Pull and deploy when ${source.branch} changes. Right away with the Git connection's push webhook, otherwise within a minute.${app ? "" : " Pushes that change the watched files replace uncommitted draft edits."}`}
             />
             <SettingsToggle
                 label="Deploy on push"
@@ -277,7 +277,7 @@
                 text={"Sync"}
                 description={app
                     ? `Pull moves to the latest commit on ${source.branch}.`
-                    : `Pull replaces the saved draft with ${source.branch}. Deploying commits draft changes to ${source.branch} first.`}
+                    : `Pull replaces the saved draft with ${source.branch}. Deploy ships draft changes without committing; tick Commit to Git to commit them to ${source.branch}.`}
             />
             <div class="mt-3 flex flex-wrap gap-2">
                 <Button
