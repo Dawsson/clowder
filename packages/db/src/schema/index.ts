@@ -318,8 +318,8 @@ export const resources = t.pgTable(
         // Last successfully deployed source; edits are saved separately.
         spec: t.text("spec"),
         draftSpec: t.text("draft_spec"),
-        // Edited Git config files (`configs.*.file`, as written in Compose) not committed yet;
-        // the next deploy ships them and commits them only when asked to.
+        // Staged Git config files (`configs.*.file`, as written in Compose); the next deploy
+        // ships them whether or not they are already committed to the branch.
         draftConfigFiles: t.jsonb("draft_config_files").$type<Record<string, string>>(),
         // Staged for deletion: removed when the staged changes are applied, cleared by discard.
         pendingDelete: t.boolean("pending_delete").notNull().default(false),

@@ -587,7 +587,7 @@ export const resourceGitRouter = {
                     .update(resources)
                     .set({
                         draftSpec: input.spec,
-                        draftConfigFiles: null,
+                        // Committed config edits stay staged until a deploy ships them.
                         gitSource: { ...resource.gitSource, ...result },
                     })
                     .where(eq(resources.id, resource.id))

@@ -2432,7 +2432,9 @@ describe("Git connections/resources (PostgreSQL)", () => {
                 files: [{ path: "deploy/site.css", content: "body { color: red; }\n" }],
             }),
         );
-        expect(result.draftConfigFiles).toBeNull();
+        expect(result.draftConfigFiles).toEqual({
+            "./site.css": "body { color: red; }\n",
+        });
     });
 
     it.each(["services: [", "not-a-compose-document"])(
