@@ -1,5 +1,5 @@
 {
-    "name": "@clowder/docs",
+    "name": "@clowder/site",
     "version": "0.0.59",
     "private": true,
     "type": "module",

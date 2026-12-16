@@ -343,7 +343,7 @@ importers:
         specifier: 'catalog:'
         version: 2.9.1
 
-  apps/docs:
+  apps/site:
     dependencies:
       '@astrojs/react':
         specifier: ^7.1.7
