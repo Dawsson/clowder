@@ -591,7 +591,7 @@ describe("public API v1 (PostgreSQL)", () => {
         });
 
         await expect(`${JSON.stringify(spec, null, 4)}\n`).toMatchFileSnapshot(
-            "../../apps/docs/openapi-v1.json",
+            "../../apps/site/openapi-v1.json",
         );
     });
 });

@@ -1,0 +1,29 @@
+# pnpm
+/build-chart-interactions
+/compose-marks-and-views
+/configure-scales-guides-color
+/coordinate-charts-with-tanstack
+/debug-and-verify-charts
+/design-a-chart
+/design-responsive-charts
+/drizzle
+/drizzle-generate
+/drizzle-hints
+/drizzle-migrations
+/drizzle-output-modes
+/drizzle-pull
+/drizzle-push
+/drizzle-responses-and-errors
+/extend-tanstack-charts
+/migrate-to-tanstack-charts
+/oracles-design
+/oracles-evaluate-review
+/oracles-explore
+/oracles-review
+/oracles-setup
+/prepare-chart-data
+/ship-accessible-charts
+/svelte-db
+/update-and-animate-charts
+/varlock
+# pnpm end

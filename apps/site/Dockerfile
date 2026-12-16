@@ -15,12 +15,12 @@ COPY . .
 # Install scripts only generate web env types and SvelteKit files, which the docs never use.
 RUN --mount=type=cache,id=clowder-pnpm,target=/pnpm/store \
     pnpm install --prod=false --offline --frozen-lockfile --ignore-scripts --store-dir /pnpm/store \
-    && pnpm --filter @clowder/docs build
+    && pnpm --filter @clowder/site build
 
 # Every page is prerendered, so the image is just a static file server.
 FROM caddy:2-alpine
 
-COPY apps/docs/Caddyfile /etc/caddy/Caddyfile
-COPY --from=build /app/apps/docs/dist /srv
+COPY apps/site/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/apps/site/dist /srv
 
 EXPOSE 80

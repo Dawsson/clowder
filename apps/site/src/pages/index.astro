@@ -1,0 +1,11 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import { Landing } from '@/components/landing';
+---
+
+<Layout
+  title="Clowder - Self-hosted PaaS"
+  description="A self-hosted PaaS built on Uncloud. Deploy Compose services, databases, S3 buckets and more from one dashboard."
+>
+  <Landing client:load pathname={Astro.url.pathname} params={Astro.params} />
+</Layout>
