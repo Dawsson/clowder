@@ -104,6 +104,7 @@
 <style>
     .rsb-shell {
         --rsb-width: 256px;
+        --rsb-rail: 64px;
         --rsb-main-min: 140px;
         --rsb-hit: 12px;
         display: grid;
@@ -116,7 +117,7 @@
     }
 
     .rsb-shell[data-initial-collapsed="true"] {
-        grid-template-columns: 0 minmax(0, 1fr);
+        grid-template-columns: var(--rsb-rail) minmax(0, 1fr);
     }
 
     @media (pointer: coarse) {
