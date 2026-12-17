@@ -81,6 +81,8 @@ it("handles the separator keyboard contract", () => {
     press("Home");
     expect(resize.collapsed).toBe(true);
     expect(open).toBe(false);
+    expect(resize.widthOnScreen).toBe(64);
+    expect(resize.inert).toBe(false);
     expect(resize.ariaValueText).toBe("Collapsed");
 
     const repeat = press("Enter", { repeat: true });

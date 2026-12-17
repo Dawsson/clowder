@@ -7,6 +7,7 @@ import {
     SIDEBAR_MAIN_MIN_WIDTH,
     SIDEBAR_MAX_WIDTH,
     SIDEBAR_MIN_WIDTH,
+    SIDEBAR_RAIL_WIDTH,
     SIDEBAR_SNAP_EASING,
     clamp,
     nextKeyboardWidth,
@@ -55,10 +56,12 @@ export class SidebarResize {
 
     effectiveCollapsed = $derived(this.dragging ? this.dragCollapsed : this.collapsed);
     noRoom = $derived(this.measured && this.availableWidth() <= 0);
-    inert = $derived(this.effectiveCollapsed || this.noRoom);
+    inert = $derived(this.noRoom);
     widthOnScreen = $derived(this.computeWidthOnScreen());
     ariaNow = $derived(this.computeAriaNow());
-    ariaValueText = $derived(this.inert ? "Collapsed" : `${this.ariaNow} pixels`);
+    ariaValueText = $derived(
+        this.effectiveCollapsed || this.noRoom ? "Collapsed" : `${this.ariaNow} pixels`,
+    );
     lineHidden = $derived(this.widthOnScreen < this.hitWidth / 2);
     showGrip = $derived(this.hovering || this.pressed || this.dragging);
     cursor = $derived(this.computeCursor());
@@ -392,15 +395,19 @@ export class SidebarResize {
         return Math.max(0, Math.min(width, this.availableWidth()));
     }
 
+    private collapsedWidth(): number {
+        return Math.min(SIDEBAR_RAIL_WIDTH, this.availableWidth());
+    }
+
     private computePointerBaseWidth(): number {
         if (this.pointerDown && !this.dragging) {
-            if (this.dragCollapsed) return 0;
+            if (this.dragCollapsed) return this.collapsedWidth();
 
             return this.fitWidth(this.startWidth);
         }
 
         if (this.dragging) {
-            if (this.dragCollapsed) return 0;
+            if (this.dragCollapsed) return this.collapsedWidth();
 
             const available = this.availableWidth();
 
@@ -418,7 +425,7 @@ export class SidebarResize {
             return Math.max(0, Math.min(this.proposed, SIDEBAR_MAX_WIDTH, available));
         }
 
-        if (this.collapsed) return 0;
+        if (this.collapsed) return this.collapsedWidth();
 
         return this.fitWidth(this.chosen);
     }
@@ -555,7 +562,8 @@ export class SidebarResize {
                 this.onOpenChange(!this.collapsed);
             }
 
-            const target = this.collapsed ? 0 : this.fitWidth(this.chosen);
+            const target = this.collapsed ? this.collapsedWidth() : this.fitWidth(this.chosen);
+
             this.snapFrom(oldScreen, target);
         }
 
