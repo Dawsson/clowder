@@ -278,7 +278,6 @@ test.describe("deleting", () => {
         await expect(status(page)).toHaveText("Ready");
 
         await page.goto(`/projects/${target.projectId}/canvas`, { waitUntil: "networkidle" });
-        await page.locator("main > header").getByRole("button", { name: "Toggle Sidebar" }).click();
         await page.getByRole("button", { name: "Project settings" }).click();
         await page.getByRole("dialog").getByRole("button", { name: "Delete project" }).click();
         await expect(confirmDialog(page)).toContainText("This cannot be undone.");

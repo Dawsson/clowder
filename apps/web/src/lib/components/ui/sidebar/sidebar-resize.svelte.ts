@@ -72,6 +72,7 @@ export class SidebarResize {
     private anchorX = 0;
     private activePointerId: number | null = null;
     private wasCollapsed = false;
+    private dragStartedCollapsed = false;
     private dragPointerType: "touch" | "other" = "other";
     private pressTimer: ReturnType<typeof setTimeout> | undefined;
     private animationFrame: number | undefined;
@@ -210,6 +211,7 @@ export class SidebarResize {
         this.pressed = false;
         this.startWidth = startingWidth;
         this.dragCollapsed = this.effectiveCollapsed || this.noRoom;
+        this.dragStartedCollapsed = this.dragCollapsed;
         this.proposed = this.startWidth;
 
         if (event.pointerType === "mouse") {
@@ -482,26 +484,18 @@ export class SidebarResize {
     }
 
     private resolveStartingWidth(): number {
-        if (!this.measured) {
-            return this.collapsed ? 0 : clamp(this.chosen, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
-        }
+        if (this.collapsed) return this.noRoom ? 0 : this.collapsedWidth();
+
+        if (!this.measured) return clamp(this.chosen, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH);
 
         const currentScreen = this.computeWidthOnScreen();
-        const running = this.animationFrame !== undefined;
 
-        if (running) {
-            if (this.collapsed || this.noRoom) {
-                // A collapse snap below the minimum keeps running.
-                return 0;
-            }
-
+        if (this.animationFrame !== undefined) {
             this.stopAnimation();
             this.animationOffset = 0;
-
-            return this.clampStartingWidth(currentScreen);
         }
 
-        if (this.collapsed || this.noRoom) return 0;
+        if (this.noRoom) return 0;
 
         return this.clampStartingWidth(currentScreen);
     }
@@ -515,8 +509,12 @@ export class SidebarResize {
 
     private applyProposed(next: number) {
         const oldScreen = this.computeWidthOnScreen();
-        const nextCollapsed = next < SIDEBAR_COLLAPSE_WIDTH;
         const wasDragCollapsed = this.dragCollapsed;
+
+        const nextCollapsed =
+            wasDragCollapsed && this.dragStartedCollapsed
+                ? next <= this.startWidth
+                : next < SIDEBAR_COLLAPSE_WIDTH;
 
         this.proposed = next;
 
