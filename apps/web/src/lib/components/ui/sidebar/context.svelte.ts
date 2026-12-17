@@ -53,8 +53,10 @@ class SidebarState {
     handleShortcutKeydown = (e: KeyboardEvent) => {
         if (e.key === SIDEBAR_KEYBOARD_SHORTCUT && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
+
+            if (this.isMobile) this.toggle();
             // Keyboard toggles change the sidebar at once, without a snap animation.
-            this.setOpen(!this.open, false);
+            else this.setOpen(!this.open, false);
         }
     };
 

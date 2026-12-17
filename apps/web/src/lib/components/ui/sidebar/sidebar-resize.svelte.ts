@@ -148,6 +148,8 @@ export class SidebarResize {
     }
 
     setOpen(open: boolean, animate = true) {
+        if (this.pointerDown || this.dragging) this.cancelActiveDrag(false);
+
         const collapsed = !open;
 
         if (this.collapsed === collapsed) return;
@@ -536,6 +538,7 @@ export class SidebarResize {
         const active = this.pointerDown || this.dragging;
         const oldScreen = this.computeWidthOnScreen();
         const wasCollapsed = this.wasCollapsed;
+        const previousCollapsed = this.collapsed;
         const pointerId = this.activePointerId;
 
         this.clearPressTimer();
@@ -547,6 +550,11 @@ export class SidebarResize {
 
         if (active) {
             this.collapsed = wasCollapsed;
+
+            if (this.collapsed !== previousCollapsed) {
+                this.onOpenChange(!this.collapsed);
+            }
+
             const target = this.collapsed ? 0 : this.fitWidth(this.chosen);
             this.snapFrom(oldScreen, target);
         }

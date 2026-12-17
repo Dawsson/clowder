@@ -93,6 +93,9 @@ test("a project's sidebar starts collapsed and leaves the other pages' state alo
     await toggle.click();
     await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 
+    // A collapsed sidebar is hidden and inert; reopen it to reach its links.
+    await toggle.click();
+    await expect(sidebar).toHaveAttribute("data-state", "expanded");
     await page.getByRole("link", { name: "Back to app" }).click();
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
 
