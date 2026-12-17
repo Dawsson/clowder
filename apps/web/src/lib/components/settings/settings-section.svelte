@@ -19,10 +19,8 @@
 </script>
 
 <section class="space-y-4" aria-labelledby={headingId}>
-    <header
-        class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
-    >
-        <div class="min-w-0 flex flex-col">
+    <header class="flex items-center justify-between gap-4">
+        <div class="flex min-w-0 flex-1 flex-col">
             <div class="flex flex-wrap items-baseline gap-2">
                 <h2
                     id={headingId}
@@ -43,7 +41,7 @@
             </p>
         </div>
         {#if actions}
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex shrink-0 flex-wrap items-center gap-2">
                 {@render actions()}
             </div>
         {/if}
