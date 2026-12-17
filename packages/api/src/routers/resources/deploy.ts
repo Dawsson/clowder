@@ -218,6 +218,15 @@ export const resourceDeployRouter = {
                         message: "The Git source changed. Reload the resource before deploying.",
                     });
 
+                // The watched tree vouches only for configs inside it. With one outside, the push
+                // must not move onto a newer head: the configs above were read at this revision.
+                const configsOutside =
+                    source.watchPath !== "." &&
+                    composeConfigFiles(unpushed.content).some(
+                        (file) =>
+                            !configFilePath(source.path, file).startsWith(`${source.watchPath}/`),
+                    );
+
                 // A rejected push rolls back the deployment, so Git and the deployed draft agree.
                 const pushed = await pushGitFile(repo, {
                     path: source.path,
@@ -230,7 +239,7 @@ export const resourceDeployRouter = {
                     message: input.message ?? `Deploy ${resource.name} from Clowder`,
                     author: { name: session.user.name, email: session.user.email },
                     watchPath: source.watchPath,
-                    expectedTree: source.tree,
+                    expectedTree: configsOutside ? undefined : source.tree,
                 });
 
                 await tx

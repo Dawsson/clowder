@@ -136,7 +136,10 @@ function pinnedTransport(certificate: string) {
             const dispatcher = pinnedAgent(certificate);
 
             // SAFETY: openapi-fetch builds every request with the Request class above.
-            const response = await pinnedFetch(request as Request & PinnedRequest, { dispatcher });
+            const response = await pinnedFetch(request as Request & PinnedRequest, {
+                dispatcher,
+                redirect: "error",
+            });
 
             // SAFETY: undici's Response is the Fetch standard Response the global type describes.
             return response as typeof response & Response;
@@ -144,11 +147,14 @@ function pinnedTransport(certificate: string) {
     };
 }
 
-/** How requests to a sidecar are sent: through the pinned certificate's pool, or the global fetch. */
+/**
+ * How requests to a sidecar are sent: through the pinned certificate's pool, or the global fetch.
+ * A sidecar never redirects; following one would reach hosts the cluster URL check refused.
+ */
 export function sidecarFetch(certificate?: string | null) {
     return certificate
         ? pinnedTransport(certificate).fetch
-        : (request: Request) => globalThis.fetch(request);
+        : (request: Request) => globalThis.fetch(request, { redirect: "error" });
 }
 
 /**

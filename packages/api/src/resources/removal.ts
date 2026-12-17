@@ -41,14 +41,14 @@ type Transaction = Pick<
 
 /**
  * What a resource last put on the cluster: the Compose and prefix of its last deploy, and the
- * services of that deploy and of every failed or cancelled attempt since that reached Uncloud.
+ * services of that deploy and of every failed or cancelled attempt that reached Uncloud: a later
+ * deploy only removes what its predecessor's snapshot listed, so an attempt's extras outlive it.
  */
 async function lastDeploy(tx: Transaction, resource: Resource) {
     const [snapshot] = await tx
         .select({
             spec: deployments.spec,
             prefix: resourceDeploymentInputs.prefix,
-            createdAt: deployments.createdAt,
         })
         .from(deployments)
         .leftJoin(
@@ -79,7 +79,6 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
                 inArray(deployments.status, ["failed", "cancelled"]),
                 // Progress starts as Uncloud starts deploying; an attempt stopped before created nothing.
                 gt(deployments.progress, 0),
-                snapshot && gt(deployments.createdAt, snapshot.createdAt),
             ),
         );
 
@@ -403,6 +402,26 @@ export async function removeResources(
               })
             : [];
 
+    const deployed = [];
+
+    for (const resource of removed)
+        deployed.push({ resource, ...(await lastDeploy(tx, resource)) });
+
+    // A deploy that still uses one of these services (it moved to another resource) holds its
+    // lock; deleting the service underneath it would break that deploy.
+    for (const service of new Set(deployed.flatMap((snapshot) => snapshot.services))) {
+        const key = `stoat:resource-deploy:${clusterId}:service:${service}`;
+
+        const { rows } = await tx.execute<{ free: boolean }>(
+            sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) AS free`,
+        );
+
+        if (!rows[0]?.free)
+            throw new ORPCError("CONFLICT", {
+                message: `A deployment is using service "${service}". Try again once it's done.`,
+            });
+    }
+
     // What other resources' last deploys run stays, even if a failed attempt here touched it.
     const running = new Set(
         (
@@ -433,11 +452,6 @@ export async function removeResources(
                 )
         ).flatMap(snapshotServices),
     );
-
-    const deployed = [];
-
-    for (const resource of removed)
-        deployed.push({ resource, ...(await lastDeploy(tx, resource)) });
 
     // Asked before anything is removed, so an unreachable sidecar changes nothing.
     // A moved service keeps its volume by pinning the old name with `name:`; that volume is in use.

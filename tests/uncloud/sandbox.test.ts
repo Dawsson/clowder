@@ -543,10 +543,12 @@ describe("sandbox deployments", () => {
         await db.insert(resourceDeploymentInputs).values({ deploymentId: id, prefix });
     }
 
-    it("removes the services of failed deploys after the last ready one", async () => {
+    it("removes the services of every failed deploy, before or after the last ready one", async () => {
         const id = randomUUID();
 
         await db.insert(resources).values({ id, name: "fail", type: "compose", projectId });
+        // A later ready deploy only removes what the previous ready snapshot listed, so `old` stays.
+        await attempt(id, "failed", "services:\n  old:\n    image: nginx\n");
         await attempt(id, "ready", "services:\n  web:\n    image: nginx\n");
         await attempt(id, "failed", "services:\n  app:\n    image: nginx\n");
         await attempt(id, "failed", "services:\n  worker:\n    image: nginx\n");
@@ -555,7 +557,7 @@ describe("sandbox deployments", () => {
 
         await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
 
-        expect(removed.toSorted()).toEqual(["fail-app", "fail-web", "fail-worker"]);
+        expect(removed.toSorted()).toEqual(["fail-app", "fail-old", "fail-web", "fail-worker"]);
     });
 
     it("keeps a service another resource's last deploy runs", async () => {

@@ -3001,6 +3001,35 @@ describe("Git connections/resources (PostgreSQL)", () => {
             expect((await storedResource()).draftConfigFiles).toBeNull();
         });
 
+        it("keeps a commit off a newer head when a config sits outside the watched directory", async () => {
+            const outsideSpec = `${rawSpec}configs:\n  site:\n    file: ../common/site.conf\n`;
+            const { gitSource } = await storedResource();
+
+            await db
+                .update(resources)
+                .set({ draftSpec: outsideSpec })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId },
+                { context: adminContext },
+            );
+
+            expect(readFiles).toHaveBeenCalledExactlyOnceWith(
+                expect.anything(),
+                ["common/site.conf"],
+                revision,
+            );
+            // Without the watched tree, a moved head is a conflict rather than a commit on top of
+            // config files this deploy never read.
+            expect(push).toHaveBeenCalledExactlyOnceWith(
+                expect.anything(),
+                expect.objectContaining({ expectedRevision: revision, expectedTree: undefined }),
+            );
+            expect(gitSource!.watchPath).not.toBe(".");
+        });
+
         it("stages config file edits, dropping one that matches the branch or is reverted", async () => {
             await db
                 .update(resources)
