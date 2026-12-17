@@ -54,10 +54,12 @@ export function s3DraftComplete(
     if (provider === "r2")
         return Boolean(draft.accountId.trim() && (!requireSecrets || draft.apiToken));
 
-    if (provider === "hippius")
-        return Boolean(
-            !requireSecrets || (draft.apiToken && draft.accessKey.trim() && draft.secretKey),
-        );
+    if (provider === "hippius") {
+        const all = Boolean(draft.apiToken && draft.accessKey.trim() && draft.secretKey);
+        const none = Boolean(!draft.apiToken && !draft.accessKey.trim() && !draft.secretKey);
+
+        return all || (!requireSecrets && none);
+    }
 
     return Boolean(
         draft.endpoint.trim() &&

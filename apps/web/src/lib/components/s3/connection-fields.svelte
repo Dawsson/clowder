@@ -33,7 +33,11 @@
         apiToken?: string;
     } = $props();
 
-    const keepHint = "Leave blank to keep the saved value";
+    const keepHint = $derived(
+        provider === "hippius"
+            ? "Leave all three blank to keep saved"
+            : "Leave blank to keep the saved value",
+    );
 </script>
 
 {#if provider === "r2"}
@@ -75,7 +79,9 @@
             {:else}
                 A Hippius account API token with storage access.
                 Clowder uses it to create and revoke a scoped
-                sub-token for each bucket.
+                sub-token for each bucket. When editing, fill the API
+                token and both master keys together, or leave all
+                three blank to keep the saved ones.
             {/if}
         </FieldDescription>
     </Field>
