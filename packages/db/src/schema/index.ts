@@ -510,7 +510,7 @@ export const resourceDeploymentInputs = t.pgTable("resource_deployment_inputs", 
 });
 
 // Mirrors `S3ProviderId` in @clowder/s3; the check constraint below keeps the database honest.
-export type S3Provider = "generic" | "rustfs" | "r2";
+export type S3Provider = "generic" | "rustfs" | "r2" | "hippius";
 
 // Account-level provider access; buckets are provisioned as project resources.
 export const s3Connections = t.pgTable(
@@ -552,12 +552,18 @@ export const s3Connections = t.pgTable(
         t.unique("s3_connections_organization_name_uidx").on(table.organizationId, table.name),
         t.check(
             "s3_connections_provider_check",
-            sql`${table.provider} in ('generic', 'rustfs', 'r2')`,
+            sql`${table.provider} in ('generic', 'rustfs', 'r2', 'hippius')`,
         ),
         t.check(
             "s3_connections_provider_account_check",
             sql`(${table.provider} = 'r2') = (
                 ${table.providerAccountId} is not null and ${table.encryptedApiToken} is not null
+            )`,
+        ),
+        t.check(
+            "s3_connections_hippius_token_check",
+            sql`${table.provider} != 'hippius' or (
+                ${table.providerAccountId} is null and ${table.encryptedApiToken} is not null
             )`,
         ),
         t.check(

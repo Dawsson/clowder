@@ -30,6 +30,13 @@ export function s3ConnectionInput(
 
     if (provider === "rustfs") return { provider, endpoint: draft.endpoint.trim(), ...keys };
 
+    if (provider === "hippius")
+        return {
+            provider,
+            apiToken: draft.apiToken || undefined,
+            ...keys,
+        };
+
     return {
         provider,
         endpoint: draft.endpoint.trim(),
@@ -46,6 +53,11 @@ export function s3DraftComplete(
 ) {
     if (provider === "r2")
         return Boolean(draft.accountId.trim() && (!requireSecrets || draft.apiToken));
+
+    if (provider === "hippius")
+        return Boolean(
+            !requireSecrets || (draft.apiToken && draft.accessKey.trim() && draft.secretKey),
+        );
 
     return Boolean(
         draft.endpoint.trim() &&

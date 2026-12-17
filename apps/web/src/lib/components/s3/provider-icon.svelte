@@ -1,12 +1,13 @@
 <script lang="ts" module>
     import type { S3ProviderId } from "@clowder/s3/providers";
 
-    // Cloudflare is from svgl.app, Amazon S3 from Wikimedia Commons.
+    // Cloudflare is from svgl.app, Amazon S3 from Wikimedia Commons, Hippius from its docs.
     // RustFS publishes no square SVG mark, so its site favicon is used.
     export const s3ProviderIcons: Record<S3ProviderId, string> = {
         generic: "/icons/amazon-s3.svg",
         rustfs: "/icons/rustfs.svg",
         r2: "/icons/cloudflare.svg",
+        hippius: "/icons/hippius.svg",
     };
 </script>
 

@@ -18,6 +18,13 @@ import {
 } from "./client";
 import type { S3ProviderId } from "./providers/index";
 import {
+    createHippiusKey,
+    deleteHippiusKey,
+    hippiusEndpoint,
+    hippiusRegion,
+    verifyHippiusApiToken,
+} from "./providers/hippius";
+import {
     createR2Key,
     deleteR2Key,
     getR2BucketUsage,
@@ -74,7 +81,8 @@ export type S3ConnectionInput =
           forcePathStyle: boolean;
       } & S3KeyPair)
     | ({ provider: "rustfs"; endpoint: string } & S3KeyPair)
-    | { provider: "r2"; accountId: string; apiToken?: string };
+    | { provider: "r2"; accountId: string; apiToken?: string }
+    | ({ provider: "hippius"; apiToken?: string } & S3KeyPair);
 
 // Typed explicitly: the inferred pipe types are too large for router declaration emit.
 export const s3ConnectionInput: v.GenericSchema<S3ConnectionInput> = v.variant("provider", [
@@ -99,6 +107,12 @@ export const s3ConnectionInput: v.GenericSchema<S3ConnectionInput> = v.variant("
             v.trim(),
             v.regex(/^[a-f0-9]{32}$/, "Enter the 32-character Cloudflare account ID."),
         ),
+        apiToken: v.optional(secret),
+    }),
+    v.object({
+        provider: v.literal("hippius"),
+        accessKey: v.optional(accessKey),
+        secretKey: v.optional(secret),
         apiToken: v.optional(secret),
     }),
 ]);
@@ -129,9 +143,12 @@ export type S3ConnectionRecord = {
 export type S3ConnectionColumns = Omit<S3ConnectionRecord, "id" | "organizationId">;
 
 export function hasS3ConnectionSecrets(input: S3ConnectionInput) {
-    return input.provider === "r2"
-        ? Boolean(input.apiToken)
-        : Boolean(input.accessKey && input.secretKey);
+    if (input.provider === "r2") return Boolean(input.apiToken);
+
+    if (input.provider === "hippius")
+        return Boolean(input.apiToken || input.accessKey || input.secretKey);
+
+    return Boolean(input.accessKey && input.secretKey);
 }
 
 // Turns validated input into stored columns. The input must carry its secrets.
@@ -157,6 +174,34 @@ export async function resolveS3Connection(
                 ...scope,
             }),
             providerAccountId: input.accountId,
+            encryptedApiToken: encryptS3Secret(input.apiToken, {
+                kind: "connection-api-token",
+                ...scope,
+            }),
+        };
+    }
+
+    if (input.provider === "hippius") {
+        if (!input.apiToken || !input.accessKey || !input.secretKey)
+            throw new Error("Enter the Hippius API token and master access keys.");
+
+        await verifyHippiusApiToken(input.apiToken);
+
+        const credentials: S3Credentials = {
+            accessKey: input.accessKey,
+            secretKey: input.secretKey,
+        };
+
+        return {
+            provider: "hippius",
+            endpoint: hippiusEndpoint,
+            region: hippiusRegion,
+            forcePathStyle: true,
+            encryptedCredentials: encryptS3Secret(JSON.stringify(credentials), {
+                kind: "connection-credentials",
+                ...scope,
+            }),
+            providerAccountId: null,
             encryptedApiToken: encryptS3Secret(input.apiToken, {
                 kind: "connection-api-token",
                 ...scope,
@@ -201,17 +246,20 @@ export function s3ConnectionTarget(connection: S3ConnectionRecord): S3Target {
 }
 
 function apiToken(connection: S3ConnectionRecord) {
-    if (!connection.encryptedApiToken || !connection.providerAccountId)
-        throw new Error("This R2 connection is missing its API token.");
+    if (!connection.encryptedApiToken) throw new Error("This connection is missing its API token.");
 
-    return {
-        accountId: connection.providerAccountId,
-        token: decryptS3Secret(connection.encryptedApiToken, {
-            kind: "connection-api-token",
-            organizationId: connection.organizationId,
-            connectionId: connection.id,
-        }),
-    };
+    return decryptS3Secret(connection.encryptedApiToken, {
+        kind: "connection-api-token",
+        organizationId: connection.organizationId,
+        connectionId: connection.id,
+    });
+}
+
+function r2ApiToken(connection: S3ConnectionRecord) {
+    if (!connection.providerAccountId)
+        throw new Error("This R2 connection is missing its account ID.");
+
+    return { accountId: connection.providerAccountId, token: apiToken(connection) };
 }
 
 // Lists buckets, which proves both reachability and that the keys are account-level.
@@ -295,10 +343,13 @@ export async function createS3BucketKey(
         return createRustfsKey(s3ConnectionTarget(connection), bucket, name);
 
     if (connection.provider === "r2") {
-        const { accountId, token } = apiToken(connection);
+        const { accountId, token } = r2ApiToken(connection);
 
         return createR2Key(accountId, token, bucket, name);
     }
+
+    if (connection.provider === "hippius")
+        return createHippiusKey(apiToken(connection), bucket, name);
 
     return null;
 }
@@ -309,9 +360,12 @@ export async function deleteS3BucketKey(connection: S3ConnectionRecord, resource
         await deleteRustfsKey(s3ConnectionTarget(connection), keyName(resourceId));
 
     if (connection.provider === "r2") {
-        const { accountId, token } = apiToken(connection);
+        const { accountId, token } = r2ApiToken(connection);
         await deleteR2Key(accountId, token, keyName(resourceId));
     }
+
+    if (connection.provider === "hippius")
+        await deleteHippiusKey(apiToken(connection), keyName(resourceId));
 }
 
 // Applies the limit where the provider enforces it (see `enforcedQuota`); elsewhere it is display-only.
@@ -389,7 +443,7 @@ export async function getS3BucketUsage(
         return getRustfsBucketUsage(s3ConnectionTarget(connection), bucket);
 
     if (connection.provider === "r2") {
-        const { accountId, token } = apiToken(connection);
+        const { accountId, token } = r2ApiToken(connection);
 
         return getR2BucketUsage(accountId, token, bucket);
     }

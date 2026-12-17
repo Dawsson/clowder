@@ -15,6 +15,7 @@ import {
     s3ConnectionTarget,
     type S3ConnectionInput,
 } from "@clowder/s3";
+import { createHippiusKey } from "@clowder/s3/providers/hippius";
 import { getR2BucketUsage } from "@clowder/s3/providers/r2";
 import { parseRustfsBucketUsage } from "@clowder/s3/providers/rustfs";
 import { decryptS3Secret, encryptS3Secret } from "@clowder/s3/secrets";
@@ -103,11 +104,156 @@ describe("S3 secrets and input", () => {
             },
         );
     });
+
+    it("verifies and encrypts Hippius credentials", async () => {
+        const fetch = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
+            Response.json({ valid: true, scopes: ["storage"] }),
+        );
+
+        vi.stubGlobal("fetch", fetch);
+
+        try {
+            expect(
+                v.safeParse(s3ConnectionInput, {
+                    provider: "hippius",
+                    accessKey: "hip_access",
+                    secretKey: "hip_secret",
+                    apiToken: "hipc_pat_token",
+                }).success,
+            ).toBe(true);
+
+            const columns = await resolveS3Connection(
+                {
+                    provider: "hippius",
+                    accessKey: "hip_access",
+                    secretKey: "hip_secret",
+                    apiToken: "hipc_pat_token",
+                },
+                "org",
+                "connection",
+            );
+
+            expect(columns).toMatchObject({
+                provider: "hippius",
+                endpoint: "https://s3.hippius.com",
+                region: "decentralized",
+                forcePathStyle: true,
+                providerAccountId: null,
+            });
+            expect(columns.encryptedCredentials).not.toContain("hip_secret");
+            expect(columns.encryptedApiToken).not.toContain("hipc_pat_token");
+            expect(
+                s3ConnectionTarget({ ...columns, id: "connection", organizationId: "org" }),
+            ).toEqual({
+                endpoint: "https://s3.hippius.com",
+                region: "decentralized",
+                forcePathStyle: true,
+                credentials: { accessKey: "hip_access", secretKey: "hip_secret" },
+            });
+
+            const [url, init] = fetch.mock.calls[0]!;
+            const headers = new Headers(init?.headers);
+
+            expect(String(url)).toBe("https://api.hippius.com/api/auth/verify-token/");
+            expect(headers.get("authorization")).toBe("Token hipc_pat_token");
+            expect(headers.get("user-agent")).toBe("Clowder");
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("rejects a Hippius API token without storage access", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ valid: true, scopes: ["read"] })),
+        );
+
+        try {
+            await expect(
+                resolveS3Connection(
+                    {
+                        provider: "hippius",
+                        accessKey: "hip_access",
+                        secretKey: "hip_secret",
+                        apiToken: "hipc_pat_token",
+                    },
+                    "org",
+                    "connection",
+                ),
+            ).rejects.toThrow("lacks storage access");
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it("refuses partial Hippius credentials on edit", async () => {
+        await expect(
+            resolveS3Connection({ provider: "hippius", apiToken: "hipc_pat_token" }, "org", "conn"),
+        ).rejects.toThrow("master access keys");
+    });
 });
 
 describe("provider bucket usage", () => {
     afterAll(() => {
         vi.unstubAllGlobals();
+    });
+
+    it("replaces a Hippius bucket key and scopes it to the bucket", async () => {
+        const calls: {
+            url: string;
+            method: string;
+            body: string | null;
+            token: string | null;
+        }[] = [];
+
+        const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+            const url = String(input);
+            const method = init?.method ?? "GET";
+
+            calls.push({
+                url,
+                method,
+                body: init?.body ? String(init.body) : null,
+                token: new Headers(init?.headers).get("authorization"),
+            });
+
+            if (url.endsWith("/sub-tokens/") && method === "GET")
+                return Response.json([
+                    { id: "old-id", name: "stoat-resource", status: "active" },
+                    { id: "keep-id", name: "keep", status: "active" },
+                    { id: "revoked-id", name: "stoat-resource", status: "revoked" },
+                ]);
+
+            if (url.endsWith("/revoke/")) return Response.json({ status: "revoked" });
+
+            return Response.json(
+                { id: "new-id", accessKeyId: "hip_new", secret: "hip_secret" },
+                { status: 201 },
+            );
+        });
+
+        vi.stubGlobal("fetch", fetch);
+
+        try {
+            expect(await createHippiusKey("api-token", "uploads", "stoat-resource")).toEqual({
+                keyId: "new-id",
+                credentials: { accessKey: "hip_new", secretKey: "hip_secret" },
+            });
+            expect(calls.map((call) => [call.method, new URL(call.url).pathname])).toEqual([
+                ["GET", "/api/objectstore/sub-tokens/"],
+                ["POST", "/api/objectstore/sub-tokens/old-id/revoke/"],
+                ["POST", "/api/objectstore/sub-tokens/"],
+            ]);
+            expect(JSON.parse(calls[2]?.body ?? "")).toEqual({
+                name: "stoat-resource",
+                scope_type: "single_bucket",
+                bucket_names: ["uploads"],
+                actions: ["read", "write"],
+            });
+            expect(calls.every((call) => call.token === "Token api-token")).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     function rustfsBody(lastUpdate: { secs_since_epoch: number } | null) {
@@ -315,6 +461,56 @@ describe("S3 connections and buckets API", () => {
                 { context: ownerContext },
             ),
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    });
+
+    it("stores a Hippius connection and keeps its API token on edits", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => Response.json({ valid: true, scopes: ["storage"] })),
+        );
+
+        try {
+            const created = await call(
+                s3Router.create,
+                {
+                    name: `Hippius ${randomUUID()}`,
+                    connection: {
+                        provider: "hippius",
+                        accessKey: "hip_access",
+                        secretKey: "hip_secret",
+                        apiToken: "hipc_pat_token",
+                    },
+                },
+                { context: ownerContext },
+            );
+
+            expect(created).toMatchObject({
+                provider: "hippius",
+                endpoint: "https://s3.hippius.com",
+                region: "decentralized",
+                forcePathStyle: true,
+                accountId: null,
+            });
+
+            const updated = await call(
+                s3Router.update,
+                {
+                    connectionId: created.id,
+                    version: created.version,
+                    name: "Renamed Hippius",
+                    connection: { provider: "hippius" },
+                },
+                { context: ownerContext },
+            );
+
+            expect(updated).toMatchObject({
+                name: "Renamed Hippius",
+                provider: "hippius",
+                endpoint: "https://s3.hippius.com",
+            });
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 
     it("provisions a bucket resource through the durable outbox", async () => {
