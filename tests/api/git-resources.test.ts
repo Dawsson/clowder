@@ -2965,6 +2965,36 @@ describe("Git connections/resources (PostgreSQL)", () => {
             });
         });
 
+        it("refuses to deploy when the commit moved while its config files were read", async () => {
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            // A pull lands between reading the configs and locking the resource.
+            readFiles.mockImplementationOnce(async (_repo, paths) => {
+                const { gitSource } = await storedResource();
+
+                await db
+                    .update(resources)
+                    .set({ gitSource: { ...gitSource!, revision: "b".repeat(40) } })
+                    .where(eq(resources.id, resourceId));
+
+                return Object.fromEntries(paths.map((path) => [path, `contents of ${path}`]));
+            });
+
+            await expect(
+                call(resourcesRouter.deploy, { projectId, resourceId }, { context: adminContext }),
+            ).rejects.toMatchObject({ code: "CONFLICT" });
+            expect(await resourceDeployments()).toEqual([]);
+        });
+
         it("commits and ships an edited config file, then clears the edit", async () => {
             await db
                 .update(resources)

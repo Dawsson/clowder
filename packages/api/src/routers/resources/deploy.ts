@@ -124,6 +124,16 @@ export const resourceDeployRouter = {
                         message: "This resource is staged for deletion. Undo the delete first.",
                     });
 
+                // The config files were read before locking, at the commit and draft seen then.
+                if (
+                    Object.keys(configFiles).length > 0 &&
+                    (resource.gitSource?.revision !== gitSource?.revision ||
+                        resource.draftSpec !== draft)
+                )
+                    throw new ORPCError("CONFLICT", {
+                        message: "The Git source changed. Reload the resource before deploying.",
+                    });
+
                 const [connection] = resource.gitConnectionId
                     ? await tx
                           .select({ provider: gitConnections.provider })
