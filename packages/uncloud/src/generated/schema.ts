@@ -784,6 +784,10 @@ export interface components {
             stdout: string;
             truncated: boolean;
         };
+        HealthResponse: {
+            status: string;
+            version: string;
+        };
         ImageGroupResponse: {
             containerdStore: boolean;
             images: {
@@ -3676,7 +3680,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StatusResponse"];
+                    "application/json": components["schemas"]["HealthResponse"];
                 };
             };
             /** @description Bad Request */

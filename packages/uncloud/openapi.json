@@ -494,6 +494,19 @@
                 "required": ["exitCode", "stdout", "stderr", "truncated"],
                 "type": "object"
             },
+            "HealthResponse": {
+                "additionalProperties": false,
+                "properties": {
+                    "status": {
+                        "type": "string"
+                    },
+                    "version": {
+                        "type": "string"
+                    }
+                },
+                "required": ["status", "version"],
+                "type": "object"
+            },
             "ImageGroupResponse": {
                 "additionalProperties": false,
                 "properties": {
@@ -4458,7 +4471,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StatusResponse"
+                                    "$ref": "#/components/schemas/HealthResponse"
                                 }
                             }
                         },

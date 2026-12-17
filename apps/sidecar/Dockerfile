@@ -7,7 +7,10 @@ RUN go mod download && go mod verify
 
 COPY . .
 RUN go test ./...
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /out/sidecar ./cmd/sidecar
+# Clowder's release version (root package.json), passed by CI as a build arg. Keep it after the
+# cached test layers so changing the version doesn't invalidate them.
+ARG APP_VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s -X main.version=${APP_VERSION}" -o /out/sidecar ./cmd/sidecar
 
 
 # DB-IP's IP to Country Lite (CC BY 4.0, https://db-ip.com), for Alloy's visitor-by-country

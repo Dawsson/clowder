@@ -11,7 +11,7 @@ export SIDECAR_TOKEN="$(openssl rand -hex 32)"
 curl -H "Authorization: Bearer $SIDECAR_TOKEN" http://127.0.0.1/api/v1/machines
 ```
 
-The token is an environment variable rather than a flag so it stays out of the process list and shell history. `/healthz` is exempt so container and load balancer probes work without credentials; it reports only that the process is running. `/readyz` talks to the cluster and is therefore authenticated.
+The token is an environment variable rather than a flag so it stays out of the process list and shell history. `/healthz` is exempt so container and load balancer probes work without credentials; it reports that the process is running and its Clowder release version, set from `APP_VERSION` at build time. `/readyz` talks to the cluster and is therefore authenticated.
 
 This is transport-level authentication only — there are no users, roles, or scopes. Any holder of the token can do everything, including running host commands. Treat it as a root credential and keep the sidecar off any network you do not control.
 

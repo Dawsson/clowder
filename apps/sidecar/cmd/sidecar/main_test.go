@@ -21,6 +21,7 @@ import (
 
 func TestCommandDefaults(t *testing.T) {
 	command := newCommand()
+	assert.Equal(t, version, command.Version)
 	assert.Equal(t, "127.0.0.1:80", command.Flag("listen").Value.String())
 	assert.Equal(t, "", command.Flag("tls-listen").Value.String())
 	assert.Equal(t, defaultConfigPath, command.Flag("uncloud-config").Value.String())

@@ -18,6 +18,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// version is Clowder's release version, injected at build time with -X main.version.
+var version = "dev"
+
 const (
 	defaultConfigPath = "~/.config/uncloud/config.yaml"
 	// authTokenEnv holds the bearer token required by the HTTP API. It is an
@@ -61,6 +64,7 @@ func newCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "sidecar",
 		Short:         "REST API and Scalar documentation server for Uncloud.",
+		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -155,6 +159,7 @@ func run(ctx context.Context, opts options) error {
 	server, err := httpapi.New(httpapi.NewClientBackendWithHostService(clusterClient, opts.hostService), httpapi.Config{
 		AuthToken:      token,
 		AllowedOrigins: opts.allowedOrigins,
+		Version:        version,
 		MachineID:      os.Getenv("UNCLOUD_MACHINE_ID"),
 		RequestTimeout: opts.requestTimeout,
 		ExecTimeout:    opts.execTimeout,
