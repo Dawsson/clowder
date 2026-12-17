@@ -30,7 +30,9 @@ class SidebarState {
     setOpen: SidebarStateProps["setOpen"];
     resize: SidebarResize;
     #isMobile: IsMobile;
-    state = $derived.by(() => (this.resize.inert ? "collapsed" : "expanded"));
+    state = $derived.by(() =>
+        this.resize.effectiveCollapsed || this.resize.noRoom ? "collapsed" : "expanded",
+    );
 
     constructor(props: SidebarStateProps) {
         this.setOpen = props.setOpen;

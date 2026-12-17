@@ -8,6 +8,9 @@ export const SIDEBAR_MAIN_MIN_WIDTH = 140;
 
 export const SIDEBAR_DEFAULT_WIDTH = 256;
 
+// The inset sidebar's collapsed icon rail: the 48px icon width plus its 16px inset.
+export const SIDEBAR_RAIL_WIDTH = 64;
+
 export const SIDEBAR_HIT_FINE = 12;
 
 export const SIDEBAR_HIT_COARSE = 24;
