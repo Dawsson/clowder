@@ -156,6 +156,8 @@ type Config struct {
 	// AllowedOrigins is a comma-separated list accepted by Fiber's CORS
 	// middleware. Leave it empty to disable CORS middleware.
 	AllowedOrigins string
+	// Version is the Clowder release version reported by /healthz. "dev" when empty.
+	Version string
 	// MachineID identifies the Uncloud machine hosting this sidecar. Global
 	// Uncloud services receive this value through UNCLOUD_MACHINE_ID.
 	MachineID string
@@ -183,6 +185,7 @@ type Server struct {
 	backend        Backend
 	app            *fiber.App
 	tokenDigest    [sha256.Size]byte
+	version        string
 	machineID      string
 	requestTimeout time.Duration
 	execTimeout    time.Duration
@@ -230,10 +233,16 @@ func New(backend Backend, cfg Config) (*Server, error) {
 		hostRoot = defaultHostRoot
 	}
 
+	version := strings.TrimSpace(cfg.Version)
+	if version == "" {
+		version = "dev"
+	}
+
 	s := &Server{
 		volumeSizes:    &volumeSizes{hostRoot: hostRoot},
 		backend:        backend,
 		tokenDigest:    sha256.Sum256([]byte(cfg.AuthToken)),
+		version:        version,
 		machineID:      strings.TrimSpace(cfg.MachineID),
 		requestTimeout: requestTimeout,
 		execTimeout:    execTimeout,
@@ -708,8 +717,8 @@ func (s *Server) registerOperations(humaAPI huma.API) {
 	}, s.inspectImageUpdate)
 }
 
-func (s *Server) health(context.Context, *struct{}) (*bodyOutput[StatusResponse], error) {
-	return reply(StatusResponse{Status: "ok"}), nil
+func (s *Server) health(context.Context, *struct{}) (*bodyOutput[HealthResponse], error) {
+	return reply(HealthResponse{Status: "ok", Version: s.version}), nil
 }
 
 func (s *Server) ready(ctx context.Context, _ *struct{}) (*readinessOutput, error) {

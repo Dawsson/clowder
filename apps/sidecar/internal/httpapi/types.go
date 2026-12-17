@@ -29,6 +29,12 @@ type StatusResponse struct {
 	Status string `json:"status"`
 }
 
+// HealthResponse is returned by /healthz. Version is the sidecar's Clowder release version.
+type HealthResponse struct {
+	Status  string `json:"status"`
+	Version string `json:"version"`
+}
+
 // DomainResponse contains the cluster's DNS domain. Reserved is true when the
 // domain is managed by Uncloud DNS and false when it was set externally.
 type DomainResponse struct {
