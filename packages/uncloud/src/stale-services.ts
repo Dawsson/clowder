@@ -54,18 +54,32 @@ export function staleServices(
 
 // Raw SQL: this package has no drizzle-orm of its own to build queries on @clowder/db tables.
 
+type InternalResource = Builder & { monitoring: boolean; builder: boolean };
+
 /**
- * The reserved services a resource deploys against: none for the cluster's internal resources
- * (its Caddy and builders), which run them.
+ * The reserved services an internal resource runs itself, so may deploy and remove: monitoring
+ * its two, a builder its BuildKit, and the cluster's Caddy its own.
  */
+export function ownReservedServices(resource: InternalResource) {
+    if (resource.monitoring) return [GREPTIME_SERVICE, ALLOY_SERVICE];
+
+    if (resource.builder) return [prefixName(BUILDER_SERVICE, resourceComposePrefix(resource))];
+
+    return [CADDY_SERVICE];
+}
+
+/** The reserved services a resource deploys against, less those it runs itself. */
 export async function clusterReservedServices(db: Database, clusterId: string, resourceId: string) {
-    const { rows: internal } = await db.$client.query(
-        `SELECT 1 FROM resources r JOIN projects p ON p.id = r.project_id
-         WHERE r.id = $1 AND p.is_internal`,
+    const {
+        rows: [resource],
+    } = await db.$client.query<InternalResource & { internal: boolean | null }>(
+        `SELECT p.is_internal AS internal, r.slug, r.settings,
+                EXISTS (SELECT 1 FROM cluster_monitoring m WHERE m.resource_id = r.id) AS monitoring,
+                EXISTS (SELECT 1 FROM builders b WHERE b.resource_id = r.id) AS builder
+         FROM resources r JOIN projects p ON p.id = r.project_id
+         WHERE r.id = $1`,
         [resourceId],
     );
-
-    if (internal.length) return new Set<string>();
 
     const { rows: builders } = await db.$client.query<Builder>(
         `SELECT r.slug, r.settings FROM builders b JOIN resources r ON r.id = b.resource_id
@@ -78,10 +92,14 @@ export async function clusterReservedServices(db: Database, clusterId: string, r
         [clusterId],
     );
 
-    return reservedServices(
+    const reserved = reservedServices(
         builders,
         sandboxes.map((sandbox) => sandbox.slug),
     );
+
+    if (resource?.internal) for (const name of ownReservedServices(resource)) reserved.delete(name);
+
+    return reserved;
 }
 
 /** The latest successful deployment's snapshot for each resource on a cluster. */

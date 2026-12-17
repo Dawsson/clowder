@@ -16,6 +16,7 @@ import {
     volumes,
 } from "@clowder/db/schema/index";
 import { destroySandbox, provisionSandbox, sandboxLock } from "../../packages/uncloud/src/sandbox";
+import { clusterReservedServices } from "../../packages/uncloud/src/stale-services";
 import { call } from "@orpc/server";
 import { asc, eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -520,7 +521,12 @@ describe("sandbox deployments", () => {
         expect(kept).toEqual([{ name: "app-data", card: "volume" }]);
     });
 
-    async function attempt(resourceId: string, status: "ready" | "failed", spec: string) {
+    async function attempt(
+        resourceId: string,
+        status: "ready" | "failed",
+        spec: string,
+        prefix = "fail",
+    ) {
         const id = randomUUID();
 
         await db.insert(deployments).values({
@@ -534,7 +540,7 @@ describe("sandbox deployments", () => {
             progress: 5,
             finishedAt: new Date(),
         });
-        await db.insert(resourceDeploymentInputs).values({ deploymentId: id, prefix: "fail" });
+        await db.insert(resourceDeploymentInputs).values({ deploymentId: id, prefix });
     }
 
     it("removes the services of failed deploys after the last ready one", async () => {
@@ -550,6 +556,43 @@ describe("sandbox deployments", () => {
         await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
 
         expect(removed.toSorted()).toEqual(["fail-app", "fail-web", "fail-worker"]);
+    });
+
+    it("keeps a service another resource's last deploy runs", async () => {
+        const owner = randomUUID();
+        const failed = randomUUID();
+
+        await db.insert(resources).values([
+            { id: owner, name: "owner", type: "compose", projectId },
+            { id: failed, name: "failed", type: "compose", projectId },
+        ]);
+        await attempt(owner, "ready", "services:\n  shared:\n    image: nginx\n", "");
+        // The service moved to `failed`, whose deploy updated it in place, then failed.
+        await attempt(failed, "failed", "services:\n  shared:\n    image: nginx\n", "");
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, failed));
+
+        await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
+
+        expect(removed).toEqual([]);
+    });
+
+    it("lets an internal resource deploy only the reserved services it runs itself", async () => {
+        const internalProject = randomUUID();
+        const caddy = randomUUID();
+
+        await db
+            .insert(projects)
+            .values({ id: internalProject, name: "Internal", clusterId, isInternal: true });
+        await db
+            .insert(resources)
+            .values({ id: caddy, name: "caddy", type: "compose", projectId: internalProject });
+
+        const reserved = await clusterReservedServices(db, clusterId, caddy);
+
+        expect(reserved.has("caddy")).toBe(false);
+        expect(reserved.has("sidecar")).toBe(true);
+        expect(reserved.has("clowder-monitoring-alloy")).toBe(true);
     });
 
     it("never removes Clowder's own services a resource deployed under their names", async () => {
