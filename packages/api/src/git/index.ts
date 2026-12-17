@@ -833,14 +833,17 @@ export async function readGitSources(
     });
 }
 
-/** Several text files from one snapshot of the branch head, keyed by path. */
+/** Several text files from one commit (the branch head by default), keyed by path. */
 export async function readGitFiles(
     repo: GitRepository,
     paths: string[],
+    commit?: string,
 ): Promise<Record<string, string>> {
     for (const path of paths) validateGitPath(path);
 
-    return withRepository(repo, async (run, revision) => {
+    if (commit !== undefined && !oidPattern.test(commit)) invalid("Invalid Git commit");
+
+    return withRepository({ ...repo, commit }, async (run, revision) => {
         const tree = await entries(run, revision);
         const files: Record<string, string> = {};
 

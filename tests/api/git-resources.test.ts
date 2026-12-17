@@ -2954,6 +2954,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
             expect(readFiles).toHaveBeenCalledExactlyOnceWith(
                 { url: repositoryUrl, branch: "release", credentials },
                 ["deploy/site.css", "deploy/conf/nginx.conf"],
+                revision,
             );
             expect(push).not.toHaveBeenCalled();
             expect(await deploymentInput(result.id)).toMatchObject({

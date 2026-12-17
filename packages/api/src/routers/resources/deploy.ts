@@ -89,7 +89,7 @@ export const resourceDeployRouter = {
 
             const forcedRevision = repo && input.force ? await readGitHead(repo) : null;
 
-            // Config files come from the branch head; the draft's own changes are pushed below.
+            // Config files come from the commit the deployment records, or the head a forced push builds on.
             const gitSource = preview?.resource.gitSource;
             const connectionId = preview?.resource.gitConnectionId;
             const draft = preview?.resource.draftSpec;
@@ -105,7 +105,7 @@ export const resourceDeployRouter = {
                                   gitSource.repositoryUrl,
                                   gitSource.branch,
                               )),
-                          gitSource,
+                          { ...gitSource, revision: forcedRevision ?? gitSource.revision },
                           draft,
                       )
                     : {};

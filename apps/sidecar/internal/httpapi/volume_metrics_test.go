@@ -34,3 +34,8 @@ func TestVolumeSizesExposition(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond)
 	assert.Contains(t, string(sizes.exposition(list)), `clowder_volume_size_bytes{volume="app-data"} `)
 }
+
+func TestDirectorySizeMissingRoot(t *testing.T) {
+	_, ok := directorySize(context.Background(), filepath.Join(t.TempDir(), "missing"))
+	assert.False(t, ok)
+}

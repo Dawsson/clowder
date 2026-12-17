@@ -520,6 +520,67 @@ describe("sandbox deployments", () => {
         expect(kept).toEqual([{ name: "app-data", card: "volume" }]);
     });
 
+    async function attempt(resourceId: string, status: "ready" | "failed", spec: string) {
+        const id = randomUUID();
+
+        await db.insert(deployments).values({
+            id,
+            jobId: id,
+            clusterId,
+            resourceId,
+            name: "DeployResource",
+            status,
+            spec,
+            progress: 5,
+            finishedAt: new Date(),
+        });
+        await db.insert(resourceDeploymentInputs).values({ deploymentId: id, prefix: "fail" });
+    }
+
+    it("removes the services of failed deploys after the last ready one", async () => {
+        const id = randomUUID();
+
+        await db.insert(resources).values({ id, name: "fail", type: "compose", projectId });
+        await attempt(id, "ready", "services:\n  web:\n    image: nginx\n");
+        await attempt(id, "failed", "services:\n  app:\n    image: nginx\n");
+        await attempt(id, "failed", "services:\n  worker:\n    image: nginx\n");
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, id));
+
+        await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
+
+        expect(removed.toSorted()).toEqual(["fail-app", "fail-web", "fail-worker"]);
+    });
+
+    it("never removes Clowder's own services a resource deployed under their names", async () => {
+        const { id: sandboxId } = await insertSandbox("ProvisionSandbox", null);
+
+        const [sandbox] = await db
+            .select()
+            .from(sandboxes)
+            .where(eq(sandboxes.resourceId, sandboxId));
+
+        const id = randomUUID();
+
+        // From before deploys refused these names.
+        const spec = `services:\n  sidecar:\n    image: x\n  caddy:\n    image: x\n  sandbox-${sandbox!.slug}:\n    image: x\n  web:\n    image: x\n`;
+
+        await db.insert(resources).values({
+            id,
+            name: "taken",
+            type: "compose",
+            projectId,
+            spec,
+            settings: { prefixNames: false },
+        });
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, id));
+
+        await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
+
+        expect(removed).toEqual(["web"]);
+    });
+
     it("forgets a cluster's volume cards with the cluster", async () => {
         const otherCluster = randomUUID();
         const otherProject = randomUUID();

@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdirSync, openSync, writeFileSync } from "node:fs";
-import { createServer, isIP } from "node:net";
+import { createServer } from "node:net";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { request } from "@playwright/test";
@@ -13,6 +13,7 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { generate } from "selfsigned";
 import { GenericContainer, Wait } from "testcontainers";
+import { dockerGateway } from "../docker-gateway";
 import { startFakeSidecar } from "./fake-sidecar";
 import { startGitServer } from "./git-server";
 import {
@@ -67,13 +68,7 @@ const APP_SECRET = "e2e-secret-that-is-at-least-32-characters-long";
  * server, since Clowder refuses loopback endpoints.
  */
 async function startRustfs() {
-    const gateway = spawnSync(
-        "docker",
-        ["network", "inspect", "bridge", "-f", "{{(index .IPAM.Config 0).Gateway}}"],
-        { encoding: "utf8" },
-    ).stdout.trim();
-
-    if (isIP(gateway) !== 4) throw new Error("Unable to find the Docker bridge gateway");
+    const gateway = dockerGateway();
 
     const pems = await generate([{ name: "commonName", value: gateway }], {
         keySize: 2048,

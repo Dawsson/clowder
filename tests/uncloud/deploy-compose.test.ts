@@ -100,7 +100,7 @@ it("reports monotonic progress from plan operations", async () => {
     expect(progress).toEqual([10, 53, 95]);
 });
 
-it("does not mask service names or values without letters or digits", async () => {
+it("masks credentials even inside service names, but not values without letters or digits", async () => {
     const error = 'service "seafile-ai" refers to undefined volume /opt/seafile-data';
 
     const uc = ucClient("http://sidecar.test", {
@@ -123,7 +123,7 @@ it("does not mask service names or values without letters or digits", async () =
         ),
     ).rejects.toThrow();
     expect(logs).toEqual([
-        'service "seafile-ai" refers to undefined volume /opt/seafile-[REDACTED]',
+        'service "[REDACTED]-ai" refers to undefined volume /opt/[REDACTED]-[REDACTED]',
     ]);
 });
 

@@ -166,6 +166,7 @@ import {
     validateGitBranch,
 } from "../../packages/api/src/git";
 import type { GitRepository } from "../../packages/api/src/git";
+import { readComposeConfigFiles } from "../../packages/api/src/resources/deployment";
 import { decryptGitCredentials, encryptGitCredentials } from "../../packages/api/src/git/secrets";
 
 beforeEach(() => {
@@ -666,6 +667,21 @@ describe("Git plumbing and transport isolation", () => {
         });
         await expect(readGitFiles(repo, ["link"])).rejects.toMatchObject({ code: "BAD_REQUEST" });
         await expect(readGitFiles(repo, ["../outside"])).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+        });
+    });
+
+    it("reads config files from the Compose file's commit after the branch moves on", async () => {
+        const compose = await readGitFile(repo, "compose.yaml");
+        addFixture("bin/run.sh", "#!/bin/sh\nexit 0\n", "100755");
+        commitFixture(initial);
+
+        const source = { path: "compose.yaml", revision: compose.revision };
+
+        expect(await readComposeConfigFiles(repo, source, "", ["bin/run.sh"])).toEqual({
+            "bin/run.sh": "#!/bin/sh\nexit 42\n",
+        });
+        await expect(readGitFiles(repo, ["compose.yaml"], "main")).rejects.toMatchObject({
             code: "BAD_REQUEST",
         });
     });

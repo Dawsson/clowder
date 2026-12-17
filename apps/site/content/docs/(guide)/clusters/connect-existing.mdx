@@ -18,6 +18,8 @@ services:
             - /run/uncloud:/run/uncloud:ro
             # The sidecar installs the GeoIP database Alloy reads from here.
             - /var/lib/clowder/geoip:/host/var/lib/clowder/geoip
+            # Volume size metrics walk each volume's files from here.
+            - /var/lib/docker/volumes:/host/var/lib/docker/volumes:ro
         # Root + privileged + host PID: the sidecar talks to the Uncloud socket and
         # runs host commands via nsenter into PID 1.
         user: root

@@ -2,11 +2,13 @@ import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import { deleteEmptyGroups } from "@clowder/db/groups";
 import {
+    builders,
     clusters,
     deployments,
     projects,
     resourceDeploymentInputs,
     resources,
+    sandboxes,
     volumes,
 } from "@clowder/db/schema/index";
 import { unwrap, type UcClient } from "@clowder/uncloud";
@@ -22,8 +24,8 @@ import YAML from "yaml";
 import { prefixName, resourceComposePrefix } from "@clowder/uncloud/compose";
 import { referencedResourceIds, referenceEnv } from "@clowder/workflows/references";
 import { removeBuiltImages } from "@clowder/uncloud/build";
-import { snapshotServices } from "@clowder/uncloud/stale-services";
-import { and, desc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import { reservedServices, snapshotServices } from "@clowder/uncloud/stale-services";
+import { and, desc, eq, gt, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 
 type Resource = typeof resources.$inferSelect;
 
@@ -32,12 +34,16 @@ type Transaction = Pick<
     "select" | "selectDistinct" | "delete" | "insert" | "update" | "execute"
 >;
 
-/** What a resource last put on the cluster: the Compose and prefix of its last deploy. */
+/**
+ * What a resource last put on the cluster: the Compose and prefix of its last deploy, and the
+ * services of that deploy and of every failed or cancelled attempt since that reached Uncloud.
+ */
 async function lastDeploy(tx: Transaction, resource: Resource) {
     const [snapshot] = await tx
         .select({
             spec: deployments.spec,
             prefix: resourceDeploymentInputs.prefix,
+            createdAt: deployments.createdAt,
         })
         .from(deployments)
         .leftJoin(
@@ -54,6 +60,24 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .orderBy(desc(deployments.finishedAt), desc(deployments.createdAt))
         .limit(1);
 
+    const attempts = await tx
+        .select({ spec: deployments.spec, prefix: resourceDeploymentInputs.prefix })
+        .from(deployments)
+        .innerJoin(
+            resourceDeploymentInputs,
+            eq(resourceDeploymentInputs.deploymentId, deployments.id),
+        )
+        .where(
+            and(
+                eq(deployments.resourceId, resource.id),
+                eq(deployments.name, "DeployResource"),
+                inArray(deployments.status, ["failed", "cancelled"]),
+                // Progress starts as Uncloud starts deploying; an attempt stopped before created nothing.
+                gt(deployments.progress, 0),
+                snapshot && gt(deployments.createdAt, snapshot.createdAt),
+            ),
+        );
+
     // Any attempt that got as far as building may have left images, even a failed one.
     const [built] = await tx
         .select({ id: deployments.id })
@@ -62,9 +86,14 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .limit(1);
 
     // Resources deployed before snapshots were kept still know their last published spec.
-    return {
+    const deployed = {
         spec: snapshot?.spec ?? resource.spec,
         prefix: snapshot?.prefix ?? resourceComposePrefix(resource) ?? "",
+    };
+
+    return {
+        ...deployed,
+        services: [...new Set([deployed, ...attempts].flatMap(snapshotServices))],
         builtImages: built !== undefined,
     };
 }
@@ -316,6 +345,39 @@ export async function removeResources(
 
     const uc = uncloudClient(cluster);
 
+    // A user resource that took over one of Clowder's services by name never removes it; the
+    // internal resources that run them (builders) do.
+    const internal = new Set(
+        (
+            await tx
+                .select({ id: projects.id })
+                .from(projects)
+                .where(
+                    and(
+                        inArray(
+                            projects.id,
+                            removed.map((resource) => resource.projectId),
+                        ),
+                        eq(projects.isInternal, true),
+                    ),
+                )
+        ).map((project) => project.id),
+    );
+
+    const reserved = reservedServices(
+        await tx
+            .select({ slug: resources.slug, settings: resources.settings })
+            .from(builders)
+            .innerJoin(resources, eq(resources.id, builders.resourceId))
+            .where(eq(builders.clusterId, clusterId)),
+        (
+            await tx
+                .select({ slug: sandboxes.slug })
+                .from(sandboxes)
+                .where(eq(sandboxes.clusterId, clusterId))
+        ).map((sandbox) => sandbox.slug),
+    );
+
     const deployed = [];
 
     for (const resource of removed)
@@ -339,7 +401,9 @@ export async function removeResources(
         : new Map<string, string[]>();
 
     for (const snapshot of deployed) {
-        for (const service of snapshotServices(snapshot)) {
+        for (const service of snapshot.services) {
+            if (!internal.has(snapshot.resource.projectId) && reserved.has(service)) continue;
+
             const result = await uc
                 .DELETE("/api/v1/services/{id}", {
                     params: { path: { id: service } },

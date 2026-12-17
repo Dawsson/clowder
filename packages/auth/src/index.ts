@@ -5,7 +5,7 @@ import { betterAuth, type BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { getSignupsEnabled } from "@clowder/db/settings";
-import { hasPendingInvitation, isSetupRequired } from "@clowder/db/setup";
+import { claimFirstAdmin, hasPendingInvitation, isSetupRequired } from "@clowder/db/setup";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins/admin";
 import { organization } from "better-auth/plugins/organization";
@@ -51,13 +51,11 @@ export function createAuth(env: AuthConfig, database: Database, cookiePlugin?: B
         databaseHooks: {
             user: {
                 create: {
-                    // The first account of a fresh install becomes the instance admin.
-                    before: async (user) => ({
-                        data: {
-                            ...user,
-                            ...((await isSetupRequired(database)) && { role: "admin" }),
-                        },
-                    }),
+                    // The first account of a fresh install becomes the instance admin. Decided
+                    // after the insert commits, so concurrent first sign-ups can't both claim it.
+                    after: async (user) => {
+                        await claimFirstAdmin(database, user.id);
+                    },
                 },
             },
             session: {

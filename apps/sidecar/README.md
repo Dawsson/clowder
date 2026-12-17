@@ -63,7 +63,7 @@ Both accept a JSON body with an argv-style command, which avoids invoking a shel
 
 The first endpoint waits for completion and returns JSON containing `stdout`, `stderr`, and `exitCode`. The streaming endpoint returns Server-Sent Events with `stdout`, `stderr`, `complete`, or `error` events. To intentionally run a shell command, pass `["sh", "-lc", "your command"]` as the command array.
 
-This feature executes with host-root-equivalent privileges on the selected machine. The global sidecar therefore needs `privileged: true`, `pid: host`, the read-only Uncloud socket mount, and the host root mounted at `/host`. The Uncloud service containing the target sidecars is `sidecar` by default; change it with `--host-service` if the service is renamed.
+This feature executes with host-root-equivalent privileges on the selected machine. The global sidecar therefore needs `privileged: true`, `pid: host`, and the read-only Uncloud socket mount. Volume size metrics also need `/var/lib/docker/volumes` mounted read-only at `/host/var/lib/docker/volumes`. The Uncloud service containing the target sidecars is `sidecar` by default; change it with `--host-service` if the service is renamed.
 
 `pid: host` is verified rather than assumed. Execution enters the namespaces of PID 1, which is the host's init only when the container shares the host PID namespace; without it, commands would silently run inside the container while reporting success. A target whose container is not in the host PID namespace is rejected with `422`.
 

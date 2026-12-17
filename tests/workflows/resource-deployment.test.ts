@@ -248,7 +248,7 @@ describe("resource deployment worker", () => {
         vi.unstubAllEnvs();
     });
 
-    async function snapshot(compose = spec) {
+    async function snapshot(compose = spec, prefix = "project-resource") {
         const id = randomUUID();
         await db.transaction(async (tx) => {
             await tx.insert(deployments).values({
@@ -259,9 +259,7 @@ describe("resource deployment worker", () => {
                 name: "DeployResource",
                 spec: compose,
             });
-            await tx
-                .insert(resourceDeploymentInputs)
-                .values({ deploymentId: id, prefix: "project-resource" });
+            await tx.insert(resourceDeploymentInputs).values({ deploymentId: id, prefix });
         });
 
         return id;
@@ -885,6 +883,19 @@ describe("resource deployment worker", () => {
                 clusterId,
             ]);
         }
+    });
+
+    it("fails before deploying a service under the name of one Clowder runs", async () => {
+        running = ["sidecar"];
+        const id = await snapshot("services:\n  sidecar:\n    image: nginx\n", "");
+        const count = requestCount;
+        await queueResourceDeployment(id);
+        const result = await terminal(id);
+
+        expect(result.status).toBe("failed");
+        expect(result.error).toContain("Clowder runs its own service");
+        expect(requestCount).toBe(count);
+        expect(removed).toEqual([]);
     });
 
     it("does not send invalid private Compose input to the sidecar", async () => {

@@ -39,6 +39,9 @@ async function addWorker() {
     });
 }
 
+// Nothing listens on port 9 (discard) of the fake sidecar's host.
+const unreachableSidecarUrl = () => `http://${new URL(process.env.E2E_SIDECAR_URL!).hostname}:9`;
+
 let clusters = 0;
 
 /** A cluster on the fake sidecar with a name no other test uses. */
@@ -339,8 +342,7 @@ test("a cluster whose projects hold buckets is kept", async ({ page }) => {
 
 test("an unreachable sidecar shows as unknown instead of breaking the page", async ({ page }) => {
     await page.goto("/clusters");
-    // Nothing listens on port 9 (discard) here.
-    const cluster = await createCluster(page, "http://127.0.0.1:9");
+    const cluster = await createCluster(page, unreachableSidecarUrl());
     await page.reload();
 
     await expect(row(page, cluster.name)).toContainText("Unknown");
@@ -398,7 +400,7 @@ test.describe("monitoring", () => {
 
     test("a sidecar that cannot be reached explains why it cannot initialize", async ({ page }) => {
         await page.goto("/clusters");
-        const cluster = await createCluster(page, "http://127.0.0.1:9");
+        const cluster = await createCluster(page, unreachableSidecarUrl());
         await page.goto(`/clusters/${cluster.id}`);
         await page.getByRole("button", { name: "Initialize monitoring" }).click();
 

@@ -257,7 +257,7 @@ export const resourceGraphRouter = {
                 ...(live?.metadata?.configOverrides ?? []),
             ]);
 
-            // What the branch has for each changed Git config file, in one fetch.
+            // What the synced commit has for each changed Git config file, in one fetch.
             const committed =
                 configFiles.size && gitSource
                     ? await readComposeConfigFiles(
