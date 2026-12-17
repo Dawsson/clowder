@@ -67,9 +67,11 @@ function conflict() {
 function sameTarget(saved: Connection, input: S3ConnectionInput) {
     if (saved.provider !== input.provider) return false;
 
-    return input.provider === "r2"
-        ? saved.providerAccountId === input.accountId
-        : saved.endpoint === input.endpoint;
+    if (input.provider === "r2") return saved.providerAccountId === input.accountId;
+
+    if (input.provider === "hippius") return true;
+
+    return saved.endpoint === input.endpoint;
 }
 
 // Columns for a draft: freshly resolved when secrets were entered, otherwise the saved ones.

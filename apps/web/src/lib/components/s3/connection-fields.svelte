@@ -33,7 +33,11 @@
         apiToken?: string;
     } = $props();
 
-    const keepHint = "Leave blank to keep the saved value";
+    const keepHint = $derived(
+        provider === "hippius"
+            ? "Leave all three blank to keep saved"
+            : "Leave blank to keep the saved value",
+    );
 </script>
 
 {#if provider === "r2"}
@@ -49,37 +53,54 @@
             {disabled}
         />
     </Field>
+{/if}
+{#if provider === "r2" || provider === "hippius"}
     <Field>
         <Label for="s3-token" required={!editing}>API token</Label>
         <Input
             id="s3-token"
             type="password"
             bind:value={apiToken}
-            placeholder={editing ? keepHint : "Account API token"}
+            placeholder={editing
+                ? keepHint
+                : provider === "r2"
+                  ? "Account API token"
+                  : "Hippius API token"}
             autocomplete="new-password"
             aria-describedby="s3-token-description"
             {disabled}
         />
         <FieldDescription id="s3-token-description">
-            An account-owned token with Account API Tokens: Edit,
-            Workers R2 Storage: Edit, and Account Analytics: Read.
-            Clowder uses it to create buckets, a scoped token for each
-            one, and to read bucket usage.
+            {#if provider === "r2"}
+                An account-owned token with Account API Tokens: Edit,
+                Workers R2 Storage: Edit, and Account Analytics: Read.
+                Clowder uses it to create buckets, a scoped token for
+                each one, and to read bucket usage.
+            {:else}
+                A Hippius account API token with storage access.
+                Clowder uses it to create and revoke a scoped
+                sub-token for each bucket. When editing, fill the API
+                token and both master keys together, or leave all
+                three blank to keep the saved ones.
+            {/if}
         </FieldDescription>
     </Field>
-{:else}
-    <Field>
-        <Label for="s3-endpoint" required>Endpoint</Label>
-        <Input
-            id="s3-endpoint"
-            type="url"
-            bind:value={endpoint}
-            placeholder="https://s3.example.com"
-            autocomplete="off"
-            spellcheck="false"
-            {disabled}
-        />
-    </Field>
+{/if}
+{#if provider !== "r2"}
+    {#if provider !== "hippius"}
+        <Field>
+            <Label for="s3-endpoint" required>Endpoint</Label>
+            <Input
+                id="s3-endpoint"
+                type="url"
+                bind:value={endpoint}
+                placeholder="https://s3.example.com"
+                autocomplete="off"
+                spellcheck="false"
+                {disabled}
+            />
+        </Field>
+    {/if}
     {#if provider === "generic"}
         <Field>
             <Label for="s3-region" required>Region</Label>
@@ -117,9 +138,16 @@
             {disabled}
         />
         <FieldDescription id="s3-secret-description">
-            {provider === "rustfs"
-                ? "An admin user's keys. Clowder creates a service account limited to each bucket."
-                : "Keys that can create and delete buckets. Every bucket shares them."}
+            {#if provider === "rustfs"}
+                An admin user's keys. Clowder creates a service
+                account limited to each bucket.
+            {:else if provider === "hippius"}
+                A master token's keys. Clowder uses them to create and
+                delete buckets and to read bucket usage.
+            {:else}
+                Keys that can create and delete buckets. Every bucket
+                shares them.
+            {/if}
         </FieldDescription>
     </Field>
     {#if provider === "generic"}

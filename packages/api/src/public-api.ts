@@ -188,7 +188,7 @@ const deploymentSchema = v.object({
 const s3ConnectionSchema = v.object({
     id,
     name: v.string(),
-    provider: v.picklist(["generic", "rustfs", "r2"]),
+    provider: v.picklist(["generic", "rustfs", "r2", "hippius"]),
     endpoint: v.string(),
     region: v.string(),
     forcePathStyle: v.boolean(),
