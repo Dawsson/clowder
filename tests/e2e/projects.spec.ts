@@ -95,6 +95,7 @@ test.describe("projects", () => {
         const renamed = unique("Renamed");
         await page.goto(`/projects/${id}/canvas`, { waitUntil: "networkidle" });
 
+        await page.locator("main > header").getByRole("button", { name: "Toggle Sidebar" }).click();
         await page.getByRole("button", { name: "Project settings" }).click();
         await dialog(page).getByLabel("Name").fill(renamed);
         await dialog(page).getByRole("button", { name: /save/iu }).click();

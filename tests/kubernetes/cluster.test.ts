@@ -1919,7 +1919,7 @@ spec:
         expect(observed).toContainEqual(
             expect.objectContaining({
                 id: resourceId,
-                resource: { projectId, resourceId },
+                resource: { projectId, resourceId, name: "web" },
                 containers: [expect.objectContaining({ name: expect.stringMatching(/^web-/u) })],
             }),
         );
