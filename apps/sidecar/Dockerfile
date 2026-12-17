@@ -1,8 +1,5 @@
 FROM golang:1.26.1-alpine AS build
 
-# Clowder's release version (root package.json), passed by CI as a build arg.
-ARG APP_VERSION=dev
-
 WORKDIR /src/clowder/sidecar
 
 COPY go.mod go.sum ./
@@ -10,6 +7,9 @@ RUN go mod download && go mod verify
 
 COPY . .
 RUN go test ./...
+# Clowder's release version (root package.json), passed by CI as a build arg. Keep it after the
+# cached test layers so changing the version doesn't invalidate them.
+ARG APP_VERSION=dev
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s -X main.version=${APP_VERSION}" -o /out/sidecar ./cmd/sidecar
 
 
