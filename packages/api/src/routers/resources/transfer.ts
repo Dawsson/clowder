@@ -299,7 +299,14 @@ export async function copyRow(
                     ? Object.assign({}, settings, { prefixNames: true })
                     : settings,
             gitConnectionId: keepsGit ? resource.gitConnectionId : null,
-            gitSource: keepsGit ? resource.gitSource : null,
+            // A fork deploys only when applied, never on the next push.
+            gitSource:
+                keepsGit && resource.gitSource
+                    ? {
+                          ...resource.gitSource,
+                          autoDeploy: forkedFromId ? false : resource.gitSource.autoDeploy,
+                      }
+                    : null,
             // Staged edits to its Git config files, which its deploy ships and commits on request.
             draftConfigFiles: keepsGit ? resource.draftConfigFiles : null,
             projectId: environment.projectId,
@@ -326,7 +333,7 @@ export function copySpec(
 }
 
 /** Points `{{ <id>.KEY }}` at the copies, so a copy reads its own variables and a copied group its own members'. */
-function remapReferences(settings: Resource["settings"], copies: Map<string, string>) {
+export function remapReferences(settings: Resource["settings"], copies: Map<string, string>) {
     const env = resourceEnv({ settings });
 
     if (!env) return settings;

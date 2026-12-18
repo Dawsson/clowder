@@ -141,7 +141,7 @@ describe("environments API (PostgreSQL)", () => {
                 draftSpec: "services:\n  web:\n    image: web:2\n",
                 settings: {
                     prefixNames: true,
-                    env: `DB={{ ${dbId}.POSTGRES_INTERNAL_HOST }}\nNEW=1`,
+                    env: `DB={{ ${dbId}.POSTGRES_INTERNAL_HOST }}\nNEW=1\nPROXY={{ ${caddyLikeId}.PROXY_INTERNAL_HOST }}`,
                 },
             })
             .where(eq(resources.id, webId));
@@ -163,7 +163,24 @@ describe("environments API (PostgreSQL)", () => {
         // Its own values stay; only the parent's new keys arrive.
         expect(web.settings).toMatchObject({ env: expect.stringContaining("OWN=1") });
         expect(web.settings).toMatchObject({ env: expect.stringContaining("NEW=1") });
+        // A new reference reads staging's copy, never production's resource.
+        expect(web.settings).toMatchObject({
+            env: expect.stringContaining(`{{ ${copyOf(caddyLikeId).id}.PROXY_INTERNAL_HOST }}`),
+        });
         expect((await row(copyOf(dbId).id)).pendingDelete).toBe(true);
+        // An unchanged resource keeps a deployable draft.
+        expect((await row(copyOf(caddyLikeId).id)).draftSpec).toBe(
+            "services:\n  proxy:\n    image: proxy\n",
+        );
+
+        // Saving its current name is not a duplicate.
+        await expect(
+            call(
+                environmentsRouter.renameEnvironment,
+                { projectId, environmentId: staging.id, name: "staging" },
+                { context },
+            ),
+        ).resolves.toMatchObject({ name: "staging" });
     });
 
     it("refuses dropping the prefix in a forked environment when names collide", async () => {

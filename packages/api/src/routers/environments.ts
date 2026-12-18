@@ -3,14 +3,17 @@ import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import {
     clusters,
+    deployments,
     environments,
     projects,
+    resourceDeploymentInputs,
     resourceGroups,
     resources,
 } from "@clowder/db/schema/index";
+import { keepEnvValues } from "@clowder/kubernetes/copy";
 import { parseEnvLines, setEnvVariable } from "@clowder/config/env-lines";
 import { prefixName, resourceComposePrefix, resourceEnv } from "@clowder/uncloud/compose";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { organizationProcedure } from "..";
@@ -18,9 +21,11 @@ import { composeResourceTypes } from "../databases";
 import { removeAllResources } from "../environments";
 import { composeServices } from "../project-graph";
 import { assertProjectVisible } from "./resources/access";
-import { copyRow, copySpec } from "./resources/transfer";
+import { copyRow, copySpec, remapReferences } from "./resources/transfer";
 
 type Executor = Pick<Database, "select">;
+
+type Locking = Pick<Database, "select" | "selectDistinctOn" | "execute">;
 
 type Resource = typeof resources.$inferSelect;
 
@@ -80,11 +85,42 @@ function serviceNames(compose: string | null) {
 /**
  * The resource on the cluster whose service names `resource`'s would take over once deployed
  * unprefixed. Uncloud names are cluster-wide, so a forked resource has to keep its prefix then.
+ * Both what each other resource would deploy and what its last deploy runs count.
  */
-async function unprefixedCollision(db: Executor, clusterId: string, resource: Resource) {
+async function unprefixedCollision(db: Locking, clusterId: string, resource: Resource) {
     const own = new Set(serviceNames(resource.draftSpec ?? resource.spec));
 
     if (!own.size) return undefined;
+
+    const running = await db
+        .selectDistinctOn([deployments.resourceId], {
+            name: resources.name,
+            spec: deployments.spec,
+            prefix: resourceDeploymentInputs.prefix,
+        })
+        .from(deployments)
+        .innerJoin(
+            resourceDeploymentInputs,
+            eq(resourceDeploymentInputs.deploymentId, deployments.id),
+        )
+        .innerJoin(resources, eq(resources.id, deployments.resourceId))
+        .where(
+            and(
+                eq(deployments.clusterId, clusterId),
+                eq(deployments.name, "DeployResource"),
+                eq(deployments.status, "ready"),
+                ne(resources.id, resource.id),
+            ),
+        )
+        .orderBy(deployments.resourceId, desc(deployments.createdAt));
+
+    const live = running.find((other) =>
+        serviceNames(other.spec).some((name) =>
+            own.has(prefixName(name, other.prefix || undefined)),
+        ),
+    );
+
+    if (live) return live;
 
     const others = await db
         .select({
@@ -114,13 +150,18 @@ async function unprefixedCollision(db: Executor, clusterId: string, resource: Re
 }
 
 /** Refuses unprefixed names in a forked environment when another resource on the cluster has them. */
-export async function assertPrefixFree(db: Executor, clusterId: string, resource: Resource) {
+export async function assertPrefixFree(db: Locking, clusterId: string, resource: Resource) {
     const [environment] = await db
         .select({ parentId: environments.parentId })
         .from(environments)
         .where(eq(environments.id, resource.environmentId));
 
     if (!environment?.parentId || resourceComposePrefix(resource)) return;
+
+    // Two forks dropping their prefix at once would each miss the other's uncommitted change.
+    await db.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`clowder/unprefixed/${clusterId}`}, 0))`,
+    );
 
     const collision = await unprefixedCollision(db, clusterId, resource);
 
@@ -235,21 +276,44 @@ async function pullFromParent(
 
         const spec = row.draftSpec ?? row.spec;
 
+        const copied =
+            spec === null ? null : copySpec(row, spec, copies, environment.id, child.slug);
+
+        const current = child.draftSpec ?? child.spec;
+
+        // Manifests keep their Variables in container env, so the fork's own values stay there.
         const draftSpec =
-            spec === null
+            copied === null
                 ? child.draftSpec
-                : copySpec(row, spec, copies, environment.id, child.slug);
+                : row.type === "manifests" && current?.trim()
+                  ? keepEnvValues(copied, current)
+                  : copied;
+
+        // The parent's Git inputs come along with its spec, so its config files match the commit.
+        const git =
+            row.gitSource && copied === spec
+                ? {
+                      gitConnectionId: row.gitConnectionId,
+                      gitSource: {
+                          ...row.gitSource,
+                          autoDeploy: child.gitSource?.autoDeploy ?? false,
+                      },
+                      draftConfigFiles: row.draftConfigFiles,
+                  }
+                : {};
 
         const updated = {
             ...child,
-            draftSpec: draftSpec === (child.spec ?? null) ? null : draftSpec,
-            settings: mergedSettings(child, row.settings),
+            ...git,
+            draftSpec,
+            settings: mergedSettings(child, remapReferences(row.settings, copies)),
             pendingDelete: false,
         };
 
         await tx
             .update(resources)
             .set({
+                ...git,
                 draftSpec: updated.draftSpec,
                 settings: updated.settings,
                 pendingDelete: false,
@@ -288,11 +352,17 @@ async function pullFromParent(
 }
 
 /** Checked under the project's lock, which every create and rename of its environments takes. */
-async function assertNameFree(db: Executor, projectId: string, name: string) {
+async function assertNameFree(db: Executor, projectId: string, name: string, renamed?: string) {
     const [taken] = await db
         .select({ id: environments.id })
         .from(environments)
-        .where(and(eq(environments.projectId, projectId), eq(environments.name, name)));
+        .where(
+            and(
+                eq(environments.projectId, projectId),
+                eq(environments.name, name),
+                renamed ? ne(environments.id, renamed) : undefined,
+            ),
+        );
 
     if (taken)
         throw new ORPCError("CONFLICT", {
@@ -366,7 +436,7 @@ export const environmentsRouter = {
             db.transaction(async (tx) => {
                 await editableEnvironment(tx, organizationId, input.projectId, input.projectId);
                 await editableEnvironment(tx, organizationId, input.projectId, input.environmentId);
-                await assertNameFree(tx, input.projectId, input.name);
+                await assertNameFree(tx, input.projectId, input.name, input.environmentId);
 
                 const [renamed] = await tx
                     .update(environments)

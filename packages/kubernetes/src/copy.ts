@@ -291,3 +291,56 @@ export function renameObjects(spec: string, prefix: string, namespace: string) {
     // Documents without an object are empty, so leaving them out loses nothing but their comments.
     return documents.map(({ document }) => document.toString()).join("");
 }
+
+/** Each container env entry of the workloads Clowder edits, keyed by object, container and name. */
+function envEntries(documents: ReturnType<typeof manifestDocuments>) {
+    return documents.flatMap(({ kind, name, document }) => {
+        const pod = podSpecPath(kind);
+
+        if (!pod.length) return [];
+
+        return ["containers", "initContainers"].flatMap((list) =>
+            nodesAt(document.contents, [...pod, list, "*"]).flatMap((container) => {
+                const containerName = isMap(container) ? String(container.get("name")) : "";
+
+                return nodesAt(container, ["env", "*"]).flatMap((entry) =>
+                    isMap(entry)
+                        ? [
+                              {
+                                  id: `${kind}/${name}/${containerName}/${String(entry.get("name"))}`,
+                                  entry,
+                              },
+                          ]
+                        : [],
+                );
+            }),
+        );
+    });
+}
+
+/**
+ * `spec` with the container env values `current` sets for the same entry, for syncing a fork: the
+ * parent's new entries arrive, the fork's own values stay. Kinds Clowder doesn't edit keep `spec`'s.
+ */
+export function keepEnvValues(spec: string, current: string) {
+    const own = new Map(envEntries(manifestDocuments(current)).map(({ id, entry }) => [id, entry]));
+    const documents = manifestDocuments(spec);
+    let changed = false;
+
+    for (const { id, entry } of envEntries(documents)) {
+        const kept = own.get(id);
+
+        if (!kept) continue;
+
+        for (const key of ["value", "valueFrom"]) {
+            const node = kept.get(key, true);
+
+            if (isNode(node)) entry.set(key, node.clone());
+            else entry.delete(key);
+        }
+
+        changed = true;
+    }
+
+    return changed ? documents.map(({ document }) => document.toString()).join("") : spec;
+}

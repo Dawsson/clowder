@@ -193,6 +193,7 @@ export const resourceMoveRouter = {
                         id: resources.id,
                         name: resources.name,
                         projectId: resources.projectId,
+                        environmentId: resources.environmentId,
                         settings: resources.settings,
                     })
                     .from(resources)
@@ -219,10 +220,10 @@ export const resourceMoveRouter = {
 
                     if (next === env) continue;
 
-                    // Apply only deploys this project, so a reader elsewhere would keep the old host.
-                    if (reader.projectId !== input.projectId)
+                    // Apply only deploys this environment, so a reader elsewhere would keep the old host.
+                    if (reader.environmentId !== from.resource.environmentId)
                         throw new ORPCError("CONFLICT", {
-                            message: `"${reader.name}" in another project references "${input.service}". Remove the reference from its variables first.`,
+                            message: `"${reader.name}" in another ${reader.projectId === input.projectId ? "environment" : "project"} references "${input.service}". Remove the reference from its variables first.`,
                         });
 
                     await tx
