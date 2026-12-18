@@ -323,7 +323,7 @@
             </AlertAction>
         </Alert>
     {:else if all.length === 0}
-        <Empty class="rounded-xl border border-dashed border-border">
+        <Empty framed>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <FolderOpen aria-hidden="true" />

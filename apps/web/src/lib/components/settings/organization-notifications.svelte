@@ -369,7 +369,7 @@
             </AlertDescription>
         </Alert>
     {:else if channelsQuery.isSuccess && channelsQuery.data.length === 0}
-        <Empty class="rounded-xl border border-dashed border-border">
+        <Empty framed>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <BellRinging aria-hidden="true" />

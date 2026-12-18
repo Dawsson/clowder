@@ -1,5 +1,6 @@
 <script lang="ts">
     import ClowderLogo from "$lib/components/clowder-logo.svelte";
+    import DitherAvatar from "$lib/components/shared/dither-avatar.svelte";
     import { page } from "$app/state";
     import { authClient } from "$lib/api/auth-client";
     import CreateOrganizationDialog from "$lib/components/organization/create-organization-dialog.svelte";
@@ -120,11 +121,17 @@
                     "Select organization"}
             >
                 <span
-                    class="flex size-8 shrink-0 items-center justify-center rounded-lg"
+                    class="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg"
                 >
-                    <ClowderLogo
-                        class="size-full object-contain text-primary"
-                    />
+                    {#if activeOrganization}
+                        <DitherAvatar
+                            name={activeOrganization.name}
+                        />
+                    {:else}
+                        <ClowderLogo
+                            class="size-full object-contain text-primary"
+                        />
+                    {/if}
                 </span>
                 <span
                     class="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden"
@@ -157,13 +164,10 @@
                             onclick={() =>
                                 switchOrganization(organization.id)}
                         >
-                            <span
-                                class="flex size-6 shrink-0 items-center justify-center rounded-sm border"
-                            >
-                                <ClowderLogo
-                                    class="size-8 text-primary"
-                                />
-                            </span>
+                            <DitherAvatar
+                                name={organization.name}
+                                class="size-6 shrink-0 rounded-sm"
+                            />
                             <span class="truncate">
                                 {organization.name}
                             </span>

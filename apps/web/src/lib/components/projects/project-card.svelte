@@ -64,11 +64,12 @@
                 ? "bg-success"
                 : "bg-muted-foreground/50";
 
-        return { summary, dot };
+        return { summary, dot, deploying: deploying > 0 };
     }
 </script>
 
 <script lang="ts">
+    import Dither from "$lib/components/shared/dither.svelte";
     import {
         Frame,
         FrameHeader,
@@ -105,7 +106,9 @@
 
     const hidden = $derived(resources.length - tiles.length);
 
-    const { summary, dot } = $derived(projectStatus(resources));
+    const { summary, dot, deploying } = $derived(
+        projectStatus(resources),
+    );
 </script>
 
 <Frame class="group h-full min-w-0">
@@ -129,8 +132,9 @@
 
     <!-- The frame panel is the miniature canvas: the same dot grid, resource tiles, then the status line. -->
     <FramePanel
-        class="flex h-52 flex-col bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[12px_12px] p-0 transition-colors group-hover:border-input"
+        class="isolate flex h-52 flex-col bg-[radial-gradient(var(--color-border)_1px,transparent_1px)] bg-size-[12px_12px] p-0 transition-colors group-hover:border-input"
     >
+        {#if deploying}<Dither pattern="live" square={8} />{/if}
         <div
             class="flex min-h-0 flex-1 items-center justify-center p-4"
         >

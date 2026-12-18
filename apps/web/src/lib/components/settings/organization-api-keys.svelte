@@ -181,7 +181,7 @@
         </Alert>
     {/if}
     {#if keysQuery.isSuccess && keysQuery.data.length === 0}
-        <Empty class="rounded-xl border border-dashed border-border">
+        <Empty framed>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <KeyRound aria-hidden="true" />

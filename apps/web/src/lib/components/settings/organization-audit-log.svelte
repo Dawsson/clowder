@@ -173,7 +173,7 @@
         </Alert>
     {/if}
     {#if log.isSuccess && entries.length === 0}
-        <Empty class="rounded-xl border border-dashed border-border">
+        <Empty framed>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <ClockCounterClockwise aria-hidden="true" />

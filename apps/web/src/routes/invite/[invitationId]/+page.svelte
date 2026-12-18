@@ -1,5 +1,6 @@
 <script lang="ts">
     import { authClient } from "$lib/api/auth-client";
+    import Dither from "$lib/components/shared/dither.svelte";
     import {
         Alert,
         AlertDescription,
@@ -96,7 +97,10 @@
 </script>
 
 <svelte:head><title>Invitation / Clowder</title></svelte:head>
-<main class="mx-auto flex min-h-svh w-full max-w-md items-center p-6">
+<main
+    class="relative isolate mx-auto flex min-h-svh w-full max-w-md items-center p-6"
+>
+    <Dither pattern="rise" />
     <Card class="w-full">
         <CardHeader>
             <CardTitle>Join an organization</CardTitle>
