@@ -9,6 +9,7 @@ import {
     clusterMonitoring,
     clusters,
     deployments,
+    environments,
     gitConnections,
     projects,
     resources,
@@ -201,7 +202,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                 createdAt: new Date("2021-01-01"),
                 updatedAt: new Date("2021-01-01"),
                 ...overrides,
-                environmentId: overrides.projectId ?? projectId,
+                environmentId: overrides.environmentId ?? overrides.projectId ?? projectId,
             })
             .returning();
 
@@ -519,6 +520,35 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                 );
             }
         }
+
+        it("refuses moving a service another environment reads", async () => {
+            const staging = randomUUID();
+
+            await db.insert(environments).values({ id: staging, projectId, name: "staging-move" });
+
+            const source = await resource({
+                spec: null,
+                draftSpec: stack,
+                settings: { ...settings, env },
+            });
+
+            // Production's apply never deploys staging, which would keep reading the old host.
+            const reader = await resource({
+                environmentId: staging,
+                spec: null,
+                settings: { env: `HOST={{ ${source.id}.CACHE_INTERNAL_HOST }}\n` },
+            });
+
+            try {
+                await expect(
+                    client.moveService({ projectId, fromResourceId: source.id, service: "cache" }),
+                ).rejects.toMatchObject({ code: "CONFLICT" });
+                expect(resourceEnv(await storedResource(reader.id))).toContain(source.id);
+            } finally {
+                await db.delete(resources).where(inArray(resources.id, [source.id, reader.id]));
+                await db.delete(environments).where(eq(environments.id, staging));
+            }
+        });
 
         it("links what stays behind to the split-out service, and undoes it on regroup", async () => {
             const source = await resource({

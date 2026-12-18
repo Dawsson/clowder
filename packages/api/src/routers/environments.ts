@@ -11,6 +11,7 @@ import {
     resources,
 } from "@clowder/db/schema/index";
 import { keepEnvValues } from "@clowder/kubernetes/copy";
+import { ManifestError } from "@clowder/kubernetes/manifests";
 import { parseEnvLines, setEnvVariable } from "@clowder/config/env-lines";
 import { prefixName, resourceComposePrefix, resourceEnv } from "@clowder/uncloud/compose";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -282,12 +283,18 @@ async function pullFromParent(
         const current = child.draftSpec ?? child.spec;
 
         // Manifests keep their Variables in container env, so the fork's own values stay there.
-        const draftSpec =
-            copied === null
-                ? child.draftSpec
-                : row.type === "manifests" && current?.trim()
-                  ? keepEnvValues(copied, current)
-                  : copied;
+        let draftSpec = copied ?? child.draftSpec;
+
+        if (copied !== null && row.type === "manifests" && current?.trim())
+            try {
+                draftSpec = keepEnvValues(copied, current);
+            } catch (error) {
+                if (!(error instanceof ManifestError)) throw error;
+
+                throw new ORPCError("BAD_REQUEST", {
+                    message: `"${child.name}" can't sync: ${error.message}`,
+                });
+            }
 
         // The parent's Git inputs come along with its spec, so its config files match the commit.
         const git =
@@ -302,25 +309,15 @@ async function pullFromParent(
                   }
                 : {};
 
-        const updated = {
-            ...child,
+        const changes = {
             ...git,
             draftSpec,
             settings: mergedSettings(child, remapReferences(row.settings, copies)),
             pendingDelete: false,
         };
 
-        await tx
-            .update(resources)
-            .set({
-                ...git,
-                draftSpec: updated.draftSpec,
-                settings: updated.settings,
-                pendingDelete: false,
-            })
-            .where(eq(resources.id, child.id));
-
-        await assertPrefixFree(tx, environment.clusterId, updated);
+        await tx.update(resources).set(changes).where(eq(resources.id, child.id));
+        await assertPrefixFree(tx, environment.clusterId, { ...child, ...changes });
     }
 
     const gone = children.filter(
@@ -398,14 +395,21 @@ export const environmentsRouter = {
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
                 // Production's lock is the project's, for the name check.
-                await editableEnvironment(tx, organizationId, input.projectId, input.projectId);
-
-                const source = await editableEnvironment(
+                const production = await editableEnvironment(
                     tx,
                     organizationId,
                     input.projectId,
-                    input.forkFromId ?? input.projectId,
+                    input.projectId,
                 );
+
+                const source = input.forkFromId
+                    ? await editableEnvironment(
+                          tx,
+                          organizationId,
+                          input.projectId,
+                          input.forkFromId,
+                      )
+                    : production;
 
                 await assertNameFree(tx, input.projectId, input.name);
 

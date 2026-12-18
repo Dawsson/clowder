@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { call } from "@orpc/server";
 import { createDb } from "@clowder/db";
-import { clusters, projects, resources } from "@clowder/db/schema/index";
+import {
+    clusters,
+    deployments,
+    projects,
+    resourceDeploymentInputs,
+    resources,
+} from "@clowder/db/schema/index";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
@@ -201,6 +207,119 @@ describe("environments API (PostgreSQL)", () => {
                 { context },
             ),
         ).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("forks a Git resource without its auto-deploy", async () => {
+        const project = randomUUID();
+
+        await db.insert(projects).values({ id: project, clusterId, name: "Git" });
+        await db.insert(resources).values({
+            id: randomUUID(),
+            projectId: project,
+            environmentId: project,
+            name: "app",
+            spec: "services:\n  app:\n    image: app\n",
+            gitSource: {
+                repositoryUrl: "https://git.invalid/app.git",
+                branch: "main",
+                path: "compose.yaml",
+                revision: "abc",
+                message: "init",
+                blob: "b",
+                tree: "t",
+                autoDeploy: true,
+                watchPath: ".",
+            },
+        });
+
+        const fork = await call(
+            environmentsRouter.createEnvironment,
+            { projectId: project, name: "staging", forkFromId: project },
+            { context },
+        );
+
+        const [copy] = await inEnvironment(fork.id);
+
+        // Pushes deploy production only; the fork deploys when applied.
+        expect(copy!.gitSource).toMatchObject({ revision: "abc", autoDeploy: false });
+    });
+
+    it("refuses dropping the prefix over names a deploy still runs unprefixed", async () => {
+        const project = randomUUID();
+        const apiId = randomUUID();
+
+        await db.insert(projects).values({ id: project, clusterId, name: "Live" });
+        await db.insert(resources).values({
+            id: apiId,
+            projectId: project,
+            environmentId: project,
+            name: "api",
+            spec: "services:\n  api:\n    image: api\n",
+            // Prefixed again, but not applied: the cluster still runs `api`.
+            settings: { prefixNames: true },
+        });
+
+        const deploymentId = randomUUID();
+
+        await db.insert(deployments).values({
+            id: deploymentId,
+            clusterId,
+            resourceId: apiId,
+            name: "DeployResource",
+            jobId: deploymentId,
+            status: "ready",
+            spec: "services:\n  api:\n    image: api\n",
+        });
+        await db.insert(resourceDeploymentInputs).values({ deploymentId, prefix: "" });
+
+        const fork = await call(
+            environmentsRouter.createEnvironment,
+            { projectId: project, name: "preview", forkFromId: project },
+            { context },
+        );
+
+        const [copy] = await inEnvironment(fork.id);
+
+        await expect(
+            call(
+                resourcesRouter.updateSettings,
+                { projectId: project, resourceId: copy!.id, prefixNames: false },
+                { context },
+            ),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+    });
+
+    it("names the resource whose broken manifests stop a sync", async () => {
+        const project = randomUUID();
+
+        await db.insert(projects).values({ id: project, clusterId, name: "Kube" });
+        await db.insert(resources).values({
+            id: randomUUID(),
+            projectId: project,
+            environmentId: project,
+            name: "web",
+            type: "manifests",
+            draftSpec: "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web\n",
+        });
+
+        const fork = await call(
+            environmentsRouter.createEnvironment,
+            { projectId: project, name: "staging", forkFromId: project },
+            { context },
+        );
+
+        await db
+            .update(resources)
+            .set({ draftSpec: "kind: [" })
+            .where(eq(resources.environmentId, fork.id));
+
+        await expect(
+            call(
+                environmentsRouter.syncEnvironment,
+                { projectId: project, environmentId: fork.id },
+                { context },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST", message: expect.stringContaining('"web"') });
     });
 
     it("refuses deleting production and a taken name", async () => {
