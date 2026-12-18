@@ -1,0 +1,28 @@
+/* Dithered accent color (components/dither.ts). Each mask has one pixel per square, scaled up to --square;
+   the fill only shows once it's drawn. */
+dither-field {
+    --square: 16px;
+    position: absolute;
+    z-index: -1;
+    background: var(--color-fd-primary);
+    mask-repeat: no-repeat;
+    image-rendering: pixelated;
+    pointer-events: none;
+}
+dither-field:not([style]) {
+    visibility: hidden;
+}
+
+/* Across the whole window, past the page's column; the element around it clips the rest. */
+dither-field:is([pattern="hero"], [pattern="rise"]) {
+    left: 50%;
+    width: calc(160 * var(--square));
+    mask-size: 100% 100%;
+    translate: -50%;
+}
+
+/* As tall as the footer (site-footer.astro). */
+dither-field[pattern="rise"] {
+    bottom: 0;
+    height: calc(20 * var(--square));
+}

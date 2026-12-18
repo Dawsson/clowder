@@ -8,6 +8,7 @@
 @source "../layouts";
 @source "../pages/*.astro";
 @source "../components/*.svelte";
+@source "../components/site-footer.astro";
 @source "../components/features";
 @source "../components/hero/hero.astro";
 /* The recording's classes as a plain list: Tailwind can't read the ones its HTML escapes. */
@@ -107,28 +108,7 @@ html {
     }
 }
 
-/* Dithered accent color (components/dither.ts). Each mask has one pixel per square, scaled up to --square;
-   the fill only shows once it's drawn. */
-dither-field {
-    --square: 16px;
-    position: absolute;
-    z-index: -1;
-    background: var(--color-fd-primary);
-    mask-repeat: no-repeat;
-    image-rendering: pixelated;
-    pointer-events: none;
-}
-dither-field:not([style]) {
-    visibility: hidden;
-}
-
-/* Across the whole window, past the page's column; the wrapper around it clips the rest. */
-dither-field:is([pattern="hero"], [pattern="rise"]) {
-    left: 50%;
-    width: calc(160 * var(--square));
-    mask-size: 100% 100%;
-    translate: -50%;
-}
+/* Dithered backgrounds (dither.css), here the ones only the landing and pricing pages have. */
 dither-field[pattern="hero"] {
     top: calc(-18 * var(--square));
     height: calc(62 * var(--square));
@@ -138,12 +118,6 @@ dither-field[pattern="hero"] {
         --square: 9px;
     }
 }
-/* Shorter than the last section's bottom padding, so it stays clear of the buttons. */
-dither-field[pattern="rise"] {
-    bottom: 0;
-    height: calc(20 * var(--square));
-}
-
 /* The header dissolving into the page under it. */
 dither-field[pattern="edge"] {
     --square: 8px;

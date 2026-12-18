@@ -15,21 +15,12 @@ import { Home } from '@/components/home';
   </Home>
 </Layout>
 
-<script>
-  import "@/components/dither";
-</script>
-
 <style>
-  /* One mask pixel per square, like the landing page's (landing.css). */
   dither-field {
+    position: static;
     display: block;
     width: min(100%, 520px);
     aspect-ratio: 52 / 18;
-    background: var(--color-fd-primary);
     mask-size: 100% 100%;
-    image-rendering: pixelated;
-  }
-  dither-field:not([style]) {
-    visibility: hidden;
   }
 </style>

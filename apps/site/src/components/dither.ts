@@ -1,7 +1,7 @@
 import { clamp, ditherMask, noise, spot, type Brightness } from "$lib/dither";
 
-// <dither-field pattern="hero">: draws one of the site's dithered patterns as its own mask (landing.css
-// and 404.astro give it its place, square size and color). 160 squares cover a 2560px window.
+// <dither-field pattern="hero">: draws one of the site's dithered patterns as its own mask (dither.css,
+// landing.css and 404.astro give it its place, square size and color). 160 squares cover a 2560px window.
 
 const digits = new Path2D(
     "M8 0H14V10H16V14H14V18H9V14H0V10ZM9 6L5 10H9Z" +

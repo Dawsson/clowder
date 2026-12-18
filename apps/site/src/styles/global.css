@@ -25,7 +25,8 @@ html > body[data-scroll-locked] {
 
 /* Inset layout: the sidebar sits on its own color and the page floats in a rounded panel beside it. */
 @media (min-width: 768px) {
-    #nd-docs-layout {
+    #nd-docs-layout,
+    body > footer {
         background-color: var(--sidebar);
     }
 

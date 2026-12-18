@@ -4,6 +4,7 @@ import { Button } from '$lib/components/ui/button';
 import Layout from '@/layouts/Layout.astro';
 import '@/styles/landing.css';
 import LandingHeader from '@/components/landing-header.svelte';
+import SiteFooter from '@/components/site-footer.astro';
 import { contactEmail, gitConfig } from '@/lib/shared';
 
 const enterprise = [
@@ -67,8 +68,5 @@ const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Clowder Ent
       </div>
     </section>
   </main>
+  <SiteFooter />
 </Layout>
-
-<script>
-  import "@/components/dither";
-</script>
