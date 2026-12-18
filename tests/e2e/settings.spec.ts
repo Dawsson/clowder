@@ -265,6 +265,39 @@ test.describe("API keys", () => {
     });
 });
 
+test.describe("audit log", () => {
+    test("shows who did what from where, and filters it", async ({ browser }) => {
+        const { account, context, page } = await freshAccount(browser);
+        await section(page, "api-keys");
+        await page.getByRole("button", { name: "Create key" }).click();
+        await dialog(page).getByLabel("Name").fill("CI deploys");
+        await dialog(page).getByRole("button", { name: "Create key" }).click();
+        await expect(dialog(page)).toContainText("API key created");
+
+        // Goes over the WebSocket, whose client address SvelteKit doesn't resolve.
+        await section(page, "sandbox-images");
+        await page.getByRole("button", { name: "Add image" }).first().click();
+        await dialog(page).getByRole("textbox").last().fill("docker.io/library/alpine:3");
+        await dialog(page).getByRole("button", { name: "Add image" }).click();
+        await expect(dialog(page)).toHaveCount(0);
+
+        await section(page, "audit-log");
+        const entries = page.getByRole("region", { name: "Audit log" }).getByRole("listitem");
+        await expect(entries.filter({ hasText: "Created API key CI deploys" })).toContainText(
+            account.email,
+        );
+        await expect(
+            entries.filter({ hasText: "Added sandbox image docker.io/library/alpine:3" }),
+        ).toContainText(/\d+\.\d+\.\d+\.\d+/u);
+
+        await page.getByRole("combobox", { name: "Filter by action" }).fill("Created API");
+        await page.getByRole("option", { name: "Created API key" }).click();
+        await expect(page).toHaveURL(/action=api_key\.create/u);
+        await expect(entries).toHaveCount(1);
+        await context.close();
+    });
+});
+
 test.describe("danger zone", () => {
     test("an empty organization can be deleted", async ({ browser }) => {
         const { context, page, organizationId } = await freshAccount(browser);
@@ -316,6 +349,7 @@ test.describe("as a member", () => {
         const nav = page.locator("[data-slot=sidebar]");
         await expect(nav.getByRole("link", { name: "Members" })).toBeVisible();
         await expect(nav.getByRole("link", { name: "API keys" })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: "Audit log" })).toHaveCount(0);
         await expect(nav.getByRole("link", { name: "Danger zone" })).toHaveCount(0);
 
         await nav.getByRole("link", { name: "General" }).click();

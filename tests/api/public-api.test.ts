@@ -80,11 +80,11 @@ describe("public API v1 (PostgreSQL)", () => {
             "stranger@example.test",
         );
 
-        owner = { db, session: null, apiKey: { id: "owner-key", organizationId } };
+        owner = { db, session: null, apiKey: { id: "owner-key", name: "owner", organizationId } };
         stranger = {
             db,
             session: null,
-            apiKey: { id: "stranger-key", organizationId: strangerOrganizationId },
+            apiKey: { id: "stranger-key", name: "stranger", organizationId: strangerOrganizationId },
         };
 
         await db.insert(clusters).values({

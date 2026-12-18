@@ -17,6 +17,7 @@ import { ingressClasses, resourceIngresses } from "@clowder/kubernetes/ingresses
 import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
+import { audit } from "../../audit";
 import {
     capabilityMissing,
     clusterMiddleware,
@@ -140,6 +141,7 @@ export const gatewaysRouter = {
 
     /** Sets the Gateway new HTTPRoutes attach to by default, as `namespace/name`, or clears it. */
     setDefaultGateway: organizationProcedure
+        .meta(audit("cluster.set_default_gateway", "cluster", ["gateway"]))
         .input(
             v.object({
                 clusterId: id,

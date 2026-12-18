@@ -72,7 +72,7 @@ export async function serveClowderApi(prefix: string) {
 
             void handler.handle(req, res, {
                 prefix: "/api/v1",
-                context: { db, session: null, apiKey: { id: "test-key", organizationId } },
+                context: { db, session: null, apiKey: { id: "test-key", name: "test", organizationId } },
             });
         }),
     );

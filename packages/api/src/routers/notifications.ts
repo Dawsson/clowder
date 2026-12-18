@@ -6,6 +6,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { organizationProcedure } from "..";
 
 const id = v.pipe(v.string(), v.uuid());
@@ -88,6 +89,7 @@ export const notificationsRouter = {
             .orderBy(asc(notificationChannels.name)),
     ),
     create: organizationProcedure
+        .meta(audit("notification_channel.create", "notification_channel"))
         .input(v.object({ name: text(100), events, config }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [created] = await db
@@ -105,6 +107,7 @@ export const notificationsRouter = {
             return created!;
         }),
     setEnabled: organizationProcedure
+        .meta(audit("notification_channel.set_enabled", "notification_channel", ["enabled"]))
         .input(v.object({ channelId: id, enabled: v.boolean() }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [updated] = await db
@@ -123,6 +126,7 @@ export const notificationsRouter = {
             return updated;
         }),
     remove: organizationProcedure
+        .meta(audit("notification_channel.delete", "notification_channel"))
         .input(v.object({ channelId: id }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [removed] = await db

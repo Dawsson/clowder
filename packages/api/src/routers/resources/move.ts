@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { deployTarget } from "./deploy";
 import { resourceComposePrefix, resourceEnv } from "@clowder/uncloud/compose";
@@ -23,6 +24,13 @@ import {
 export const resourceMoveRouter = {
     // Drag a service onto another resource on the canvas: both drafts change, nothing deploys.
     moveService: organizationProcedure
+        .meta(
+            audit("resource.move_service", "project", [
+                "service",
+                "fromResourceId",
+                "toResourceId",
+            ]),
+        )
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),

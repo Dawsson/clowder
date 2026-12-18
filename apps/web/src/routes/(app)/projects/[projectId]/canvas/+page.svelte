@@ -156,6 +156,9 @@
                 void queryClient.invalidateQueries({
                     queryKey: orpc.cluster.listAllDeployments.key(),
                 });
+                void queryClient.invalidateQueries({
+                    queryKey: orpc.projects.listActivity.key(),
+                });
             },
             (streamError, reconnecting) =>
                 watchToast.show(streamError, reconnecting),

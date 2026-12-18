@@ -5,6 +5,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure, requireAuth } from "../..";
 import { gitWebhookSecret, gitWebhookUrl } from "../../git/webhook";
 import {
@@ -363,6 +364,7 @@ export const connectionsRouter = {
         callbackUrl: getGitOAuthCallbackUrl(),
     })),
     createOAuthProvider: organizationProcedure
+        .meta(audit("git_oauth_provider.create", "git_oauth_provider", ["provider"]))
         .use(requireAuth)
         .use(async ({ next }) => {
             try {
@@ -456,6 +458,7 @@ export const connectionsRouter = {
             };
         }),
     create: organizationProcedure
+        .meta(audit("git_connection.create", "git_connection", ["provider"]))
         .input(v.object({ name, ...accountInput }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const result = await verifyAccount(input);
@@ -484,6 +487,7 @@ export const connectionsRouter = {
             return publicConnection(connection!);
         }),
     update: organizationProcedure
+        .meta(audit("git_connection.update", "git_connection"))
         .input(
             v.object({
                 connectionId: id,
@@ -534,6 +538,7 @@ export const connectionsRouter = {
             return publicConnection(updated);
         }),
     delete: organizationProcedure
+        .meta(audit("git_connection.delete", "git_connection"))
         .input(v.object({ connectionId: id }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -631,6 +636,7 @@ export const connectionsRouter = {
             ),
         ),
     pushFile: organizationProcedure
+        .meta(audit("git_connection.push_file", "git_connection", ["branch", "path"]))
         .use(requireAuth)
         .input(
             v.object({

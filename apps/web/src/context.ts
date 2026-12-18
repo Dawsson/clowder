@@ -5,6 +5,7 @@ import { getAuth, getDb } from "./services";
 
 export async function createContext(event: RequestEvent): Promise<ApiContext> {
     const db = getDb();
+    const ipAddress = event.getClientAddress();
     const key = event.request.headers.get("x-api-key");
 
     if (key) {
@@ -12,13 +13,18 @@ export async function createContext(event: RequestEvent): Promise<ApiContext> {
 
         return {
             db,
+            ipAddress,
             session: null,
-            apiKey: valid && apiKey ? { id: apiKey.id, organizationId: apiKey.referenceId } : null,
+            apiKey:
+                valid && apiKey
+                    ? { id: apiKey.id, name: apiKey.name, organizationId: apiKey.referenceId }
+                    : null,
         };
     }
 
     return {
         db,
+        ipAddress,
         session: event.locals.session,
     };
 }

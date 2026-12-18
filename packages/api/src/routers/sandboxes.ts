@@ -23,6 +23,7 @@ import { TransactionRollbackError } from "drizzle-orm/errors";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { organizationProcedure, uncloudMiddleware } from "..";
 import { parseImageReference } from "../image-reference";
 import { pinImageDigest } from "../registry";
@@ -268,6 +269,7 @@ const imagesRouter = {
         ];
     }),
     create: organizationProcedure
+        .meta(audit("sandbox_image.create", "sandbox_image"))
         .input(v.object({ provider: v.picklist(["uncloud"]), image: imageReference }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [created] = await db
@@ -283,6 +285,7 @@ const imagesRouter = {
         }),
     // Sandboxes keep a copy of their image, so removing one never touches them.
     remove: organizationProcedure
+        .meta(audit("sandbox_image.delete", "sandbox_image"))
         .input(v.object({ imageId: id }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [removed] = await db
@@ -320,6 +323,7 @@ export const sandboxesRouter = {
         }),
     // Separate from `get` so the secret is only fetched when someone asks to see it.
     password: organizationProcedure
+        .meta(audit("sandbox.reveal_password", "resource"))
         .input(v.object(resourceInput))
         .handler(async ({ context: { db, organizationId }, input }) => {
             await getSandbox(db, organizationId, input.projectId, input.resourceId);
@@ -332,6 +336,7 @@ export const sandboxesRouter = {
             return { password: row?.password ?? null };
         }),
     create: organizationProcedure
+        .meta(audit("sandbox.create", "resource"))
         .input(
             v.pipe(
                 v.object({
@@ -500,6 +505,7 @@ export const sandboxesRouter = {
         }),
     // Applied from the canvas like a bucket's removal: the job removes the container, then the resource.
     destroy: organizationProcedure
+        .meta(audit("sandbox.destroy", "resource"))
         .input(v.object(resourceInput))
         .handler(({ context: { db, organizationId }, input }) =>
             request(
@@ -513,6 +519,7 @@ export const sandboxesRouter = {
         ),
     // Repeats whichever attempt failed last: provisioning deploys again, destroying removes again.
     retry: organizationProcedure
+        .meta(audit("sandbox.retry", "resource"))
         .input(v.object(resourceInput))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [latest] = await db

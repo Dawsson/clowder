@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { JsonValue } from "../../packages/api/src/git/provider";
 import { createDb, type Database } from "@clowder/db";
+import * as auditLog from "@clowder/db/audit";
 import * as organizations from "@clowder/db/organizations";
 import type { Context } from "../../packages/api/src/context";
 import type { GitCredentials } from "../../packages/api/src/git";
@@ -86,9 +87,10 @@ function event(url: string, request?: Request, cookie?: string) {
             set: vi.fn<Parameters<typeof POST>[0]["cookies"]["set"]>(),
             delete: vi.fn(),
         },
+        getClientAddress: () => "203.0.113.7",
     };
 
-    // SAFETY: these handlers only read url/request/cookies; framework-only fields are unused.
+    // SAFETY: these handlers only read url/request/cookies/address; framework-only fields are unused.
     return input as typeof input & Parameters<typeof POST>[0];
 }
 
@@ -140,6 +142,7 @@ beforeEach(() => {
             }),
         }),
     );
+    vi.spyOn(auditLog, "startAudit").mockResolvedValue([1]);
     vi.spyOn(gitOAuth, "getOrganizationGitOAuthProviders").mockImplementation(
         async () => providers,
     );

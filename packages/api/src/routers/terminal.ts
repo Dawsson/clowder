@@ -15,6 +15,7 @@ import type { Duplex } from "node:stream";
 import { Client, type ClientChannel } from "ssh2";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import {
     capabilityMissing,
     organizationProcedure,
@@ -243,6 +244,7 @@ async function sandboxShell(db: Database, resourceId: string, cols: number, rows
 export const terminalRouter = {
     /** Opens a shell, yielding its session ID first, then its output until it exits. */
     open: organizationProcedure
+        .meta(audit("resource.open_terminal", "resource", ["service"]))
         .use(requireAuth)
         .input(
             v.object({

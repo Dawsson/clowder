@@ -282,9 +282,10 @@ describe("Organization OAuth apps (PostgreSQL)", () => {
                 get: () => started.cookies.set.mock.calls[0]![1],
                 delete: vi.fn(),
             },
+            getClientAddress: () => "203.0.113.7",
         };
 
-        // SAFETY: GET reads only request, url and these cookie methods.
+        // SAFETY: GET reads only request, url, the address and these cookie methods.
         return GET(event as typeof event & Parameters<typeof GET>[0]);
     }
 
@@ -613,9 +614,10 @@ describe("Organization OAuth apps (PostgreSQL)", () => {
             request: new Request(url),
             url,
             cookies: { get: () => forged.cookie, delete: vi.fn() },
+            getClientAddress: () => "203.0.113.7",
         };
 
-        // SAFETY: GET reads only request, url and these cookie methods.
+        // SAFETY: GET reads only request, url, the address and these cookie methods.
         const response = await GET(event as typeof event & Parameters<typeof GET>[0]);
 
         expect(response.headers.get("location")).toBe("/git?oauth=invalid_state");

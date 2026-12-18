@@ -5,6 +5,7 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import { isDeepStrictEqual } from "node:util";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure, resourceMiddleware } from "../..";
 import { composeConfigFiles } from "@clowder/uncloud/compose";
 import { getBoundGitRepository } from "../connections";
@@ -128,6 +129,7 @@ async function readGitConfigFile(
 export const resourceMountsRouter = {
     // Volumes are Compose edits: they stage in the draft like any other change and ship on deploy.
     addVolume: organizationProcedure
+        .meta(audit("resource.add_volume", "resource", ["volume", "service"]))
         .input(v.object({ ...newVolumeInput, ...volumeMountInput }))
         .use(resourceMiddleware)
         .handler(async ({ context: { db }, input }) => {
@@ -143,6 +145,7 @@ export const resourceMountsRouter = {
         }),
 
     updateVolumeMount: organizationProcedure
+        .meta(audit("resource.update_volume", "resource", ["volume", "service"]))
         .input(
             v.object({
                 ...volumeInput,
@@ -159,6 +162,7 @@ export const resourceMountsRouter = {
         ),
 
     attachVolume: organizationProcedure
+        .meta(audit("resource.attach_volume", "resource", ["volume", "service"]))
         .input(v.object({ ...volumeInput, ...volumeMountInput }))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -168,6 +172,7 @@ export const resourceMountsRouter = {
         ),
 
     detachVolume: organizationProcedure
+        .meta(audit("resource.detach_volume", "resource", ["volume", "service"]))
         .input(v.object({ ...volumeInput, service: v.pipe(v.string(), v.minLength(1)) }))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -177,6 +182,7 @@ export const resourceMountsRouter = {
         ),
 
     deleteVolume: organizationProcedure
+        .meta(audit("resource.delete_volume", "resource", ["volume"]))
         .input(v.object(volumeInput))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -187,6 +193,7 @@ export const resourceMountsRouter = {
 
     // Configs stage in the draft like volumes; new ones are inline `content:`, even with Git.
     addConfig: organizationProcedure
+        .meta(audit("resource.add_config", "resource", ["config", "service"]))
         .input(
             v.object({
                 ...configInput,
@@ -209,6 +216,7 @@ export const resourceMountsRouter = {
         }),
 
     attachConfig: organizationProcedure
+        .meta(audit("resource.attach_config", "resource", ["config", "service"]))
         .input(v.object({ ...configInput, ...volumeMountInput }))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -218,6 +226,7 @@ export const resourceMountsRouter = {
         ),
 
     updateConfigMount: organizationProcedure
+        .meta(audit("resource.update_config", "resource", ["config", "service"]))
         .input(
             v.object({
                 ...configInput,
@@ -234,6 +243,7 @@ export const resourceMountsRouter = {
         ),
 
     detachConfig: organizationProcedure
+        .meta(audit("resource.detach_config", "resource", ["config", "service"]))
         .input(v.object({ ...configInput, service: v.pipe(v.string(), v.minLength(1)) }))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -243,6 +253,7 @@ export const resourceMountsRouter = {
         ),
 
     deleteConfig: organizationProcedure
+        .meta(audit("resource.delete_config", "resource", ["config"]))
         .input(v.object(configInput))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -252,6 +263,7 @@ export const resourceMountsRouter = {
         ),
 
     updateConfigContent: organizationProcedure
+        .meta(audit("resource.update_config", "resource", ["config"]))
         .input(v.object({ ...configInput, content: v.pipe(v.string(), v.maxLength(1024 * 1024)) }))
         .use(resourceMiddleware)
         .handler(({ context: { db }, input }) =>
@@ -278,6 +290,7 @@ export const resourceMountsRouter = {
     // Stages an edit of a Git config file; the next deploy ships it, and commits it on request.
     // Content matching the branch, or null, drops the edit.
     updateConfigFile: organizationProcedure
+        .meta(audit("resource.update_config", "resource", ["file"]))
         .input(
             v.object({
                 ...configFileInput,

@@ -1,4 +1,5 @@
 import SlidersHorizontal from "phosphor-svelte/lib/SlidersHorizontalIcon";
+import ClockCounterClockwise from "phosphor-svelte/lib/ClockCounterClockwiseIcon";
 import KeyRound from "phosphor-svelte/lib/KeyIcon";
 import Lock from "phosphor-svelte/lib/LockIcon";
 import Settings from "phosphor-svelte/lib/GearSixIcon";
@@ -10,6 +11,7 @@ import BellRinging from "phosphor-svelte/lib/BellRingingIcon";
 import IdentificationCard from "phosphor-svelte/lib/IdentificationCardIcon";
 import { parseAsStringLiteral } from "nuqs-svelte";
 import type { Component } from "svelte";
+import { isOwner } from "@clowder/db/roles";
 
 export const sections = [
     "profile",
@@ -21,6 +23,7 @@ export const sections = [
     "notifications",
     "single-sign-on",
     "api-keys",
+    "audit-log",
     "danger",
 ] as const;
 
@@ -32,10 +35,6 @@ export type SettingsNavGroup = {
 };
 
 export const sectionParser = parseAsStringLiteral(sections);
-
-export function isOwner(role: string) {
-    return role.split(",").some((item) => item.trim() === "owner");
-}
 
 export function settingsGroups(
     organization: { name: string; role: string } | undefined,
@@ -55,6 +54,7 @@ export function settingsGroups(
     const ownerItems: SettingsNavGroup["items"] = isOwner(organization.role)
         ? [
               { value: "api-keys", label: "API keys", icon: KeyRound },
+              { value: "audit-log", label: "Audit log", icon: ClockCounterClockwise },
               { value: "danger", label: "Danger zone", icon: TriangleAlert },
           ]
         : [];

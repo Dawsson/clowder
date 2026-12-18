@@ -6,7 +6,9 @@ import type { Peer } from "crossws";
 import crossws from "crossws/adapters/node";
 import { createRequestLogger } from "evlog";
 
+import { env } from "../../env.server";
 import { getAuth, getDb } from "../../services";
+import { socketClientAddress } from "./client-address";
 import { logRpcError } from "./rpc-errors";
 
 const handler = new RPCHandler(appRouter, {
@@ -54,7 +56,14 @@ const sockets = crossws({
         },
         message(peer, message) {
             void handler.message(peer, message, {
-                context: async () => ({ db: getDb(), session: await readSession(peer) }),
+                context: async () => ({
+                    db: getDb(),
+                    session: await readSession(peer),
+                    ipAddress: socketClientAddress(peer.request.headers, peer.remoteAddress, {
+                        header: env.ADDRESS_HEADER,
+                        depth: env.XFF_DEPTH ?? 1,
+                    }),
+                }),
             });
         },
         close(peer) {

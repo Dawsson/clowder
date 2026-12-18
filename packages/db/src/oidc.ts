@@ -1,7 +1,8 @@
 import { and, arrayContains, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import type { Database } from ".";
-import { member, oidcProviders } from "./schema";
+import { startAudit } from "./audit";
+import { member, oidcProviders, user } from "./schema";
 
 export type OidcProvider = typeof oidcProviders.$inferSelect;
 
@@ -51,7 +52,12 @@ export async function hasEnabledOidcProvider(db: Database) {
  * Signing in through an organization's provider makes the user a member of it, so the IdP decides
  * who gets in. Returns the organization to make active.
  */
-export async function joinOidcOrganization(db: Database, providerId: string, userId: string) {
+export async function joinOidcOrganization(
+    db: Database,
+    providerId: string,
+    userId: string,
+    ipAddress?: string | null,
+) {
     const provider = await getEnabledOidcProvider(db, providerId);
 
     if (!provider) return undefined;
@@ -70,14 +76,35 @@ export async function joinOidcOrganization(db: Database, providerId: string, use
             )
             .limit(1);
 
-        if (!existing)
-            await tx.insert(member).values({
-                id: randomUUID(),
+        if (existing) return;
+
+        const id = randomUUID();
+
+        await tx.insert(member).values({
+            id,
+            organizationId: provider.organizationId,
+            userId,
+            role: "member",
+            createdAt: new Date(),
+        });
+
+        const [joined] = await tx.select().from(user).where(eq(user.id, userId));
+
+        await startAudit(
+            tx,
+            {
                 organizationId: provider.organizationId,
-                userId,
-                role: "member",
-                createdAt: new Date(),
-            });
+                actorType: "user",
+                actorId: userId,
+                actorName: joined?.name,
+                actorEmail: joined?.email,
+                ipAddress,
+                action: "member.join",
+                targetType: "member",
+            },
+            [{ id, name: joined?.email }],
+            "success",
+        );
     });
 
     return provider.organizationId;

@@ -24,6 +24,7 @@ import { and, asc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import * as v from "valibot";
 import { queueClusterHealthCheck } from "@clowder/workflows/runtime";
+import { audit } from "../../audit";
 import { clusterUc, organizationProcedure, uncloudClient } from "../..";
 import { pinnedAddress } from "../../git";
 import { buildersRouter } from "./builders";
@@ -314,6 +315,7 @@ export const clusterRouter = {
         }),
 
     createCluster: organizationProcedure
+        .meta(audit("cluster.create", "cluster"))
         .input(
             v.object({
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -366,6 +368,7 @@ export const clusterRouter = {
         }),
 
     createKubernetesCluster: organizationProcedure
+        .meta(audit("cluster.create", "cluster"))
         .input(
             v.object({
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -486,6 +489,7 @@ export const clusterRouter = {
         }),
 
     deleteCluster: organizationProcedure
+        .meta(audit("cluster.delete", "cluster"))
         .input(clusterInput)
         .handler(async ({ context: { db, organizationId }, input }) =>
             // The row lock makes starting setup or initialization wait until this delete is done.

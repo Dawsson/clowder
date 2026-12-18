@@ -58,6 +58,17 @@ uc deploy
             description:
                 "Run background jobs inside Clowder. Set to false only when the separate clowder-worker container runs, or deployments and monitoring jobs never run.",
         },
+        ADDRESS_HEADER: {
+            type: "string",
+            default: "x-forwarded-for",
+            description:
+                "Header your proxy puts the client's IP address in, for rate limits and the audit log. Every request must carry it, or it fails. Clients can fake it unless your proxy sets it, so use cf-connecting-ip only when Cloudflare is the only way in.",
+        },
+        XFF_DEPTH: {
+            type: "number",
+            default: "1",
+            description: "With x-forwarded-for, how many proxies you trust in front of Clowder.",
+        },
     }}
 />
 

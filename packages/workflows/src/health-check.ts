@@ -1,4 +1,5 @@
 import type { Database } from "@clowder/db";
+import { deleteExpiredAuditLogs } from "@clowder/db/audit";
 import { readyBuckets, setBucketMetadata } from "@clowder/db/buckets";
 import { kubernetesClusterCredentials, setKubernetesClusterCheck } from "@clowder/db/clusters";
 import { checkCluster } from "@clowder/kubernetes/check";
@@ -16,6 +17,8 @@ export async function runHealthCheck(db: Database, signal: AbortSignal, clusterI
     signal.throwIfAborted();
     await checkKubernetesClusters(db, signal, clusterId);
     await measureBuckets(db, signal, clusterId);
+
+    if (!clusterId) await deleteExpiredAuditLogs(db);
 }
 
 // Stores what each Kubernetes cluster runs and supports, which the cluster list and feature

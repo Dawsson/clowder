@@ -5,6 +5,7 @@ import { resourceGroups, resources } from "@clowder/db/schema/index";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { assertProjectVisible, editableProject } from "./access";
 import { environmentIdInput } from "../../environments";
@@ -43,6 +44,7 @@ export const resourceGroupsRouter = {
 
     // Railway's "Group › New Group": a group always starts with the resources put in it.
     createGroup: organizationProcedure
+        .meta(audit("group.create", "group"))
         .input(
             v.object({
                 projectId: uuid,
@@ -100,6 +102,7 @@ export const resourceGroupsRouter = {
 
     // Like `updateDetails`, it replaces both fields, so the caller sends the one it keeps.
     updateGroup: organizationProcedure
+        .meta(audit("group.update", "group", ["name"]))
         .input(v.object({ projectId: uuid, groupId: uuid, ...groupDetails }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [group] = await db
@@ -121,6 +124,7 @@ export const resourceGroupsRouter = {
 
     // Railway's "Remove Group": the frame goes, its resources stay where they are.
     deleteGroup: organizationProcedure
+        .meta(audit("group.delete", "group"))
         .input(v.object({ projectId: uuid, groupId: uuid }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -153,6 +157,7 @@ export const resourceGroupsRouter = {
 
     // Into another group of the same environment, or out of any (null).
     setGroup: organizationProcedure
+        .meta(audit("resource.set_group", "resource", ["groupId"]))
         .input(v.object({ projectId: uuid, resourceId: uuid, groupId: v.nullable(uuid) }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {

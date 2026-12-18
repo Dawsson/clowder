@@ -13,6 +13,7 @@ import { and, asc, count, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { organizationProcedure } from "..";
 
 const id = v.pipe(v.string(), v.uuid());
@@ -144,6 +145,7 @@ export const s3Router = {
             return { ...publicConnection(connection), buckets };
         }),
     create: organizationProcedure
+        .meta(audit("s3_connection.create", "s3_connection"))
         .input(v.object({ name, connection: s3ConnectionInput }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const connectionId = randomUUID();
@@ -172,6 +174,7 @@ export const s3Router = {
             return publicConnection(connection);
         }),
     update: organizationProcedure
+        .meta(audit("s3_connection.update", "s3_connection"))
         .input(v.object({ connectionId: id, version, name, connection: s3ConnectionInput }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const saved = await getConnection(db, organizationId, input.connectionId);
@@ -224,6 +227,7 @@ export const s3Router = {
             return publicConnection(updated);
         }),
     remove: organizationProcedure
+        .meta(audit("s3_connection.delete", "s3_connection"))
         .input(v.object({ connectionId: id, version }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             await getConnection(db, organizationId, input.connectionId);

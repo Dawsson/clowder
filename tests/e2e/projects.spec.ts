@@ -380,3 +380,75 @@ test.describe("as a member", () => {
         await expect(editor(page)).toContainText("nginx:alpine");
     });
 });
+
+test("the Activity panel shows deployments and groups changes beside the canvas", async ({
+    page,
+}) => {
+    const { id: projectId, clusterId } = await project(page);
+
+    const create = async (name: string) => {
+        const { id } = await rpc(page, "resources/createResource", {
+            projectId,
+            name,
+            type: "compose",
+        });
+
+        return { id, name };
+    };
+
+    const api = await create("api");
+    const worker = await create("worker");
+
+    for (const { id, name } of [api, worker])
+        await rpc(page, "resources/updateDetails", {
+            projectId,
+            resourceId: id,
+            name,
+            description: "Edited",
+        });
+
+    await sql(
+        `INSERT INTO deployments (id, job_id, cluster_id, resource_id, name, status, created_at, updated_at, finished_at)
+         SELECT gen_random_uuid(), gen_random_uuid()::text, $1::uuid, $2::uuid, 'DeployResource', status, at, at, at
+         FROM (VALUES ('ready', now() - interval '2 days'), ('failed', now() - interval '1 day')) AS past (status, at)`,
+        [clusterId, api.id],
+    );
+
+    // Wide enough for the panel to sit beside the canvas instead of over it.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.goto(`/projects/${projectId}/canvas`);
+    await page.getByRole("button", { name: "Activity", exact: true }).click();
+    await expect(page).toHaveURL(/activity=true/u);
+
+    const panel = page.getByRole("complementary", { name: "Activity" });
+    const entries = panel.getByRole("listitem");
+    await expect(panel).toContainText("2 changes across 2 resources");
+    await expect(panel).toContainText("Created resource");
+    await expect(panel).toContainText("Deployment successful");
+    await expect(panel).toContainText("Deployment failed");
+    await expect(entries).toHaveCount(6);
+
+    await panel.getByRole("combobox", { name: "Filter by activity" }).click();
+    await page.getByRole("option", { name: "Deployments" }).click();
+    await expect(entries).toHaveCount(2);
+
+    // Opening a resource keeps the panel and its filter.
+    await panel.getByRole("link", { name: "api", exact: true }).first().click();
+    await expect(page.getByRole("complementary", { name: "api details" })).toBeVisible();
+    await expect(entries).toHaveCount(2);
+
+    await panel.getByRole("button", { name: "Close activity" }).click();
+    await expect(panel).toHaveCount(0);
+
+    // Without the room it floats, so the canvas keeps its graph, and opening a resource closes it.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/projects/${projectId}/canvas?activity=true`);
+    await expect(entries.first()).toBeVisible();
+    await expect(page.locator(".svelte-flow")).toBeVisible();
+    await panel.getByRole("link", { name: "worker", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "worker details" })).toBeVisible();
+    await expect(panel).toHaveCount(0);
+
+    // Its recent deployments would push the seeded projects off the home page for later specs.
+    await sql("DELETE FROM projects WHERE id = $1", [projectId]);
+});

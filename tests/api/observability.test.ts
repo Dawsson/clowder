@@ -83,7 +83,7 @@ beforeAll(async () => {
         `INSERT INTO organization (id,name,slug,created_at) VALUES ($1,'Metrics',$1,now())`,
         [organizationId],
     );
-    context = { db, session: null, apiKey: { id: "test-key", organizationId } };
+    context = { db, session: null, apiKey: { id: "test-key", name: "test", organizationId } };
     // The sidecar token is encrypted with APP_SECRET, so write it with the secret the test reads with.
     vi.stubEnv("APP_SECRET", secret);
     await db.insert(clusters).values({
@@ -497,7 +497,7 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
 
     const before = fetch.mock.calls.length;
     await expect(
-        metric("cpu", "1h", { ...context, apiKey: { id: "other", organizationId: randomUUID() } }),
+        metric("cpu", "1h", { ...context, apiKey: { id: "other", name: "other", organizationId: randomUUID() } }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(fetch.mock.calls).toHaveLength(before);
 

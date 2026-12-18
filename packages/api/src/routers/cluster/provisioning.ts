@@ -12,6 +12,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
 import * as v from "valibot";
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 
 const clusterInput = v.object({ clusterId: v.pipe(v.string(), v.uuid()) });
@@ -111,6 +112,7 @@ export type ProvisioningStatus = ReturnType<typeof provisioningStatus>;
 export const provisioningRouter = {
     // The cluster exists from the start; each setup attempt is a ProvisionCluster deployment of it.
     provisionCluster: organizationProcedure
+        .meta(audit("cluster.provision", "cluster", ["host"]))
         .input(
             v.object({
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -189,6 +191,7 @@ export const provisioningRouter = {
 
     // Starts or retries setup. The queued deployment is the outbox; the worker picks it up.
     startProvisioning: organizationProcedure
+        .meta(audit("cluster.start_provisioning", "cluster", ["reset"]))
         .input(
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),

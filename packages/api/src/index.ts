@@ -15,6 +15,7 @@ import { kubernetesClient, type KubernetesClient } from "@clowder/kubernetes/cli
 import { hasSidecar, ucClient, type SidecarColumns } from "@clowder/uncloud";
 import { and, eq } from "drizzle-orm";
 
+import { runAudited } from "./audit";
 import type { Context } from "./context";
 import { editableResource } from "./routers/resources/access";
 
@@ -36,27 +37,35 @@ export const requireAuth = o.middleware(async ({ context, next }) => {
     });
 });
 
-export const organizationProcedure = publicProcedure.use(async ({ context, next }) => {
-    const { session } = context;
+/** Calls to a procedure tagged with `audit` (./audit.ts) are recorded in the audit log. */
+export const organizationProcedure = publicProcedure.use(
+    async ({ context, next, procedure }, input) => {
+        const { session } = context;
 
-    if (context.apiKey) return next({ context: { organizationId: context.apiKey.organizationId } });
+        const run = (organizationId: string) =>
+            runAudited(context, organizationId, procedure, input, () =>
+                next({ context: { organizationId } }),
+            );
 
-    if (!session?.user) {
-        throw new ORPCError("UNAUTHORIZED");
-    }
+        if (context.apiKey) return run(context.apiKey.organizationId);
 
-    const organizationId = session.session.activeOrganizationId;
+        if (!session?.user) {
+            throw new ORPCError("UNAUTHORIZED");
+        }
 
-    const membership = organizationId
-        ? await getOrganizationMembership(context.db, session.user.id, organizationId)
-        : null;
+        const organizationId = session.session.activeOrganizationId;
 
-    if (!organizationId || !membership) {
-        throw new ORPCError("FORBIDDEN", { message: "Select an organization you belong to." });
-    }
+        const membership = organizationId
+            ? await getOrganizationMembership(context.db, session.user.id, organizationId)
+            : null;
 
-    return next({ context: { organizationId } });
-});
+        if (!organizationId || !membership) {
+            throw new ORPCError("FORBIDDEN", { message: "Select an organization you belong to." });
+        }
+
+        return run(organizationId);
+    },
+);
 
 /** For Uncloud-only features, which need the sidecar Kubernetes clusters don't have. */
 export function uncloudOnly() {

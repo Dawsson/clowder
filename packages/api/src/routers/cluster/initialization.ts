@@ -14,6 +14,7 @@ import { decryptMonitoringPassword } from "@clowder/uncloud/secrets";
 import { and, eq, inArray, sql as drizzleSql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import * as v from "valibot";
+import { audit } from "../../audit";
 import { organizationProcedure, uncloudClient, uncloudMiddleware } from "../..";
 
 const clusterInput = v.object({ clusterId: v.pipe(v.string(), v.uuid()) });
@@ -94,6 +95,7 @@ export const initializationRouter = {
             };
         }),
     initializeCluster: organizationProcedure
+        .meta(audit("cluster.initialize", "cluster"))
         .input(
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),
@@ -160,6 +162,7 @@ export const initializationRouter = {
             });
         }),
     retryInitialization: organizationProcedure
+        .meta(audit("cluster.retry_initialization", "cluster"))
         .input(
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),
@@ -275,6 +278,7 @@ export const initializationRouter = {
             });
         }),
     updateRetention: organizationProcedure
+        .meta(audit("cluster.update_retention", "cluster", ["retentionDays"]))
         .input(
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),
@@ -372,6 +376,7 @@ export const initializationRouter = {
             return { retentionDays: input.retentionDays };
         }),
     updateScrapeInterval: organizationProcedure
+        .meta(audit("cluster.update_scrape_interval", "cluster", ["scrapeIntervalSeconds"]))
         .input(
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),
@@ -468,6 +473,7 @@ function dashboardUrlFor(ingestUrl: string | null) {
 
 export const monitoringRouter = {
     getMonitoringConnection: organizationProcedure
+        .meta(audit("cluster.reveal_monitoring", "cluster"))
         .input(clusterInput)
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [cluster] = await db

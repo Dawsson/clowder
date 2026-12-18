@@ -9,7 +9,7 @@ test("the page scrolls inside the shell and back restores the position", async (
     await expect(page.getByRole("main").getByText("Shop", { exact: true })).toBeVisible();
 
     const header = page.locator("main > header");
-    const scroller = page.locator("main > header + div");
+    const scroller = page.locator("main > header + div > div");
     const top = () => scroller.evaluate((node) => node.scrollTop);
     const headerBox = await header.boundingBox();
 
@@ -47,7 +47,7 @@ test("back restores the position once a slow, uncached list arrives", async ({ p
     );
 
     try {
-        const scroller = page.locator("main > header + div");
+        const scroller = page.locator("main > header + div > div");
         const top = () => scroller.evaluate((node) => node.scrollTop);
         const rows = page.getByRole("row").filter({ hasText: "Scroll" });
 

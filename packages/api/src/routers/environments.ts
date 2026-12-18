@@ -17,6 +17,7 @@ import { prefixName, resourceComposePrefix, resourceEnv } from "@clowder/uncloud
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { organizationProcedure } from "..";
 import { composeResourceTypes } from "../databases";
 import { removeAllResources } from "../environments";
@@ -391,6 +392,7 @@ export const environmentsRouter = {
 
     // Empty, or with `forkFromId` a copy of that environment's resources that can sync from it later.
     createEnvironment: organizationProcedure
+        .meta(audit("environment.create", "environment"))
         .input(v.object({ projectId: uuid, name: environmentName, forkFromId: v.optional(uuid) }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -435,6 +437,7 @@ export const environmentsRouter = {
         ),
 
     renameEnvironment: organizationProcedure
+        .meta(audit("environment.rename", "environment", ["name"]))
         .input(v.object({ projectId: uuid, environmentId: uuid, name: environmentName }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -454,6 +457,7 @@ export const environmentsRouter = {
 
     // Stages the parent's changes in the environment; deploying them is the usual apply.
     syncEnvironment: organizationProcedure
+        .meta(audit("environment.sync", "environment"))
         .input(v.object({ projectId: uuid, environmentId: uuid }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -478,6 +482,7 @@ export const environmentsRouter = {
 
     // Like deleting a project: its resources leave the cluster first. Production stays.
     deleteEnvironment: organizationProcedure
+        .meta(audit("environment.delete", "environment", ["deleteVolumes"]))
         .input(
             v.object({
                 projectId: uuid,

@@ -38,6 +38,7 @@ import { parseEnv } from "node:util";
 import * as v from "valibot";
 import YAML, { isSeq } from "yaml";
 
+import { audit } from "../../audit";
 import {
     capabilityMissing,
     clusterMiddleware,
@@ -569,6 +570,7 @@ export const resourcePostgresRouter = {
      * databases the prefixed service name as their user; Variables and references said otherwise.
      */
     renamePostgresRole: organizationProcedure
+        .meta(audit("resource.rename_postgres_role", "resource"))
         .input(postgresInput)
         .use(resourceMiddleware)
         .use(uncloudMiddleware)
@@ -583,6 +585,7 @@ export const resourcePostgresRouter = {
 
     /** Changes the role's password on the server, then the Variable, rolling back if the server refuses. */
     regeneratePostgresPassword: organizationProcedure
+        .meta(audit("resource.regenerate_password", "resource"))
         .input(postgresInput)
         .use(resourceMiddleware)
         .use(uncloudMiddleware)
@@ -674,6 +677,7 @@ export const resourcePostgresRouter = {
 
     /** Creates pg_stat_statements once the server preloads it, or stages the preload for the next deploy. */
     enableQueryStatistics: organizationProcedure
+        .meta(audit("resource.enable_query_statistics", "resource"))
         .input(postgresInput)
         .use(resourceMiddleware)
         .use(uncloudMiddleware)
@@ -728,6 +732,7 @@ export const resourcePostgresRouter = {
 
     /** Adds a draft PgDog resource that pools connections to this database through references. */
     addConnectionPooler: organizationProcedure
+        .meta(audit("resource.add_pooler", "resource"))
         .input(postgresInput)
         .use(resourceMiddleware)
         .handler(async ({ context: { db, resource }, input }) => {

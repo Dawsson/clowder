@@ -12,6 +12,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure, uncloudMiddleware } from "../..";
 import { insertResourceDeployment } from "../../resources/deployment";
 import { removeResources } from "../../resources/removal";
@@ -105,6 +106,7 @@ export const buildersRouter = {
         }),
 
     createBuilder: organizationProcedure
+        .meta(audit("builder.create", "builder", ["machine"]))
         .input(
             v.object({
                 clusterId: id,
@@ -168,6 +170,7 @@ export const buildersRouter = {
 
     // Its machine stays fixed, because the cache lives there.
     updateBuilder: organizationProcedure
+        .meta(audit("builder.update", "builder", ["cacheGb"]))
         .input(v.object({ ...builderInput, ...settings }))
         .use(uncloudMiddleware)
         .handler(async ({ context: { db }, input }) => {
@@ -189,6 +192,7 @@ export const buildersRouter = {
         }),
 
     setDefaultBuilder: organizationProcedure
+        .meta(audit("builder.set_default", "builder"))
         .input(v.object(builderInput))
         .use(uncloudMiddleware)
         .handler(async ({ context: { db }, input }) => {
@@ -215,6 +219,7 @@ export const buildersRouter = {
 
     /** Removes the builder and its cache. Resources that picked it use the default one again. */
     removeBuilder: organizationProcedure
+        .meta(audit("builder.delete", "builder"))
         .input(v.object(builderInput))
         .use(uncloudMiddleware)
         .handler(({ context: { db }, input }) =>

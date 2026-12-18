@@ -55,7 +55,7 @@ describe("MCP server at /mcp (PostgreSQL)", () => {
             "owner@example.test",
         );
 
-        context = { db, session: null, apiKey: { id: "test-key", organizationId } };
+        context = { db, session: null, apiKey: { id: "test-key", name: "test", organizationId } };
     });
 
     afterAll(async () => {

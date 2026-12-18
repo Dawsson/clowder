@@ -23,8 +23,8 @@ function base(title: string, version: string, server: OpenAPIV3_1.ServerObject) 
 /** The REST API's OpenAPI document, served at `/api-reference/spec.json`. */
 export function openapiSpec(server: OpenAPIV3_1.ServerObject): Promise<OpenAPIDocument<"3.1.1">> {
     return generator.generate(appRouter, {
-        // API keys can't manage single sign-on; see the oidc router.
-        filter: (_procedure, path) => path[0] !== "oidc",
+        // API keys can't manage single sign-on or read the audit log; see their routers.
+        filter: (_procedure, path) => path[0] !== "oidc" && path[0] !== "audit",
         version: "3.1.1",
         base: base("Clowder API", "1.1.0", server),
     });

@@ -13,7 +13,7 @@ import {
 } from "@clowder/api/git/oauth";
 import { getAuth, getDb } from "../../../../services";
 
-export const GET: RequestHandler = async ({ request, url, cookies }) => {
+export const GET: RequestHandler = async ({ request, url, cookies, getClientAddress }) => {
     let cookieConfig = { name: gitOAuthCookieName, options: gitOAuthCookieOptions };
     let result = "success";
 
@@ -56,7 +56,7 @@ export const GET: RequestHandler = async ({ request, url, cookies }) => {
             currentIdentity,
             await getOrganizationGitOAuthProviders(db, currentIdentity.organizationId),
         );
-        await saveGitOAuthConnection(db, flow, account);
+        await saveGitOAuthConnection(db, flow, account, getClientAddress());
     } catch (error) {
         // Never reflect provider errors, authorization codes, or credentials into logs or URLs.
         result = error instanceof GitOAuthError ? error.code : "failed";
