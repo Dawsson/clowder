@@ -36,9 +36,8 @@ html > body[data-scroll-locked] {
 
 /* Inset layout: the sidebar sits on its own color and the page floats in a rounded panel beside it. */
 @media (min-width: 768px) {
-    #site-header,
-    #nd-docs-layout,
-    body > footer {
+    body,
+    #site-header {
         background-color: var(--sidebar);
     }
 
@@ -78,6 +77,35 @@ html > body[data-scroll-locked] {
 
     #nd-sidebar:not([data-collapsed="true"]) {
         border-inline-end: 0;
+    }
+}
+
+/* The footer's dither, climbing out of it under the TOC. Its upper half sticks to the bottom of the window
+   and its lower half is the footer's, whose own dither it replaces. */
+#docs-climb {
+    display: none;
+}
+
+@media (min-width: 80rem) and (min-height: 44rem) {
+    #docs-climb {
+        display: block;
+        position: sticky;
+        bottom: -20rem;
+        z-index: -1;
+        flex-shrink: 0;
+        height: 40rem;
+        margin-block: -20rem;
+        overflow-x: clip;
+        pointer-events: none;
+
+        & + footer > dither-field {
+            display: none;
+        }
+    }
+
+    /* A long TOC scrolls above the dither instead of over it. */
+    body:has(#docs-climb) #nd-toc {
+        padding-bottom: 18rem;
     }
 }
 
