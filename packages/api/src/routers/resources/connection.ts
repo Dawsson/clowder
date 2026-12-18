@@ -12,7 +12,7 @@ import {
     manifestDatabase,
     withExternalService,
 } from "@clowder/kubernetes/databases";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { manifestServices } from "@clowder/kubernetes/services";
 import {
     clusterMiddleware,
@@ -127,7 +127,7 @@ async function kubernetesConnection(
 ) {
     if (databaseEngine(resource) !== "postgresql" || !resource.draftSpec) return null;
 
-    const namespace = projectNamespace(resource.projectId);
+    const namespace = environmentNamespace(resource.environmentId);
     let database;
     let services;
 

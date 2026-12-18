@@ -21,12 +21,15 @@ import { resourceEnv } from "@clowder/uncloud/compose";
 import { unpinVolumeNames } from "@clowder/uncloud/compose-move";
 import { renameObjects, retargetNamespace } from "@clowder/kubernetes/copy";
 import { withoutExternalService } from "@clowder/kubernetes/databases";
-import { ManifestError, projectNamespace } from "@clowder/kubernetes/manifests";
+import { ManifestError, environmentNamespace } from "@clowder/kubernetes/manifests";
 import { composeResourceTypes } from "../../databases";
 
 type Executor = Pick<Database, "select">;
 
 type Resource = typeof resources.$inferSelect;
+
+/** Where a copy lands; a project's production environment has the project's id. */
+type Environment = { id: string; projectId: string };
 
 const uuid = v.pipe(v.string(), v.uuid());
 
@@ -215,13 +218,13 @@ const RESOURCE_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 /**
  * The spec a copy starts from. Manifests name resources by id in `{{ <id>.KEY }}` references and in
  * a database's external Service selector, so those point at the copies. With `prefix`, the copy
- * lands in its own project, whose namespace already holds the original's object names.
+ * lands in its own environment, whose namespace already holds the original's object names.
  */
 function copiedSpec(
     resource: Resource,
     spec: string,
     copies: Map<string, string>,
-    projectId: string,
+    environmentId: string,
     prefix: string | null,
 ) {
     if (resource.type !== "manifests") return unpinVolumeNames(spec);
@@ -233,41 +236,50 @@ function copiedSpec(
         (id) => copies.get(id.toLowerCase()) ?? id,
     );
 
-    if (prefix === null) return retargetedSpec(resource, remapped, projectId);
+    if (prefix === null) return retargetedSpec(resource, remapped, environmentId);
 
     try {
-        return renameObjects(remapped, prefix, projectNamespace(projectId));
+        return renameObjects(remapped, prefix, environmentNamespace(environmentId));
     } catch (error) {
         if (!(error instanceof ManifestError)) throw error;
 
         throw new ORPCError("BAD_REQUEST", {
-            message: `"${resource.name}" can't be copied into its own project: ${error.message}`,
+            message: `"${resource.name}" can't be copied into its own environment: ${error.message}`,
         });
     }
 }
 
-/** Manifests that name their project's namespace, pointed at `projectId`'s. */
-function retargetedSpec(resource: Resource, spec: string, projectId: string) {
+/** Manifests that name their environment's namespace, pointed at `environmentId`'s. */
+export function retargetedSpec(resource: Resource, spec: string, environmentId: string) {
     return resource.type === "manifests"
-        ? retargetNamespace(spec, projectNamespace(resource.projectId), projectNamespace(projectId))
+        ? retargetNamespace(
+              spec,
+              environmentNamespace(resource.environmentId),
+              environmentNamespace(environmentId),
+          )
         : spec;
 }
 
-/** The configuration as a new draft, never volume data. `copies` maps resource ids to their copies'. */
-async function copyRow(
+/**
+ * The configuration as a new draft, never volume data. `copies` maps resource ids to their copies'.
+ * A fork (`forkedFromId`) lands on the same cluster as the original, so its Compose names are
+ * always prefixed: unprefixed ones would take over the original's services.
+ */
+export async function copyRow(
     db: Pick<Database, "insert">,
     id: string,
     resource: Resource,
     name: string,
-    projectId: string,
+    environment: Environment,
     groupId: string | null,
     copies: Map<string, string>,
+    forkedFromId: string | null = null,
 ) {
     // Its own names on the cluster, so the copy never takes over the original.
     const slug = resourceSlug(name);
     const spec = resource.draftSpec ?? resource.spec;
-    const prefix = projectId === resource.projectId ? slug : null;
-    const draftSpec = spec === null ? null : copiedSpec(resource, spec, copies, projectId, prefix);
+    const draftSpec = spec === null ? null : copySpec(resource, spec, copies, environment.id, slug);
+    const settings = remapReferences(resource.settings, copies);
 
     // Deploying the copy would push its own volume or object names into the original's Git file.
     const keepsGit = draftSpec === spec;
@@ -282,21 +294,46 @@ async function copyRow(
             icon: resource.icon,
             type: resource.type,
             draftSpec,
-            settings: remapReferences(resource.settings, copies),
+            settings:
+                forkedFromId && resource.type !== "manifests"
+                    ? Object.assign({}, settings, { prefixNames: true })
+                    : settings,
             gitConnectionId: keepsGit ? resource.gitConnectionId : null,
-            gitSource: keepsGit ? resource.gitSource : null,
+            // A fork deploys only when applied, never on the next push.
+            gitSource:
+                keepsGit && resource.gitSource
+                    ? {
+                          ...resource.gitSource,
+                          autoDeploy: forkedFromId ? false : resource.gitSource.autoDeploy,
+                      }
+                    : null,
             // Staged edits to its Git config files, which its deploy ships and commits on request.
             draftConfigFiles: keepsGit ? resource.draftConfigFiles : null,
-            projectId,
+            projectId: environment.projectId,
+            environmentId: environment.id,
             groupId,
+            forkedFromId,
         })
         .returning();
 
     return copy!;
 }
 
+/** The spec of a copy in `environmentId`; in the original's own environment its objects get `slug`'s names. */
+export function copySpec(
+    resource: Resource,
+    spec: string,
+    copies: Map<string, string>,
+    environmentId: string,
+    slug: string,
+) {
+    const prefix = environmentId === resource.environmentId ? slug : null;
+
+    return copiedSpec(resource, spec, copies, environmentId, prefix);
+}
+
 /** Points `{{ <id>.KEY }}` at the copies, so a copy reads its own variables and a copied group its own members'. */
-function remapReferences(settings: Resource["settings"], copies: Map<string, string>) {
+export function remapReferences(settings: Resource["settings"], copies: Map<string, string>) {
     const env = resourceEnv({ settings });
 
     if (!env) return settings;
@@ -346,11 +383,13 @@ export const resourceTransferRouter = {
                     if (issue) throw new ORPCError("CONFLICT", { message: issue });
                 }
 
-                // Groups belong to a project, so it arrives ungrouped.
+                // Groups belong to a project, so it arrives ungrouped, in production.
                 const [moved] = await tx
                     .update(resources)
                     .set({
                         projectId: to.id,
+                        environmentId: to.id,
+                        forkedFromId: null,
                         groupId: null,
                         draftSpec:
                             resource.draftSpec &&
@@ -394,12 +433,15 @@ export const resourceTransferRouter = {
 
                 const id = randomUUID();
 
+                // Within its project it stays in its environment; elsewhere it lands in production.
+                const environmentId = from.id === to.id ? resource.environmentId : to.id;
+
                 return copyRow(
                     tx,
                     id,
                     resource,
                     input.name,
-                    to.id,
+                    { id: environmentId, projectId: to.id },
                     null,
                     new Map([[resource.id, id]]),
                 );
@@ -443,9 +485,10 @@ export const resourceTransferRouter = {
                     }
                 }
 
+                // Into the other project's production environment.
                 const [moved] = await tx
                     .update(resourceGroups)
-                    .set({ projectId: to.id })
+                    .set({ projectId: to.id, environmentId: to.id })
                     .where(eq(resourceGroups.id, group.id))
                     .returning();
 
@@ -454,6 +497,8 @@ export const resourceTransferRouter = {
                         .update(resources)
                         .set({
                             projectId: to.id,
+                            environmentId: to.id,
+                            forkedFromId: null,
                             draftSpec:
                                 member.draftSpec && retargetedSpec(member, member.draftSpec, to.id),
                         })
@@ -491,11 +536,18 @@ export const resourceTransferRouter = {
                         if (issue) throw new ORPCError("BAD_REQUEST", { message: issue });
                     }
 
+                // Within its project it stays in its environment; elsewhere it lands in production.
+                const environment = {
+                    id: from.id === to.id ? group.environmentId : to.id,
+                    projectId: to.id,
+                };
+
                 const [copy] = await tx
                     .insert(resourceGroups)
                     .values({
                         id: randomUUID(),
                         projectId: to.id,
+                        environmentId: environment.id,
                         name: input.name,
                         icon: group.icon,
                     })
@@ -510,7 +562,7 @@ export const resourceTransferRouter = {
                         copies.get(member.id)!,
                         member,
                         member.name,
-                        to.id,
+                        environment,
                         copy!.id,
                         copies,
                     );

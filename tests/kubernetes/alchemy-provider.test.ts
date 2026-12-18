@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import { afterAll, beforeAll, expect, vi } from "vite-plus/test";
 import type { Context } from "../../packages/api/src/context";
 import { clusterRouter } from "../../packages/api/src/routers/cluster";
-import { projectNamespace } from "../../packages/kubernetes/src/manifests";
+import { environmentNamespace } from "../../packages/kubernetes/src/manifests";
 import { deployResource } from "../../packages/workflows/src/deploy-resource";
 import { serveClowderApi } from "../clowder-api";
 import { startK3s } from "../k3s";
@@ -114,7 +114,7 @@ const greeting = (projectId: string) =>
     Effect.promise(() =>
         kubectl(
             "-n",
-            projectNamespace(projectId),
+            environmentNamespace(projectId),
             "get",
             "deployment",
             "web",
@@ -128,7 +128,7 @@ test.provider(
     (stack) =>
         Effect.gen(function* () {
             const created = yield* stack.deploy(app(deployment("hello")));
-            const namespace = projectNamespace(created.project.projectId);
+            const namespace = environmentNamespace(created.project.projectId);
 
             expect(created.web).toMatchObject({
                 type: "manifests",
@@ -210,7 +210,7 @@ test.provider(
                 yield* Effect.promise(() =>
                     kubectl(
                         "-n",
-                        projectNamespace(project[0]!.id),
+                        environmentNamespace(project[0]!.id),
                         "get",
                         "deployments",
                         "-o",

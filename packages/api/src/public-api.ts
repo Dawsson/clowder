@@ -154,6 +154,8 @@ const gitSourceSchema = v.object({
 const resourceSchema = v.object({
     id,
     projectId: id,
+    /** The project environment it belongs to; production's id is the project's. */
+    environmentId: id,
     name: v.string(),
     description: v.nullable(v.string()),
     type: v.picklist(resourceTypes),
@@ -486,6 +488,7 @@ async function publicResources(db: Database, rows: Resource[]) {
     return rows.map((row) => ({
         id: row.id,
         projectId: row.projectId,
+        environmentId: row.environmentId,
         name: row.name,
         description: row.description,
         // SAFETY: callers only select rows whose type is one of resourceTypes.
@@ -742,7 +745,13 @@ export const publicRouter = {
                 }),
             )
             .errors({ BAD_REQUEST, NOT_FOUND })
-            .input(v.object({ projectId: id }))
+            .input(
+                v.object({
+                    projectId: id,
+                    /** Only this environment's resources; every environment's without it. */
+                    environmentId: v.optional(id),
+                }),
+            )
             .output(v.array(resourceSchema))
             .handler(async ({ context, input }) => {
                 const project = await getPublicProject(context, input.projectId);
@@ -753,6 +762,9 @@ export const publicRouter = {
                     .where(
                         and(
                             eq(resources.projectId, project.id),
+                            input.environmentId
+                                ? eq(resources.environmentId, input.environmentId)
+                                : undefined,
                             inArray(resources.type, [...resourceTypes]),
                         ),
                     )
@@ -776,6 +788,8 @@ export const publicRouter = {
             .input(
                 v.object({
                     projectId: id,
+                    /** Production when left out. */
+                    environmentId: v.optional(id),
                     name,
                     description,
                     spec: v.optional(gitText),
@@ -809,6 +823,7 @@ export const publicRouter = {
                     resourcesRouter.createResource,
                     {
                         projectId: project.id,
+                        environmentId: input.environmentId,
                         name: input.name,
                         description: input.description ?? undefined,
                         type: manifests ? "manifests" : "compose",

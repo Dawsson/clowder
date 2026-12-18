@@ -5,6 +5,7 @@ import { publicProcedure } from "../index";
 import { clusterRouter } from "./cluster";
 
 import { projectsRouter } from "./projects";
+import { environmentsRouter } from "./environments";
 import { resourcesRouter } from "./resources";
 import { connectionsRouter } from "./connections";
 import { bucketsRouter } from "./buckets";
@@ -23,6 +24,7 @@ const healthCheck = publicProcedure.handler(() => {
 export type AppRouter = {
     cluster: typeof clusterRouter;
     projects: typeof projectsRouter;
+    environments: typeof environmentsRouter;
     resources: typeof resourcesRouter;
     connections: typeof connectionsRouter;
     s3: typeof s3Router;
@@ -38,6 +40,7 @@ export type AppRouter = {
 export const appRouter: AppRouter = {
     cluster: clusterRouter,
     projects: projectsRouter,
+    environments: environmentsRouter,
     resources: resourcesRouter,
     connections: connectionsRouter,
     s3: s3Router,

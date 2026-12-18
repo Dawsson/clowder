@@ -1,0 +1,203 @@
+<script lang="ts">
+    import { goto } from "$app/navigation";
+    import { page } from "$app/state";
+    import { orpc, queryClient } from "$lib/api/orpc";
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
+    import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
+    import { buttonVariants } from "$lib/components/ui/button";
+    import {
+        Menu,
+        MenuGroup,
+        MenuGroupLabel,
+        MenuItem,
+        MenuLinkItem,
+        MenuPopup,
+        MenuSeparator,
+        MenuTrigger,
+    } from "$lib/components/ui/menu";
+    import { toastManager } from "$lib/components/ui/toast";
+    import ArrowsClockwise from "phosphor-svelte/lib/ArrowsClockwiseIcon";
+    import Check from "phosphor-svelte/lib/CheckIcon";
+    import ChevronDown from "phosphor-svelte/lib/CaretDownIcon";
+    import PencilSimple from "phosphor-svelte/lib/PencilSimpleIcon";
+    import Plus from "phosphor-svelte/lib/PlusIcon";
+    import Trash from "phosphor-svelte/lib/TrashIcon";
+    import {
+        createMutation,
+        createQuery,
+    } from "@tanstack/svelte-query";
+    import { watch } from "runed";
+    import EnvironmentDialog from "./environment-dialog.svelte";
+
+    const projectId = $derived(page.params.projectId ?? "");
+
+    const environment = useEnvironment();
+
+    const environmentsQuery = createQuery(() =>
+        orpc.environments.listEnvironments.queryOptions({
+            input: { projectId },
+            enabled: projectId.length > 0,
+        }),
+    );
+
+    const environments = $derived(environmentsQuery.data ?? []);
+
+    // Production has the project's id and is what the canvas shows without `?env=`.
+    const current = $derived(
+        environments.find(
+            (candidate) =>
+                candidate.id === (environment.current ?? projectId),
+        ),
+    );
+
+    const parent = $derived(
+        environments.find(
+            (candidate) => candidate.id === current?.parentId,
+        ),
+    );
+
+    const hrefOf = (id: string) =>
+        `${page.url.pathname}${id === projectId ? "" : `?env=${id}`}`;
+
+    let open = $state(false);
+
+    let dialogOpen = $state(false);
+
+    let renaming = $state(false);
+
+    let deleteOpen = $state(false);
+
+    watch(
+        () => page.url.href,
+        () => {
+            open = false;
+        },
+    );
+
+    const sync = createMutation(() =>
+        orpc.environments.syncEnvironment.mutationOptions({
+            onSuccess: async () => {
+                await queryClient.invalidateQueries({
+                    queryKey: orpc.resources.key(),
+                });
+                toastManager.add({
+                    type: "success",
+                    title: `Pulled ${parent?.name ?? "the parent"}'s changes`,
+                    description:
+                        "Apply them from the canvas to deploy.",
+                });
+            },
+            onError: (error) =>
+                toastManager.add({
+                    type: "error",
+                    title: "Sync failed",
+                    description: error.message,
+                }),
+        }),
+    );
+
+    const remove = createMutation(() =>
+        orpc.environments.deleteEnvironment.mutationOptions({
+            onSuccess: async () => {
+                deleteOpen = false;
+                await queryClient.invalidateQueries({
+                    queryKey: orpc.environments.key(),
+                });
+                await goto(hrefOf(projectId));
+            },
+        }),
+    );
+
+    function openDialog(rename: boolean) {
+        renaming = rename;
+        open = false;
+        dialogOpen = true;
+    }
+</script>
+
+<Menu bind:open>
+    <MenuTrigger
+        class={buttonVariants({
+            variant: "ghost",
+            size: "sm",
+            class: "min-w-0 gap-1.5 font-medium text-muted-foreground data-popup-open:bg-accent",
+        })}
+        aria-label="Switch environment"
+    >
+        <span class="truncate">{current?.name ?? "production"}</span>
+        <ChevronDown class="size-3.5 shrink-0" aria-hidden="true" />
+    </MenuTrigger>
+    <MenuPopup align="start" class="min-w-56">
+        <MenuGroup>
+            <MenuGroupLabel>Environments</MenuGroupLabel>
+            {#each environments as candidate (candidate.id)}
+                <MenuLinkItem href={hrefOf(candidate.id)}>
+                    <span class="min-w-0 flex-1 truncate">
+                        {candidate.name}
+                    </span>
+                    {#if candidate.id === current?.id}
+                        <Check
+                            class="size-4"
+                            aria-label="Current environment"
+                        />
+                    {/if}
+                </MenuLinkItem>
+            {/each}
+        </MenuGroup>
+        <MenuSeparator />
+        <MenuItem onclick={() => openDialog(false)}>
+            <Plus aria-hidden="true" />
+            New environment
+        </MenuItem>
+        {#if current && current.id !== projectId}
+            {#if parent}
+                <MenuItem
+                    disabled={sync.isPending}
+                    onclick={() =>
+                        sync.mutate({
+                            projectId,
+                            environmentId: current.id,
+                        })}
+                >
+                    <ArrowsClockwise aria-hidden="true" />
+                    Sync from {parent.name}
+                </MenuItem>
+            {/if}
+            <MenuItem onclick={() => openDialog(true)}>
+                <PencilSimple aria-hidden="true" />
+                Rename
+            </MenuItem>
+            <MenuItem
+                variant="destructive"
+                onclick={() => {
+                    remove.reset();
+                    open = false;
+                    deleteOpen = true;
+                }}
+            >
+                <Trash aria-hidden="true" />
+                Delete
+            </MenuItem>
+        {/if}
+    </MenuPopup>
+</Menu>
+
+<EnvironmentDialog
+    bind:open={dialogOpen}
+    {projectId}
+    {environments}
+    renaming={renaming ? current : undefined}
+/>
+
+{#if current}
+    <ConfirmDialog
+        bind:open={deleteOpen}
+        title={`Delete ${current.name}?`}
+        description="Every resource's services in this environment are removed from the cluster and the environment is deleted. Volumes are kept. Delete its S3 buckets and sandboxes first. This cannot be undone."
+        confirmLabel="Delete environment"
+        pending={remove.isPending}
+        error={remove.error?.message ?? ""}
+        onconfirm={() =>
+            remove.mutate({ projectId, environmentId: current.id })}
+    />
+{/if}

@@ -7,6 +7,7 @@ import * as v from "valibot";
 
 import { organizationProcedure } from "../..";
 import { assertProjectVisible, editableProject } from "./access";
+import { environmentIdInput } from "../../environments";
 
 const uuid = v.pipe(v.string(), v.uuid());
 
@@ -19,7 +20,7 @@ const groupDetails = {
 // Compose file and deploys on its own; a group only draws them together.
 export const resourceGroupsRouter = {
     listGroups: organizationProcedure
-        .input(v.object({ projectId: uuid }))
+        .input(v.object({ projectId: uuid, environmentId: environmentIdInput }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             await assertProjectVisible(db, organizationId, input.projectId);
 
@@ -31,7 +32,12 @@ export const resourceGroupsRouter = {
                     icon: resourceGroups.icon,
                 })
                 .from(resourceGroups)
-                .where(eq(resourceGroups.projectId, input.projectId))
+                .where(
+                    and(
+                        eq(resourceGroups.projectId, input.projectId),
+                        eq(resourceGroups.environmentId, input.environmentId ?? input.projectId),
+                    ),
+                )
                 .orderBy(asc(resourceGroups.createdAt));
         }),
 
@@ -50,17 +56,32 @@ export const resourceGroupsRouter = {
 
                 if (!project) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
 
+                const ids = [...new Set(input.resourceIds)];
+
+                // A group frames resources of one environment, the one they are in.
+                const members = await tx
+                    .selectDistinct({ environmentId: resources.environmentId })
+                    .from(resources)
+                    .where(and(inArray(resources.id, ids), eq(resources.projectId, project.id)));
+
+                if (members.length > 1)
+                    throw new ORPCError("BAD_REQUEST", {
+                        message: "A group's resources must all be in one environment.",
+                    });
+
+                if (!members[0])
+                    throw new ORPCError("NOT_FOUND", { message: "Resource not found." });
+
                 const [group] = await tx
                     .insert(resourceGroups)
                     .values({
                         id: randomUUID(),
                         projectId: project.id,
+                        environmentId: members[0].environmentId,
                         name: input.name,
                         icon: input.icon || null,
                     })
                     .returning();
-
-                const ids = [...new Set(input.resourceIds)];
 
                 const moved = await tx
                     .update(resources)
@@ -130,7 +151,7 @@ export const resourceGroupsRouter = {
             }),
         ),
 
-    // Into another group of the same project, or out of any (null).
+    // Into another group of the same environment, or out of any (null).
     setGroup: organizationProcedure
         .input(v.object({ projectId: uuid, resourceId: uuid, groupId: v.nullable(uuid) }))
         .handler(async ({ context: { db, organizationId }, input }) =>
@@ -141,7 +162,7 @@ export const resourceGroupsRouter = {
 
                 // The resource before its group, the order group transfers lock in too.
                 const [resource] = await tx
-                    .select({ id: resources.id })
+                    .select({ id: resources.id, environmentId: resources.environmentId })
                     .from(resources)
                     .where(
                         and(
@@ -163,6 +184,7 @@ export const resourceGroupsRouter = {
                             and(
                                 eq(resourceGroups.id, input.groupId),
                                 eq(resourceGroups.projectId, input.projectId),
+                                eq(resourceGroups.environmentId, resource.environmentId),
                             ),
                         )
                         .for("key share");

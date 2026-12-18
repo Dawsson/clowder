@@ -78,6 +78,7 @@ export async function prepareMonitoring(
         await tx.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Monitoring",
             slug: resourceSlug("monitoring"),
             type: "compose",

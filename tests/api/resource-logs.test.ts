@@ -162,7 +162,12 @@ describe("resource logs backend", () => {
             .values({ id: monitoringProject, clusterId, name: "Monitoring", isInternal: true });
         await db
             .insert(resources)
-            .values({ id: monitoringResource, projectId: monitoringProject, name: "Monitoring" });
+            .values({
+                id: monitoringResource,
+                projectId: monitoringProject,
+                environmentId: monitoringProject,
+                name: "Monitoring",
+            });
         await db.insert(clusterMonitoring).values({
             clusterId,
             projectId: monitoringProject,
@@ -259,6 +264,7 @@ describe("resource logs backend", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Resource",
         });
         inspected = [];

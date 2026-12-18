@@ -21,14 +21,25 @@ import { getBoundGitRepository } from "../connections";
 import { readComposeConfigFiles } from "../../resources/deployment";
 import { buildProjectGraph, volumeGraph } from "../../project-graph";
 import { readBranchConfigFiles } from "./git";
+import { environmentIdInput } from "../../environments";
 
 export const resourceGraphRouter = {
     // Services and same-project references for the project canvas; status comes from
     // `listResources`. Only resource ids leave the server, never `.env` values.
     getProjectGraph: organizationProcedure
-        .input(v.object({ projectId: v.pipe(v.string(), v.uuid()) }))
+        .input(
+            v.object({
+                projectId: v.pipe(v.string(), v.uuid()),
+                environmentId: environmentIdInput,
+            }),
+        )
         .handler(async ({ context: { db, organizationId }, input }) => {
             await assertProjectVisible(db, organizationId, input.projectId);
+
+            const inEnvironment = and(
+                eq(resources.projectId, input.projectId),
+                eq(resources.environmentId, input.environmentId ?? input.projectId),
+            );
 
             const [cluster] = await db
                 .select({
@@ -102,7 +113,7 @@ export const resourceGraphRouter = {
                 .select({
                     id: resources.id,
                     slug: resources.slug,
-                    projectId: resources.projectId,
+                    environmentId: resources.environmentId,
                     type: resources.type,
                     spec: resources.spec,
                     draftSpec: resources.draftSpec,
@@ -123,7 +134,7 @@ export const resourceGraphRouter = {
                 .from(resources)
                 .leftJoin(lastDeploy, eq(lastDeploy.resourceId, resources.id))
                 .leftJoin(lastAttempt, eq(lastAttempt.resourceId, resources.id))
-                .where(eq(resources.projectId, input.projectId))
+                .where(inEnvironment)
                 .orderBy(asc(resources.createdAt));
 
             // Only read branch config files when a shipped override is no longer in the draft.
@@ -154,7 +165,7 @@ export const resourceGraphRouter = {
                     volumes,
                     or(eq(volumes.id, sandboxes.volumeId), eq(volumes.resourceId, resources.id)),
                 )
-                .where(eq(resources.projectId, input.projectId));
+                .where(inEnvironment);
 
             const graph = buildProjectGraph(
                 rows.map(

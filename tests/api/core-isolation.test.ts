@@ -9,6 +9,7 @@ import {
     clusterMonitoring,
     clusters,
     deployments,
+    environments,
     gitConnections,
     projects,
     resources,
@@ -148,11 +149,19 @@ describe("core project and resource isolation (PostgreSQL)", () => {
             serverUrl: "https://git.example.test",
         });
         await db.insert(resources).values([
-            { id: resourceId, projectId, name: "Owned", spec, settings },
-            { id: foreignResourceId, projectId: foreignProjectId, name: "Foreign", spec, settings },
+            { id: resourceId, projectId, environmentId: projectId, name: "Owned", spec, settings },
+            {
+                id: foreignResourceId,
+                projectId: foreignProjectId,
+                environmentId: foreignProjectId,
+                name: "Foreign",
+                spec,
+                settings,
+            },
             {
                 id: internalResourceId,
                 projectId: internalProjectId,
+                environmentId: internalProjectId,
                 name: "Internal",
                 spec,
                 settings,
@@ -193,6 +202,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                 createdAt: new Date("2021-01-01"),
                 updatedAt: new Date("2021-01-01"),
                 ...overrides,
+                environmentId: overrides.environmentId ?? overrides.projectId ?? projectId,
             })
             .returning();
 
@@ -376,6 +386,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     icon,
                     type,
                     projectId,
+                    environmentId,
                     gitSource,
                     gitConnectionId,
                     createdAt,
@@ -388,6 +399,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     type,
                     engine: null,
                     projectId,
+                    environmentId,
                     groupId: null,
                     gitBranch: gitSource?.branch ?? null,
                     gitConnectionId,
@@ -508,6 +520,35 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                 );
             }
         }
+
+        it("refuses moving a service another environment reads", async () => {
+            const staging = randomUUID();
+
+            await db.insert(environments).values({ id: staging, projectId, name: "staging-move" });
+
+            const source = await resource({
+                spec: null,
+                draftSpec: stack,
+                settings: { ...settings, env },
+            });
+
+            // Production's apply never deploys staging, which would keep reading the old host.
+            const reader = await resource({
+                environmentId: staging,
+                spec: null,
+                settings: { env: `HOST={{ ${source.id}.CACHE_INTERNAL_HOST }}\n` },
+            });
+
+            try {
+                await expect(
+                    client.moveService({ projectId, fromResourceId: source.id, service: "cache" }),
+                ).rejects.toMatchObject({ code: "CONFLICT" });
+                expect(resourceEnv(await storedResource(reader.id))).toContain(source.id);
+            } finally {
+                await db.delete(resources).where(inArray(resources.id, [source.id, reader.id]));
+                await db.delete(environments).where(eq(environments.id, staging));
+            }
+        });
 
         it("links what stays behind to the split-out service, and undoes it on regroup", async () => {
             const source = await resource({
@@ -963,12 +1004,14 @@ describe("core project and resource isolation (PostgreSQL)", () => {
             {
                 id: database,
                 projectId,
+                environmentId: projectId,
                 name: "Database",
                 spec: "services:\n  db:\n    image: postgres:18\n",
             },
             {
                 id: folded,
                 projectId,
+                environmentId: projectId,
                 name: "Folded exporter",
                 spec: `services:\n  metrics:\n${exporter}`,
                 settings: { env: `DSN={{ ${database}.CLOWDER_PREFIX }}\n` },
@@ -976,12 +1019,14 @@ describe("core project and resource isolation (PostgreSQL)", () => {
             {
                 id: unreferenced,
                 projectId,
+                environmentId: projectId,
                 name: "Unreferenced exporter",
                 spec: `services:\n  metrics:\n${exporter}`,
             },
             {
                 id: exporterFirst,
                 projectId,
+                environmentId: projectId,
                 name: "Exporter first",
                 spec: `services:\n  metrics:\n${exporter}  app:\n    image: nginx:alpine\n`,
                 settings: { env: `DSN={{ ${database}.CLOWDER_PREFIX }}\n` },

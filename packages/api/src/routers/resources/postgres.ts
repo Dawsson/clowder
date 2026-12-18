@@ -30,7 +30,7 @@ import {
 import type { KubernetesClient } from "@clowder/kubernetes/client";
 import { manifestDatabase } from "@clowder/kubernetes/databases";
 import { podRun, type ExecResult } from "@clowder/kubernetes/exec";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { runningPod, workloadNames } from "@clowder/kubernetes/pods";
 import { eq, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -395,7 +395,7 @@ function kubernetesPostgresExec(
         if (!database) throw notDeployed();
 
         const env = await manifestPostgresEnv(db, clusterId, resource, spec);
-        const namespace = projectNamespace(resource.projectId);
+        const namespace = environmentNamespace(resource.environmentId);
 
         try {
             const pod = await runningPod(client, namespace, resource.id, workloads, database.name);
@@ -809,6 +809,7 @@ export const resourcePostgresRouter = {
                         slug: resourceSlug(name),
                         type: "compose",
                         projectId: resource.projectId,
+                        environmentId: resource.environmentId,
                         draftSpec: pgdogCompose,
                         settings: { prefixNames: true, env },
                     })

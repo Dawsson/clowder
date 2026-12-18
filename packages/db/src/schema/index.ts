@@ -178,6 +178,33 @@ export const projects = t.pgTable(
     (table) => [t.index("projects_cluster_idx").on(table.clusterId)],
 );
 
+// A project's resources are split into environments. The default one (`production`) has its
+// project's id, so its Kubernetes namespace stays `clowder-<project id>`. A trigger on `projects`
+// (migration `environments`) inserts it with every project.
+export const environments = t.pgTable(
+    "environments",
+    {
+        id: t.uuid("id").primaryKey(),
+        projectId: t
+            .uuid("project_id")
+            .notNull()
+            .references(() => projects.id, { onDelete: "cascade" }),
+        name: t.text("name").notNull(),
+        // The environment it was forked from, which Sync pulls from; null once that is deleted.
+        parentId: t.uuid("parent_id").references((): t.AnyPgColumn => environments.id, {
+            onDelete: "set null",
+        }),
+        createdAt: t
+            .timestamp("created_at", { withTimezone: true })
+            .notNull()
+            .$defaultFn(() => new Date()),
+    },
+    (table) => [
+        t.unique("environments_project_name_uidx").on(table.projectId, table.name),
+        t.index("environments_parent_idx").on(table.parentId),
+    ],
+);
+
 // Railway's starred projects, per user.
 export const projectFavorites = t.pgTable(
     "project_favorites",
@@ -292,6 +319,10 @@ export const resourceGroups = t.pgTable(
             .uuid("project_id")
             .notNull()
             .references(() => projects.id, { onDelete: "cascade" }),
+        environmentId: t
+            .uuid("environment_id")
+            .notNull()
+            .references(() => environments.id, { onDelete: "cascade" }),
         name: t.text("name").notNull(),
         icon: t.text("icon"),
         createdAt: t
@@ -299,7 +330,10 @@ export const resourceGroups = t.pgTable(
             .notNull()
             .$defaultFn(() => new Date()),
     },
-    (table) => [t.index("resource_groups_project_idx").on(table.projectId)],
+    (table) => [
+        t.index("resource_groups_project_idx").on(table.projectId),
+        t.index("resource_groups_environment_idx").on(table.environmentId),
+    ],
 );
 
 export const resources = t.pgTable(
@@ -333,6 +367,14 @@ export const resources = t.pgTable(
             .uuid("project_id")
             .notNull()
             .references(() => projects.id, { onDelete: "cascade" }),
+        // Always an environment of the same project.
+        environmentId: t
+            .uuid("environment_id")
+            .notNull()
+            .references(() => environments.id, { onDelete: "cascade" }),
+        // The resource it was forked from in the parent environment, which Sync updates it from.
+        // No foreign key: once that one is deleted, Sync stages this one's deletion.
+        forkedFromId: t.uuid("forked_from_id"),
         // Always a group of the same project; the API checks it on every write.
         groupId: t.uuid("group_id").references(() => resourceGroups.id, { onDelete: "set null" }),
         createdAt: t
@@ -347,6 +389,7 @@ export const resources = t.pgTable(
     },
     (table) => [
         t.index("resources_project_idx").on(table.projectId),
+        t.index("resources_environment_idx").on(table.environmentId),
         t.index("resources_group_idx").on(table.groupId),
         t.index("resources_git_connection_idx").on(table.gitConnectionId),
         t.uniqueIndex("resources_slug_idx").on(table.slug),

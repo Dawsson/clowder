@@ -239,7 +239,13 @@ describe("public API v1 (PostgreSQL)", () => {
             // What deleting a resource leaves: a volume card in its project.
             await db
                 .insert(resources)
-                .values({ id: card, projectId: project.body.id, type: "volume", name: "data" });
+                .values({
+                    id: card,
+                    projectId: project.body.id,
+                    environmentId: project.body.id,
+                    type: "volume",
+                    name: "data",
+                });
             await db.insert(volumes).values({
                 id: randomUUID(),
                 clusterId: sidecarClusterId,
@@ -253,6 +259,7 @@ describe("public API v1 (PostgreSQL)", () => {
                 .values({
                     id: randomUUID(),
                     projectId: project.body.id,
+                    environmentId: project.body.id,
                     type: "compose",
                     name: "db",
                     spec: "services:\n  db:\n    image: postgres\nvolumes:\n  pgdata: {}\n",
@@ -304,6 +311,7 @@ describe("public API v1 (PostgreSQL)", () => {
             {
                 id: gitResourceId,
                 projectId,
+                environmentId: projectId,
                 name: "from-git",
                 draftSpec: "services: {}\n",
                 gitConnectionId: connectionId,
@@ -319,7 +327,14 @@ describe("public API v1 (PostgreSQL)", () => {
                     watchPath: ".",
                 },
             },
-            { id: manifestsId, projectId, name: "k8s", type: "manifests", draftSpec: "" },
+            {
+                id: manifestsId,
+                projectId,
+                environmentId: projectId,
+                name: "k8s",
+                type: "manifests",
+                draftSpec: "",
+            },
         ]);
 
         expect(
@@ -383,6 +398,7 @@ describe("public API v1 (PostgreSQL)", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "overridden",
             draftSpec: spec,
             gitConnectionId: connectionId,
@@ -429,7 +445,14 @@ describe("public API v1 (PostgreSQL)", () => {
         await db.insert(projects).values({ id: projectId, clusterId, name: "Kube" });
         await db
             .insert(resources)
-            .values({ id: resourceId, projectId, name: "api", type: "manifests", draftSpec });
+            .values({
+                id: resourceId,
+                projectId,
+                environmentId: projectId,
+                name: "api",
+                type: "manifests",
+                draftSpec,
+            });
 
         expect((await request(owner, "GET", `/resources/${resourceId}`)).body).toMatchObject({
             builtins: {},
@@ -450,6 +473,7 @@ describe("public API v1 (PostgreSQL)", () => {
             .values({
                 id: resourceId,
                 projectId,
+                environmentId: projectId,
                 name: "api",
                 type: "compose",
                 spec,
@@ -487,6 +511,7 @@ describe("public API v1 (PostgreSQL)", () => {
             {
                 id: domainsId,
                 projectId,
+                environmentId: projectId,
                 name: "domains",
                 type: "compose",
                 draftSpec: "services:\n  dns:\n    image: nginx\n",
@@ -495,6 +520,7 @@ describe("public API v1 (PostgreSQL)", () => {
             {
                 id: webId,
                 projectId,
+                environmentId: projectId,
                 name: "web",
                 type: "compose",
                 draftSpec:
@@ -516,6 +542,7 @@ describe("public API v1 (PostgreSQL)", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "app",
             draftSpec: "services:\n  app:\n    image: nginx\n",
             settings: { env: "# keep me\nKEEP='a$b'\nspring.datasource.url=jdbc\nDROP=1\n" },

@@ -5,7 +5,7 @@ import { kubernetesCredentials } from "@clowder/db/clusters";
 import { clusters, kubernetesClusters, projects, resources } from "@clowder/db/schema/index";
 import { kubernetesClient } from "@clowder/kubernetes/client";
 import { podShell } from "@clowder/kubernetes/exec";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { runningPod, workloadNames } from "@clowder/kubernetes/pods";
 import { hasSidecar, openTerminal } from "@clowder/uncloud";
 import { prefixName } from "@clowder/uncloud/compose";
@@ -161,7 +161,7 @@ async function workloadShell(
         });
 
     const client = kubernetesClient(credentials);
-    const namespace = projectNamespace(resource.projectId);
+    const namespace = environmentNamespace(resource.environmentId);
 
     const pod = await runningPod(client, namespace, resource.id, workloads, workload).catch(
         (error: Error) => {

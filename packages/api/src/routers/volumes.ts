@@ -17,7 +17,7 @@ import {
     storageClasses,
 } from "@clowder/kubernetes/claims";
 import { kubernetesClient } from "@clowder/kubernetes/client";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { UcApiError, unwrap, type SidecarColumns } from "@clowder/uncloud";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import * as v from "valibot";
@@ -86,7 +86,7 @@ async function deleteKubernetesClaim(
     const others = await db
         .select({
             name: resources.name,
-            projectId: resources.projectId,
+            environmentId: resources.environmentId,
             spec: resources.spec,
             draftSpec: resources.draftSpec,
         })
@@ -96,7 +96,7 @@ async function deleteKubernetesClaim(
 
     const named = others.find(
         (other) =>
-            projectNamespace(other.projectId) === namespace &&
+            environmentNamespace(other.environmentId) === namespace &&
             [other.spec, other.draftSpec].some((spec) => spec && manifestsUseClaim(spec, claim)),
     );
 

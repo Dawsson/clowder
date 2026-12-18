@@ -135,10 +135,12 @@ export const buildersRouter = {
                 if (!cluster) throw new ORPCError("NOT_FOUND", { message: "Cluster not found." });
 
                 const resourceId = randomUUID();
+                const projectId = await ensureInternalProject(tx, cluster);
 
                 await tx.insert(resources).values({
                     id: resourceId,
-                    projectId: await ensureInternalProject(tx, cluster),
+                    projectId,
+                    environmentId: projectId,
                     name: input.name,
                     slug: resourceSlug(input.name),
                     type: "compose",

@@ -95,7 +95,7 @@ describe("buildProjectGraph", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services:\n  api:\n    image: api\n",
@@ -107,7 +107,7 @@ describe("buildProjectGraph", () => {
                 {
                     id: db,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: null,
@@ -130,7 +130,7 @@ describe("buildProjectGraph", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: null,
@@ -140,7 +140,7 @@ describe("buildProjectGraph", () => {
                 {
                     id: db,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services: [",
@@ -166,7 +166,7 @@ describe("buildProjectGraph", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: { env: "", prefix: "" },
                     attempted: { spec, env: "", prefix: "", failed: false },
                     spec,
@@ -205,7 +205,7 @@ describe("buildProjectGraph logos", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services:\n  db:\n    image: mariadb\n  seafile:\n    image: ${IMAGE:-seafileltd/seafile-pro-mc:13.0-latest}\n",
@@ -231,7 +231,7 @@ describe("buildProjectGraph domains", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services:\n  web:\n    image: nginx\n    x-ports:\n      - app.example.com:80/https\n      - 5432:5432/tcp@host\n  db:\n    image: postgres\n",
@@ -254,7 +254,7 @@ describe("buildProjectGraph domains", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services:\n  web:\n    image: nginx\n    x-ports:\n      - 80/https\n",
@@ -275,7 +275,7 @@ describe("buildProjectGraph domains", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services:\n  web:\n    image: nginx\n    x-ports:\n      - ${HOST}:3000/https\n",
@@ -296,7 +296,7 @@ describe("buildProjectGraph domains", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: 'services:\n  web:\n    image: nginx\n    x-caddy: |\n      ${HOST:?Variable is not set} {\n        handle_path /api/* {\n          reverse_proxy {{upstreams "api" 80}}\n        }\n        reverse_proxy {{upstreams 80}}\n      }\n',
@@ -318,7 +318,7 @@ describe("buildProjectGraph domains", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: 'services:\n  db:\n    image: mariadb\n    volumes:\n      - "${DB_VOLUME:-/opt/db}:/var/lib/mysql"\nvolumes:\n  db-data: {}\n',
@@ -349,7 +349,7 @@ describe("buildProjectGraph staged edits", () => {
                 {
                     id: api,
                     slug: "graph-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     deployed: null,
                     attempted: null,
                     spec: "services:\n  web:\n    image: nginx\n",
@@ -374,7 +374,7 @@ describe("buildProjectGraph staged edits", () => {
         const deployedRow = (env: string, overrides: Partial<GraphResourceInput> = {}) => ({
             id: api,
             slug: "api-k3f9x2",
-            projectId: project,
+            environmentId: project,
             spec,
             draftSpec: spec,
             settings: { env },
@@ -662,7 +662,7 @@ spec:
         const input: GraphResourceInput = {
             id: api,
             slug: "web-k3f9x2",
-            projectId: project,
+            environmentId: project,
             type: "manifests",
             deployed: null,
             attempted: null,
@@ -744,7 +744,7 @@ spec:
                 {
                     id: api,
                     slug: "web-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     type: "manifests",
                     deployed: null,
                     attempted: null,
@@ -792,7 +792,7 @@ spec:
                 {
                     id: api,
                     slug: "web-k3f9x2",
-                    projectId: project,
+                    environmentId: project,
                     type: "manifests",
                     deployed: null,
                     attempted: null,

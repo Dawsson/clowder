@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { client, orpc, queryClient } from "$lib/api/orpc";
     import ConnectionField from "$lib/components/clusters/connection-field.svelte";
     import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
@@ -35,6 +36,8 @@
         sqlQuery,
         type DatabaseInput,
     } from "./query";
+
+    const environment = useEnvironment();
 
     let { input }: { input: DatabaseInput } = $props();
 
@@ -145,13 +148,19 @@
     // Both are already cached by the canvas around this panel.
     const graph = createQuery(() =>
         orpc.resources.getProjectGraph.queryOptions({
-            input: { projectId: input.projectId },
+            input: {
+                projectId: input.projectId,
+                environmentId: environment.current ?? undefined,
+            },
         }),
     );
 
     const projectResources = createQuery(() =>
         orpc.resources.listResources.queryOptions({
-            input: { projectId: input.projectId },
+            input: {
+                projectId: input.projectId,
+                environmentId: environment.current ?? undefined,
+            },
         }),
     );
 

@@ -17,7 +17,7 @@ import { kubernetesCredentials } from "@clowder/db/clusters";
 import { uncloudClient } from "../index";
 import { kubernetesClient } from "@clowder/kubernetes/client";
 import { removeFromKubernetes } from "@clowder/kubernetes/deploy";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { addVolumeCard, keepClaims } from "@clowder/db/volumes";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
@@ -196,7 +196,7 @@ async function removeKubernetesObjects(tx: Transaction, clusterId: string, remov
     return await removeFromKubernetes(
         kubernetesClient(credentials),
         removed.map((resource) => ({
-            namespace: projectNamespace(resource.projectId),
+            namespace: environmentNamespace(resource.environmentId),
             resourceId: resource.id,
         })),
         AbortSignal.timeout(60_000),
@@ -336,9 +336,8 @@ export async function removeResources(
                 await keepClaims(
                     tx,
                     clusterId,
-                    resource.projectId,
-                    resource.groupId,
-                    projectNamespace(resource.projectId),
+                    resource,
+                    environmentNamespace(resource.environmentId),
                     claims.get(resource.id) ?? [],
                 );
 
@@ -524,8 +523,7 @@ export async function removeResources(
                 .onConflictDoNothing()
                 .returning({ id: volumes.id });
 
-            if (volume)
-                await addVolumeCard(tx, resource.projectId, resource.groupId, volume.id, name);
+            if (volume) await addVolumeCard(tx, resource, volume.id, name);
         }
     }
 

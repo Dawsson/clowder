@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { syncMetricCharts } from "$lib/components/observability/chart-sync";
     import { browser } from "$app/environment";
     import { page } from "$app/state";
@@ -63,6 +64,8 @@
         parseAsStringLiteral,
         useQueryState,
     } from "nuqs-svelte";
+
+    const environment = useEnvironment();
 
     const names = [
         "serviceCpu",
@@ -134,7 +137,10 @@
 
     const graph = createQuery(() =>
         orpc.resources.getProjectGraph.queryOptions({
-            input: { projectId },
+            input: {
+                projectId,
+                environmentId: environment.current ?? undefined,
+            },
             enabled: browser && projectId.length > 0,
         }),
     );

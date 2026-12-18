@@ -64,7 +64,14 @@ spec:
 
         const [row] = await db
             .insert(resources)
-            .values({ id, projectId: project, name: "web", type, draftSpec: spec(id) })
+            .values({
+                id,
+                projectId: project,
+                environmentId: project,
+                name: "web",
+                type,
+                draftSpec: spec(id),
+            })
             .returning();
 
         return row!;

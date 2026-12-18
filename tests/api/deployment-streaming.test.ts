@@ -70,7 +70,9 @@ describe("deployment streaming (PostgreSQL LISTEN/NOTIFY)", () => {
         });
         const projectId = randomUUID();
         await db.insert(projects).values({ id: projectId, clusterId, name: "Project" });
-        await db.insert(resources).values({ id: resourceId, projectId, name: "Resource" });
+        await db
+            .insert(resources)
+            .values({ id: resourceId, projectId, environmentId: projectId, name: "Resource" });
     }, 30_000);
 
     afterEach(() => {

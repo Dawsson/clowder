@@ -4,7 +4,7 @@ import {
     ManifestError,
     parseManifests,
     prepareObjects,
-    projectNamespace,
+    environmentNamespace,
     stopBlocker,
     type KubernetesObject,
 } from "../../packages/kubernetes/src/manifests";
@@ -138,7 +138,7 @@ describe("parseManifests", () => {
 });
 
 describe("prepareObjects", () => {
-    const namespace = projectNamespace("0B8F3E5C-1D2A-4F6B-9C7D-8E9F0A1B2C3D");
+    const namespace = environmentNamespace("0B8F3E5C-1D2A-4F6B-9C7D-8E9F0A1B2C3D");
 
     it("puts objects in the project's namespace and labels them and their pods", () => {
         const [prepared] = prepareObjects(parseManifests(deployment), namespace, "resource-1");

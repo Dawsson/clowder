@@ -45,7 +45,7 @@ describe("rename to Clowder", () => {
             [projectId, clusterId],
         );
         await db.$client.query(
-            "INSERT INTO resources (id, name, slug, project_id, created_at, updated_at) VALUES ($1, 'R', 'r-slug', $2, now(), now())",
+            "INSERT INTO resources (id, name, slug, project_id, environment_id, created_at, updated_at) VALUES ($1, 'R', 'r-slug', $2, $2, now(), now())",
             [resourceId, projectId],
         );
     }, 30_000);

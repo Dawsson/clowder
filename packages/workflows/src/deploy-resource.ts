@@ -17,7 +17,7 @@ import { deployToUncloud } from "@clowder/uncloud/deploy";
 import { dropClaimCards, keepClaims } from "@clowder/db/volumes";
 import { kubernetesClient } from "@clowder/kubernetes/client";
 import { deployToKubernetes } from "@clowder/kubernetes/deploy";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { YAMLParseError } from "yaml";
 import {
     referencedResourceIds,
@@ -127,9 +127,12 @@ export async function deployResource(
 
             const {
                 rows: [identity],
-            } = await db.$client.query<ResourceIdentity>(
+            } = await db.$client.query<
+                ResourceIdentity & { environmentId: string; groupId: string | null }
+            >(
                 `SELECT r.id AS "resourceId", r.name AS "resourceName",
-                        p.id AS "projectId", p.name AS "projectName"
+                        p.id AS "projectId", p.name AS "projectName",
+                        r.environment_id AS "environmentId", r.group_id AS "groupId"
                  FROM resources r JOIN projects p ON p.id = r.project_id
                  WHERE r.id = $1`,
                 [resourceId],
@@ -204,7 +207,7 @@ export async function deployResource(
                         throw new DeploymentError(error.message);
                     }
 
-                    const namespace = projectNamespace(identity.projectId);
+                    const namespace = environmentNamespace(identity.environmentId);
 
                     const defined = await deployToKubernetes(
                         attempt,
@@ -220,15 +223,18 @@ export async function deployResource(
                                 step = "Keeping the volumes the manifests dropped.";
                                 await db.transaction(async (tx) => {
                                     const owner = await tx.query.resources.findFirst({
-                                        columns: { groupId: true },
+                                        columns: {
+                                            projectId: true,
+                                            environmentId: true,
+                                            groupId: true,
+                                        },
                                         where: { id: resourceId },
                                     });
 
                                     await keepClaims(
                                         tx,
                                         deployment.clusterId,
-                                        identity.projectId,
-                                        owner?.groupId ?? null,
+                                        owner ?? identity,
                                         namespace,
                                         claims,
                                     );

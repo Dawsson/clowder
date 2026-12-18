@@ -130,6 +130,7 @@ describe("addConnectionPooler", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Postgres",
             type: "database",
             settings: {

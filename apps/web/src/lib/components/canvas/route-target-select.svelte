@@ -1,5 +1,6 @@
 <!-- Where a new domain's route goes: a Gateway when one takes the project's routes, else an IngressClass. -->
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { orpc } from "$lib/api/orpc";
     import { Field } from "$lib/components/ui/field";
     import { Label } from "$lib/components/ui/label";
@@ -18,6 +19,8 @@
         newRouteKind,
         type RouteKind,
     } from "./panel/manifest-edits";
+
+    const environment = useEnvironment();
 
     let {
         id,
@@ -48,7 +51,11 @@
 
     const gateways = createQuery(() =>
         orpc.cluster.listGateways.queryOptions({
-            input: { clusterId: cluster.id, projectId },
+            input: {
+                clusterId: cluster.id,
+                projectId,
+                environmentId: environment.current ?? undefined,
+            },
             enabled: gatewaysOn,
         }),
     );

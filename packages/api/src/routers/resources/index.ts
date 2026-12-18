@@ -6,6 +6,7 @@ import {
     clusterMonitoring,
     clusters,
     deployments,
+    projects,
     resources,
     resourceDeploymentInputs,
     s3Buckets,
@@ -35,7 +36,7 @@ import {
 } from "../..";
 import {
     parseManifests,
-    projectNamespace,
+    environmentNamespace,
     stopBlocker,
     type KubernetesObject,
 } from "@clowder/kubernetes/manifests";
@@ -45,6 +46,8 @@ import { formatComposeFile, resourceComposePrefix, resourceEnv } from "@clowder/
 import { composeResourceTypes } from "../../databases";
 import { imageKey } from "../../image-reference";
 import { registryImageSize } from "../../registry";
+import { environmentIdInput } from "../../environments";
+import { assertPrefixFree } from "../environments";
 import { lockedComposeResource, resourceEditInput, resourceGitRouter } from "./git";
 import { resourceDiscardRouter } from "./discard";
 import { resourceMetricsRouter } from "./metrics";
@@ -273,27 +276,36 @@ export const resourcesRouter = {
                     });
             }
 
-            const [resource] = await db
-                .update(resources)
-                .set({
-                    settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('prefixNames', ${input.prefixNames}::boolean)`,
-                })
-                .where(
-                    and(
-                        eq(resources.id, input.resourceId),
-                        eq(resources.projectId, input.projectId),
-                        inArray(resources.type, composeResourceTypes),
-                        sql`${resources.projectId} in (${organizationProject(db, organizationId, input.projectId)})`,
-                        editableResource,
-                    ),
-                )
-                .returning();
+            return db.transaction(async (tx) => {
+                const [resource] = await tx
+                    .update(resources)
+                    .set({
+                        settings: sql`coalesce(${resources.settings}, '{}'::jsonb) || jsonb_build_object('prefixNames', ${input.prefixNames}::boolean)`,
+                    })
+                    .where(
+                        and(
+                            eq(resources.id, input.resourceId),
+                            eq(resources.projectId, input.projectId),
+                            inArray(resources.type, composeResourceTypes),
+                            sql`${resources.projectId} in (${organizationProject(tx, organizationId, input.projectId)})`,
+                            editableResource,
+                        ),
+                    )
+                    .returning();
 
-            if (!resource) {
-                throw new ORPCError("NOT_FOUND", { message: "Compose resource not found." });
-            }
+                if (!resource) {
+                    throw new ORPCError("NOT_FOUND", { message: "Compose resource not found." });
+                }
 
-            return resource;
+                const [project] = await tx
+                    .select({ clusterId: projects.clusterId })
+                    .from(projects)
+                    .where(eq(projects.id, resource.projectId));
+
+                await assertPrefixFree(tx, project!.clusterId, resource);
+
+                return resource;
+            });
         }),
 
     /** Picks the builder for the resource's images; null goes back to the cluster's default. */
@@ -381,7 +393,12 @@ export const resourcesRouter = {
         }),
 
     listResources: organizationProcedure
-        .input(v.object({ projectId: v.pipe(v.string(), v.uuid()) }))
+        .input(
+            v.object({
+                projectId: v.pipe(v.string(), v.uuid()),
+                environmentId: environmentIdInput,
+            }),
+        )
         .handler(async ({ context: { db, organizationId }, input }) => {
             await assertProjectVisible(db, organizationId, input.projectId);
 
@@ -417,6 +434,7 @@ export const resourcesRouter = {
                     type: resources.type,
                     engine: sql<string | null>`${resources.settings}->>'engine'`,
                     projectId: resources.projectId,
+                    environmentId: resources.environmentId,
                     groupId: resources.groupId,
                     gitBranch: sql<string | null>`${resources.gitSource}->>'branch'`,
                     // Null with a branch is a public repository, which never takes commits.
@@ -438,7 +456,12 @@ export const resourcesRouter = {
                 .leftJoin(latest, eq(latest.resourceId, resources.id))
                 .leftJoin(s3Buckets, eq(s3Buckets.resourceId, resources.id))
                 .leftJoin(sandboxes, eq(sandboxes.resourceId, resources.id))
-                .where(eq(resources.projectId, input.projectId))
+                .where(
+                    and(
+                        eq(resources.projectId, input.projectId),
+                        eq(resources.environmentId, input.environmentId ?? input.projectId),
+                    ),
+                )
                 .orderBy(asc(resources.createdAt));
         }),
 
@@ -536,7 +559,7 @@ export const resourcesRouter = {
 
                 const containers = await runtimeContainers(
                     target.kubernetes,
-                    projectNamespace(resource.projectId),
+                    environmentNamespace(resource.environmentId),
                     [{ id: resource.id, objects }],
                 ).catch(unreachableCluster);
 
@@ -615,6 +638,8 @@ export const resourcesRouter = {
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),
                 projectId: v.pipe(v.string(), v.uuid()),
+                // Production, which has the project's id, when left out.
+                environmentId: environmentIdInput,
             }),
         )
         .use(clusterMiddleware)
@@ -631,6 +656,7 @@ export const resourcesRouter = {
                     .where(
                         and(
                             eq(resources.projectId, input.projectId),
+                            eq(resources.environmentId, input.environmentId ?? input.projectId),
                             eq(resources.type, "manifests"),
                         ),
                     );
@@ -644,7 +670,7 @@ export const resourcesRouter = {
 
                 const containers = await runtimeContainers(
                     target.kubernetes,
-                    projectNamespace(input.projectId),
+                    environmentNamespace(input.environmentId ?? input.projectId),
                     list.map((resource) => {
                         try {
                             return {
@@ -668,6 +694,7 @@ export const resourcesRouter = {
                 .where(
                     and(
                         eq(resources.projectId, input.projectId),
+                        eq(resources.environmentId, input.environmentId ?? input.projectId),
                         inArray(resources.type, composeResourceTypes),
                     ),
                 );
@@ -755,7 +782,7 @@ export const resourcesRouter = {
 
                 await setWorkloadsRunning(
                     target.kubernetes,
-                    projectNamespace(resource.projectId),
+                    environmentNamespace(resource.environmentId),
                     objects,
                     input.running,
                 ).catch(unreachableCluster);

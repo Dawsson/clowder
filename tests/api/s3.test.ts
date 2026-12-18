@@ -783,7 +783,13 @@ describe("S3 connections and buckets API", () => {
             .values({ ...connection, id: connectionId, organizationId, name: "Doomed" });
         await db
             .insert(resources)
-            .values({ id: resourceId, name: "Doomed", type: "bucket", projectId: doomedProject });
+            .values({
+                id: resourceId,
+                name: "Doomed",
+                type: "bucket",
+                projectId: doomedProject,
+                environmentId: doomedProject,
+            });
         await db.insert(s3Buckets).values({
             resourceId,
             connectionId,

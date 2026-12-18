@@ -26,6 +26,7 @@ import * as v from "valibot";
 import { organizationProcedure, uncloudMiddleware } from "..";
 import { parseImageReference } from "../image-reference";
 import { pinImageDigest } from "../registry";
+import { environmentIdInput, projectEnvironment } from "../environments";
 import { editableProject } from "./resources/access";
 
 const id = v.pipe(v.string(), v.uuid());
@@ -335,6 +336,7 @@ export const sandboxesRouter = {
             v.pipe(
                 v.object({
                     projectId: id,
+                    environmentId: environmentIdInput,
                     slug,
                     clusterId: id,
                     machine: v.optional(
@@ -358,6 +360,8 @@ export const sandboxesRouter = {
             const [project] = await editableProject(db, organizationId, input.projectId);
 
             if (!project) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
+
+            const environmentId = await projectEnvironment(db, project.id, input.environmentId);
 
             const chosen =
                 input.imageId === BUILT_IN_IMAGE.id
@@ -417,6 +421,7 @@ export const sandboxesRouter = {
                             slug: resourceSlug(input.slug),
                             type: "sandbox",
                             projectId: project.id,
+                            environmentId,
                         });
 
                         // Losing a race for the slug, port or volume inserts nothing.

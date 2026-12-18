@@ -345,6 +345,7 @@ async function seed(db: ReturnType<typeof createDb>, organizationId: string, sid
         {
             id: ids.api,
             projectId: ids.shop,
+            environmentId: ids.shop,
             name: "api",
             draftSpec: apiSpec,
             settings: { env: "PORT=3000" },
@@ -353,6 +354,7 @@ async function seed(db: ReturnType<typeof createDb>, organizationId: string, sid
         {
             id: ids.postgres,
             projectId: ids.shop,
+            environmentId: ids.shop,
             name: "postgres",
             draftSpec: "services:\n  db:\n    image: postgres:18\n",
             settings: { env: postgresEnv },
@@ -361,6 +363,7 @@ async function seed(db: ReturnType<typeof createDb>, organizationId: string, sid
         {
             id: ids.worker,
             projectId: ids.jobs,
+            environmentId: ids.jobs,
             name: "worker",
             draftSpec: "services:\n  jobs:\n    image: busybox\n",
             settings: { env: "QUEUE=jobs\n" },
@@ -369,6 +372,7 @@ async function seed(db: ReturnType<typeof createDb>, organizationId: string, sid
         {
             id: ids.elsewhereResource,
             projectId: ids.elsewhere,
+            environmentId: ids.elsewhere,
             name: "elsewhere",
             draftSpec: app,
             settings: { env: "SECRET=x\n" },
@@ -377,6 +381,7 @@ async function seed(db: ReturnType<typeof createDb>, organizationId: string, sid
         {
             id: ids.monitoring,
             projectId: ids.internal,
+            environmentId: ids.internal,
             name: "monitoring",
             draftSpec: app,
             settings: { env: "SECRET=x\n" },
@@ -385,6 +390,7 @@ async function seed(db: ReturnType<typeof createDb>, organizationId: string, sid
         {
             id: ids.solo,
             projectId: ids.lonely,
+            environmentId: ids.lonely,
             name: "solo",
             draftSpec: app,
             settings: { env: "A=1\n" },

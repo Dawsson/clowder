@@ -134,7 +134,13 @@ describe("sandbox deployments", () => {
             .values({ id: volumeId, clusterId, name: `sandbox-s-${id.slice(0, 8)}-data` });
         await db
             .insert(resources)
-            .values({ id, name: `s-${id.slice(0, 8)}`, type: "sandbox", projectId });
+            .values({
+                id,
+                name: `s-${id.slice(0, 8)}`,
+                type: "sandbox",
+                projectId,
+                environmentId: projectId,
+            });
         await db.insert(sandboxes).values({
             resourceId: id,
             organizationId,
@@ -428,7 +434,9 @@ describe("sandbox deployments", () => {
     async function volumeCard(name: string) {
         const resourceId = randomUUID();
 
-        await db.insert(resources).values({ id: resourceId, name, type: "volume", projectId });
+        await db
+            .insert(resources)
+            .values({ id: resourceId, name, type: "volume", projectId, environmentId: projectId });
         await db.insert(volumes).values({ id: randomUUID(), clusterId, name, resourceId });
 
         return resourceId;
@@ -477,7 +485,16 @@ describe("sandbox deployments", () => {
             "  moved: {}",
         ].join("\n");
 
-        await db.insert(resources).values({ id, name: "web", type: "compose", projectId, spec });
+        await db
+            .insert(resources)
+            .values({
+                id,
+                name: "web",
+                type: "compose",
+                projectId,
+                environmentId: projectId,
+                spec,
+            });
         await db.insert(deployments).values({
             id,
             jobId: id,
@@ -495,6 +512,7 @@ describe("sandbox deployments", () => {
             name: "worker",
             type: "compose",
             projectId,
+            environmentId: projectId,
             draftSpec: "services: {}\nvolumes:\n  moved:\n    name: app-moved\n",
         });
         missingVolumes = new Set(["app-never"]);
@@ -546,7 +564,9 @@ describe("sandbox deployments", () => {
     it("removes the services of every failed deploy, before or after the last ready one", async () => {
         const id = randomUUID();
 
-        await db.insert(resources).values({ id, name: "fail", type: "compose", projectId });
+        await db
+            .insert(resources)
+            .values({ id, name: "fail", type: "compose", projectId, environmentId: projectId });
         // A later ready deploy only removes what the previous ready snapshot listed, so `old` stays.
         await attempt(id, "failed", "services:\n  old:\n    image: nginx\n");
         await attempt(id, "ready", "services:\n  web:\n    image: nginx\n");
@@ -565,8 +585,8 @@ describe("sandbox deployments", () => {
         const failed = randomUUID();
 
         await db.insert(resources).values([
-            { id: owner, name: "owner", type: "compose", projectId },
-            { id: failed, name: "failed", type: "compose", projectId },
+            { id: owner, name: "owner", type: "compose", projectId, environmentId: projectId },
+            { id: failed, name: "failed", type: "compose", projectId, environmentId: projectId },
         ]);
         await attempt(owner, "ready", "services:\n  shared:\n    image: nginx\n", "");
         // The service moved to `failed`, whose deploy updated it in place, then failed.
@@ -588,7 +608,13 @@ describe("sandbox deployments", () => {
             .values({ id: internalProject, name: "Internal", clusterId, isInternal: true });
         await db
             .insert(resources)
-            .values({ id: caddy, name: "caddy", type: "compose", projectId: internalProject });
+            .values({
+                id: caddy,
+                name: "caddy",
+                type: "compose",
+                projectId: internalProject,
+                environmentId: internalProject,
+            });
 
         const reserved = await clusterReservedServices(db, clusterId, caddy);
 
@@ -615,6 +641,7 @@ describe("sandbox deployments", () => {
             name: "taken",
             type: "compose",
             projectId,
+            environmentId: projectId,
             spec,
             settings: { prefixNames: false },
         });
@@ -648,6 +675,7 @@ describe("sandbox deployments", () => {
             name: "left-data",
             type: "volume",
             projectId: otherProject,
+            environmentId: otherProject,
         });
         await db
             .insert(volumes)

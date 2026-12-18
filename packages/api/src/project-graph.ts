@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { internalHostname, resourceComposePrefix, resourceEnv } from "@clowder/uncloud/compose";
 import { composeConfigs, type GraphConfig } from "@clowder/uncloud/compose-configs";
 import { NAMED_VOLUME, volumeMounts } from "@clowder/uncloud/compose-volumes";
-import { projectNamespace, WORKLOAD_KINDS } from "@clowder/kubernetes/manifests";
+import { environmentNamespace, WORKLOAD_KINDS } from "@clowder/kubernetes/manifests";
 import { manifestVolumes } from "@clowder/kubernetes/documents";
 import { manifestServices } from "@clowder/kubernetes/services";
 import type { Template } from "./templates";
@@ -106,7 +106,7 @@ export type GraphService = {
 export type GraphResourceInput = {
     id: string;
     slug: string;
-    projectId: string;
+    environmentId: string;
     /** "manifests" for Kubernetes resources; anything else is Compose. */
     type?: string | null;
     spec: string | null;
@@ -382,7 +382,7 @@ export function buildProjectGraph(
         if (compose && row.type === "manifests") {
             try {
                 volumes = manifestGraphVolumes(compose);
-                services = manifestServices(compose, projectNamespace(row.projectId)).map(
+                services = manifestServices(compose, environmentNamespace(row.environmentId)).map(
                     (service) => ({
                         ...service,
                         isNew: deployed !== undefined && !deployed.has(service.name),

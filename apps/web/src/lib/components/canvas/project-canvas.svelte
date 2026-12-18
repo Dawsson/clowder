@@ -319,7 +319,13 @@
     function cachedContainers(resourceId: string) {
         return queryClient.getQueryData(
             orpc.resources.getProjectContainers.queryKey({
-                input: { clusterId, projectId },
+                input: {
+                    clusterId,
+                    projectId,
+                    environmentId:
+                        resources.find(({ id }) => id === resourceId)
+                            ?.environmentId ?? projectId,
+                },
             }),
         )?.[resourceId];
     }

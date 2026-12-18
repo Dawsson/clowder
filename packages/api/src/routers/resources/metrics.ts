@@ -132,6 +132,7 @@ export const resourceMetricsRouter = {
                         slug: resourceSlug(name),
                         type: "compose",
                         projectId: resource.projectId,
+                        environmentId: resource.environmentId,
                         draftSpec: exporter.compose,
                         settings: { prefixNames: true, env: exporter.env },
                     })

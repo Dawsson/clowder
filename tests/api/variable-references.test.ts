@@ -102,6 +102,7 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: apiId,
                 projectId,
+                environmentId: projectId,
                 name: "api",
                 draftSpec: spec,
                 createdAt: new Date("2020-01-01"),
@@ -109,6 +110,7 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: postgresId,
                 projectId,
+                environmentId: projectId,
                 name: "postgres",
                 draftSpec: postgresSpec,
                 settings: { env: `POSTGRES_USER=shop\nPOSTGRES_PASSWORD=${canary}\n` },
@@ -117,6 +119,7 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: workerId,
                 projectId: siblingProjectId,
+                environmentId: siblingProjectId,
                 name: "worker",
                 draftSpec: "services:\n  jobs:\n    image: worker\n",
                 settings: secret,
@@ -124,6 +127,7 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: brokenId,
                 projectId,
+                environmentId: projectId,
                 name: "broken",
                 draftSpec: "services: [",
                 settings: secret,
@@ -132,6 +136,7 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: elsewhereId,
                 projectId: otherProjectId,
+                environmentId: otherProjectId,
                 name: "elsewhere",
                 draftSpec: postgresSpec,
                 settings: secret,
@@ -139,6 +144,7 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: internalId,
                 projectId: internalProjectId,
+                environmentId: internalProjectId,
                 name: "monitoring",
                 draftSpec: postgresSpec,
                 settings: secret,
@@ -146,11 +152,19 @@ describe("variable references API (PostgreSQL)", () => {
             {
                 id: foreignId,
                 projectId: foreignProjectId,
+                environmentId: foreignProjectId,
                 name: "foreign",
                 draftSpec: postgresSpec,
                 settings: secret,
             },
-            { id: bucketId, projectId, name: "assets", type: "bucket", settings: secret },
+            {
+                id: bucketId,
+                projectId,
+                environmentId: projectId,
+                name: "assets",
+                type: "bucket",
+                settings: secret,
+            },
         ]);
     }, 30_000);
 
@@ -383,6 +397,7 @@ describe("variable references API (PostgreSQL)", () => {
             await db.insert(resources).values({
                 id: databaseId,
                 projectId,
+                environmentId: projectId,
                 name: "db",
                 slug: "db-k3f9x2",
                 type: "database",
@@ -409,6 +424,7 @@ describe("variable references API (PostgreSQL)", () => {
             await db.insert(resources).values({
                 id: databaseId,
                 projectId,
+                environmentId: projectId,
                 name: "db",
                 slug: "db-p7d2m4",
                 type: "database",

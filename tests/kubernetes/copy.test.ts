@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { renameObjects, retargetNamespace } from "../../packages/kubernetes/src/copy";
+import {
+    keepEnvValues,
+    renameObjects,
+    retargetNamespace,
+} from "../../packages/kubernetes/src/copy";
 import { manifestDatabase, withExternalService } from "../../packages/kubernetes/src/databases";
 import { ManifestError, parseManifests } from "../../packages/kubernetes/src/manifests";
 
@@ -387,5 +391,36 @@ subjects:
 
     it("refuses manifests Clowder can't deploy", () => {
         expect(() => renameObjects("kind: Service\n", "copy", "clowder-p")).toThrow(ManifestError);
+    });
+});
+
+describe("keepEnvValues", () => {
+    const deployment = (env: string) =>
+        `apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: web\nspec:\n  selector:\n    matchLabels:\n      app: web\n  template:\n    metadata:\n      labels:\n        app: web\n    spec:\n      containers:\n        - name: web\n          image: web:2\n          env:\n${env}`;
+
+    it("keeps the fork's values and takes the parent's new entries", () => {
+        const parent = deployment(
+            "            - name: PASSWORD\n              value: production\n            - name: NEW\n              value: '1'\n",
+        );
+
+        const fork = deployment("            - name: PASSWORD\n              value: staging\n");
+
+        const env = parseManifests(keepEnvValues(parent, fork))[0]!.spec;
+
+        expect(env).toMatchObject({
+            template: {
+                spec: {
+                    containers: [
+                        {
+                            image: "web:2",
+                            env: [
+                                { name: "PASSWORD", value: "staging" },
+                                { name: "NEW", value: "1" },
+                            ],
+                        },
+                    ],
+                },
+            },
+        });
     });
 });

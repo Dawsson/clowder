@@ -32,7 +32,7 @@ import { applyObject, ensureNamespace } from "../../packages/kubernetes/src/appl
 import {
     parseManifests,
     prepareObjects,
-    projectNamespace,
+    environmentNamespace,
     type KubernetesObject,
 } from "../../packages/kubernetes/src/manifests";
 import { podRun, podShell } from "../../packages/kubernetes/src/exec";
@@ -274,7 +274,7 @@ describe("cluster check", () => {
 
 describe("deploying manifests", () => {
     const client = () => kubernetesClient(credentials);
-    const namespace = projectNamespace(randomUUID());
+    const namespace = environmentNamespace(randomUUID());
     const resourceId = randomUUID();
     const first = [busybox("web"), service, claim].join("---\n");
 
@@ -377,7 +377,7 @@ describe("deploying manifests", () => {
     }, 180_000);
 
     it("prunes an applied object its manifest gave an owner, but not controller-made children", async () => {
-        const ownNamespace = projectNamespace(randomUUID());
+        const ownNamespace = environmentNamespace(randomUUID());
         const owner = randomUUID();
         const config = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: owner\n";
 
@@ -419,7 +419,7 @@ describe("deploying manifests", () => {
     }, 180_000);
 
     it("prunes what a failed deploy left behind, even when no manifest names its kind", async () => {
-        const ownNamespace = projectNamespace(randomUUID());
+        const ownNamespace = environmentNamespace(randomUUID());
         const owner = randomUUID();
         const settings = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: settings\n";
 
@@ -499,14 +499,14 @@ describe("deploying manifests", () => {
         const { attempt: deploy } = attempt(broken, randomUUID());
 
         await expect(
-            deployToKubernetes(deploy, client(), projectNamespace(randomUUID())),
+            deployToKubernetes(deploy, client(), environmentNamespace(randomUUID())),
         ).rejects.toThrow(
             /Deployment\/broken didn't roll out: broken-.*(ErrImagePull|ImagePullBackOff)/u,
         );
     }, 120_000);
 
     it("takes over replicas left out of a deployed workload without restarting its pods", async () => {
-        const ownNamespace = projectNamespace(randomUUID());
+        const ownNamespace = environmentNamespace(randomUUID());
         const owner = randomUUID();
 
         const deployments = {
@@ -561,7 +561,7 @@ describe("deploying manifests", () => {
     }, 180_000);
 
     it("redeploys a StatefulSet applied with unlabelled claim templates, and labels its claims", async () => {
-        const ownNamespace = projectNamespace(randomUUID());
+        const ownNamespace = environmentNamespace(randomUUID());
         const owner = randomUUID();
 
         const statefulSets = {
@@ -660,7 +660,7 @@ spec:
     ])(
         "reports a crash-looping %s as unhealthy, with its reason",
         async (_, manifest, status) => {
-            const ownNamespace = projectNamespace(randomUUID());
+            const ownNamespace = environmentNamespace(randomUUID());
             const owner = randomUUID();
 
             const crashing = manifest.replace(
@@ -706,7 +706,7 @@ spec:
 describe("removing a resource", () => {
     it("deletes its objects but keeps its volumes and other resources' objects", async () => {
         const client = kubernetesClient(credentials);
-        const namespace = projectNamespace(randomUUID());
+        const namespace = environmentNamespace(randomUUID());
         const removed = randomUUID();
         const kept = randomUUID();
 
@@ -913,7 +913,14 @@ describe("Kubernetes clusters in the API", () => {
 
         expect(deployed[0]?.status).toBe("ready");
         expect(
-            await kubectl("-n", projectNamespace(projectId), "get", "deployments", "-o", "name"),
+            await kubectl(
+                "-n",
+                environmentNamespace(projectId),
+                "get",
+                "deployments",
+                "-o",
+                "name",
+            ),
         ).toBe("deployment.apps/web");
 
         // Deployed manifests become the resource's spec, which the canvas reads too.
@@ -965,7 +972,7 @@ describe("Kubernetes clusters in the API", () => {
         );
 
         expect(
-            await kubectl("-n", projectNamespace(projectId), "get", "services", "-o", "name"),
+            await kubectl("-n", environmentNamespace(projectId), "get", "services", "-o", "name"),
         ).toBe("");
     }, 180_000);
 
@@ -983,7 +990,7 @@ describe("Kubernetes clusters in the API", () => {
         );
 
         const projectId = project.id!;
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         const create = async (name: string, manifests: string) =>
             (await call(
@@ -1182,7 +1189,7 @@ spec:
         expect(
             await kubectl(
                 "-n",
-                projectNamespace(projectId),
+                environmentNamespace(projectId),
                 "get",
                 "pvc",
                 "-o",
@@ -1194,7 +1201,7 @@ spec:
         expect(
             await kubectl(
                 "-n",
-                projectNamespace(projectId),
+                environmentNamespace(projectId),
                 "get",
                 "pvc",
                 "data-postgres-0",
@@ -1204,7 +1211,7 @@ spec:
         ).toBe(database!.id);
 
         const input = { clusterId: cluster!.id, projectId, resourceId: database!.id };
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         const query = (sql: string) =>
             call(resourcesRouter.queryPostgres, { ...input, query: sql }, { context });
@@ -1356,7 +1363,7 @@ spec:
         );
 
         const projectId = project.id!;
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         // A Deployment `name` mounting the claim `data` at /data.
         const mounting = (name: string) =>
@@ -1504,7 +1511,7 @@ spec:
         );
 
         const projectId = project.id!;
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         const manifests = [
             `${busybox("web")}          volumeMounts: [{ name: data, mountPath: /data }]
@@ -1587,7 +1594,7 @@ spec:
         );
 
         const projectId = project.id!;
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         const manifests = `apiVersion: apps/v1
 kind: StatefulSet
@@ -1705,7 +1712,7 @@ spec:
         );
 
         const projectId = project.id!;
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         const manifests = busybox("web").replace(
             "spec:\n  selector",
@@ -1959,7 +1966,14 @@ spec:
         await vi.waitFor(
             async () =>
                 expect(
-                    await kubectl("-n", projectNamespace(projectId), "get", "pods", "-o", "name"),
+                    await kubectl(
+                        "-n",
+                        environmentNamespace(projectId),
+                        "get",
+                        "pods",
+                        "-o",
+                        "name",
+                    ),
                 ).toBe(""),
             { timeout: 60_000, interval: 1_000 },
         );
@@ -2153,7 +2167,7 @@ spec:
         );
 
         const deploying = deployResource(db, id, AbortSignal.timeout(150_000), async () => {});
-        const namespace = projectNamespace(projectId);
+        const namespace = environmentNamespace(projectId);
 
         // What a controller would write once it finds the Service missing.
         await vi.waitFor(
@@ -2318,7 +2332,7 @@ spec:
         // What Traefik writes from its LoadBalancer Service.
         await kubectl(
             "-n",
-            projectNamespace(projectId),
+            environmentNamespace(projectId),
             "patch",
             "ingress",
             "web",

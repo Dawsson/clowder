@@ -2,7 +2,7 @@ import type { Database } from "@clowder/db";
 import { kubernetesCredentials } from "@clowder/db/clusters";
 import type { resources } from "@clowder/db/schema/index";
 import { kubernetesClient, type KubernetesClient } from "@clowder/kubernetes/client";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import {
     listResourcePods,
     logWorkloadNames,
@@ -42,7 +42,7 @@ export async function kubernetesLogTarget(
 
     return {
         client: kubernetesClient(credentials),
-        namespace: projectNamespace(resource.projectId),
+        namespace: environmentNamespace(resource.environmentId),
         resource,
     };
 }
