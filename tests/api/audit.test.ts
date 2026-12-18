@@ -420,6 +420,7 @@ describe("audit log (PostgreSQL)", () => {
 
     it("ignores fields an endpoint doesn't read, so none can hide or misplace its entry", async () => {
         const guest = await signUp("guest");
+
         const invited = await post(
             "/organization/invite-member",
             { email: guest.email, role: "member", organizationId: owner.organizationId },
