@@ -1335,13 +1335,13 @@ spec:
         );
         await expect(query("SELECT 1")).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
 
-        const refused = await call(
+        const refused = call(
             terminalRouter.open,
             { projectId, resourceId: database!.id, cols: 100, rows: 30 },
             { context },
         );
 
-        await expect(refused.next()).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+        await expect(refused).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
         await db.$client.query(
             `UPDATE kubernetes_clusters SET capabilities = jsonb_set(capabilities, '{exec}', 'true')
             WHERE cluster_id = $1`,

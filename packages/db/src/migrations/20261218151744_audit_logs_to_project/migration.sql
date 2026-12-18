@@ -1,0 +1,1 @@
+CREATE INDEX "audit_logs_to_project_idx" ON "audit_logs" (lower("details"->>'toProjectId'));

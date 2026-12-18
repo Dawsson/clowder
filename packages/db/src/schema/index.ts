@@ -946,6 +946,9 @@ export const auditLogs = t.pgTable(
     (table) => [
         t.index("audit_logs_organization_idx").on(table.organizationId, table.id),
         t.index("audit_logs_project_idx").on(table.projectId, table.createdAt.desc()),
+        // What moved or was copied into a project, for its Activity panel. Not partial: Postgres
+        // keeps no usable statistics for a partial one here and scans the table instead.
+        t.index("audit_logs_to_project_idx").on(sql`lower(${table.details}->>'toProjectId')`),
         t.index("audit_logs_created_at_idx").on(table.createdAt),
         t.check(
             "audit_logs_outcome_check",
