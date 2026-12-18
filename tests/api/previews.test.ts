@@ -213,6 +213,41 @@ describe("pull request previews (PostgreSQL)", () => {
         expect(web).toMatchObject({ draftSpec: compose("main"), gitSource: { branch: "main" } });
     });
 
+    it("keeps the repository of a copy whose pinned volume it had to rename", async () => {
+        const [web] = await db.select().from(resources).where(eq(resources.id, webId));
+
+        await db.insert(resources).values({
+            id: randomUUID(),
+            projectId,
+            environmentId: projectId,
+            name: "other",
+            draftSpec: "services:\n  o:\n    image: o\nvolumes:\n  d:\n    name: production-d\n",
+            settings: { prefixNames: true },
+            gitConnectionId: connectionId,
+            gitSource: {
+                ...web!.gitSource!,
+                repositoryUrl: "https://github.com/acme/other.git",
+                autoDeploy: true,
+            },
+        });
+        await sync();
+
+        const [preview] = await previews();
+
+        const copies = await db
+            .select()
+            .from(resources)
+            .where(eq(resources.environmentId, preview!.id));
+
+        const other = copies.find((copy) => copy.name === "other");
+
+        expect(other?.draftSpec).not.toContain("production-d");
+        expect(other).toMatchObject({
+            gitConnectionId: connectionId,
+            gitSource: { repositoryUrl: "https://github.com/acme/other.git", autoDeploy: false },
+        });
+    });
+
     it("updates the comment with the URL once deployed", async () => {
         await sync();
         await db.update(deployments).set({
@@ -285,7 +320,10 @@ describe("pull request previews (PostgreSQL)", () => {
             })),
         );
         await sync();
-        await db.update(deployments).set({ status: "ready", finishedAt: new Date() });
+        // Never became healthy, but got far enough to create its volume.
+        await db
+            .update(deployments)
+            .set({ status: "failed", progress: 50, finishedAt: new Date() });
 
         const [preview] = await previews();
 

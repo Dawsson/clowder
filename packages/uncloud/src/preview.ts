@@ -1,5 +1,5 @@
-import YAML, { isMap, isNode, isScalar, isSeq } from "yaml";
-import { mergedEntries, resolvedNode, serviceVariable } from "./compose";
+import YAML, { isMap, isScalar, isSeq } from "yaml";
+import { expandAliases, serviceVariable } from "./compose";
 import { unpinVolumeNames } from "./compose-move";
 
 // The container port and protocol of an HTTP `x-ports` entry, after any hostname:
@@ -15,9 +15,12 @@ const HTTP_PORT = /(?:^|:)((?:\d+|\$\w+|\$\{\w+(?::?-\d+)?\})(?:\/https?)?)$/u;
 export function previewCompose(compose: string) {
     const unpinned = unpinVolumeNames(compose);
     const doc = YAML.parseDocument(unpinned);
-    const services = doc.errors.length ? undefined : doc.get("services", true);
 
     // Whoever deploys it reports what's wrong with it.
+    if (doc.errors.length || !expandAliases(doc)) return compose;
+
+    const services = doc.get("services", true);
+
     if (!isMap(services)) return compose;
 
     let changed = false;
@@ -25,14 +28,15 @@ export function previewCompose(compose: string) {
     for (const { key, value: service } of services.items) {
         if (!isScalar(key) || !isMap(service)) continue;
 
-        const ports = resolvedNode(doc, mergedEntries(doc, service).get("x-ports"));
+        for (const name of ["ports", "x-caddy"]) if (service.delete(name)) changed = true;
+
+        const ports = service.get("x-ports", true);
 
         if (!isSeq(ports)) continue;
 
         const published = new Set(
             ports.items.flatMap((item) => {
-                const node = isNode(item) ? resolvedNode(doc, item) : undefined;
-                const text = isScalar(node) ? String(node.value).trim() : "";
+                const text = isScalar(item) ? String(item.value).trim() : "";
 
                 return HTTP_PORT.exec(text)?.[1] ?? [];
             }),
@@ -49,19 +53,6 @@ export function previewCompose(compose: string) {
         service.set("x-ports", doc.createNode(entries));
         changed = true;
     }
-
-    // Every map, not only services, which may get these from an anchor or a `<<` merge.
-    YAML.visit(doc, {
-        Pair(_, pair) {
-            const key = isScalar(pair.key) ? pair.key.value : undefined;
-
-            if (key !== "x-caddy" && !(key === "ports" && isSeq(pair.value))) return;
-
-            changed = true;
-
-            return YAML.visit.REMOVE;
-        },
-    });
 
     return changed ? doc.toString() : unpinned;
 }

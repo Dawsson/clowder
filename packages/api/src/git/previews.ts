@@ -14,7 +14,18 @@ import {
 } from "@clowder/db/schema/index";
 import { composeConfigFiles } from "@clowder/uncloud/compose";
 import { cancelDeploymentJob, queueResourceDeployment } from "@clowder/workflows/runtime";
-import { and, asc, desc, eq, inArray, isNotNull, notExists, notInArray, sql } from "drizzle-orm";
+import {
+    and,
+    asc,
+    desc,
+    eq,
+    inArray,
+    isNotNull,
+    isNull,
+    notExists,
+    notInArray,
+    sql,
+} from "drizzle-orm";
 
 import { composeResourceTypes } from "../databases";
 import { removeAllResources } from "../environments";
@@ -56,6 +67,7 @@ type Preview = Scope & { id: string; pullRequest: EnvironmentPullRequest };
  * run that stops halfway is picked up by the next.
  */
 export async function syncPreviews(db: Database, signal: AbortSignal, connectionId?: string) {
+    const deadline = Date.now() + 2 * 60_000;
     const sources = await enabledSources(db, connectionId);
     const previews = await listPreviews(db, connectionId);
 
@@ -71,7 +83,16 @@ export async function syncPreviews(db: Database, signal: AbortSignal, connection
 
     const trigger = connectionId ? "webhook" : "poll";
 
-    for (const { organizationId, connectionId, repositoryUrl } of repositories.values()) {
+    // Shuffled, so repositories a slow host keeps from their turn get one in a later run.
+    const turns = [...repositories.values()]
+        .map((repository) => ({ repository, order: Math.random() }))
+        .toSorted((a, b) => a.order - b.order);
+
+    for (const { repository } of turns) {
+        if (Date.now() > deadline) return;
+
+        const { organizationId, connectionId, repositoryUrl } = repository;
+
         const follows = (entry: { connectionId: string; repositoryUrl: string }) =>
             entry.connectionId === connectionId && entry.repositoryUrl === repositoryUrl;
 
@@ -282,6 +303,35 @@ async function createPreview(
             { id, projectId, clusterId: source.clusterId },
             source.environmentId,
         );
+
+        // A copy whose pinned volume names were dropped loses its Git source, which protects the
+        // original's file from commits; its builds and config files still need one here.
+        const parents = await tx
+            .select()
+            .from(resources)
+            .where(
+                and(
+                    eq(resources.environmentId, source.environmentId),
+                    inArray(resources.type, composeResourceTypes),
+                    isNotNull(resources.gitSource),
+                ),
+            );
+
+        for (const { id: forkedFromId, gitSource, ...parent } of parents)
+            await tx
+                .update(resources)
+                .set({
+                    gitConnectionId: parent.gitConnectionId,
+                    gitSource: gitSource && { ...gitSource, autoDeploy: false },
+                    draftConfigFiles: parent.draftConfigFiles,
+                })
+                .where(
+                    and(
+                        eq(resources.environmentId, id),
+                        eq(resources.forkedFromId, forkedFromId),
+                        isNull(resources.gitSource),
+                    ),
+                );
 
         for (const [index, { id: forkedFromId, gitSource }] of targeted.entries()) {
             const file = files[index]!;

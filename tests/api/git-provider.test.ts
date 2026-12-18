@@ -877,6 +877,25 @@ describe("Pull requests", () => {
         ]);
     });
 
+    it("asks for the branches of one a Forgejo list leaves them out of", async () => {
+        const server = "https://git.example.com/forge";
+
+        network.reply = ({ pathname }) => {
+            const full = pull(1, ["preview"], "team/repo");
+            const { head: _head, base: _base, ...listed } = full;
+
+            if (pathname.endsWith("/pulls/1")) return { data: full };
+
+            return pathname.endsWith("/issues")
+                ? { data: [{ ...listed, pull_request: {} }] }
+                : { data: { statuses: [] } };
+        };
+
+        expect(await listGitPullRequests(forgejo, `${server}/team/repo.git`)).toEqual([
+            { number: "1", base: "main", branch: "feature", updatedAt: new Date("2026-01-02") },
+        ]);
+    });
+
     it("is over once closed or unlabelled, and unknown when the forge fails", async () => {
         const check = (data: Reply["data"], status = 200) => {
             // It reads the commit's checks too.

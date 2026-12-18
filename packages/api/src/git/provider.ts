@@ -571,15 +571,17 @@ export async function listGitPullRequests(
         )) {
             if (!labels.some(({ name }) => name.toLowerCase() === previewLabel)) continue;
 
-            const head = branches?.head;
+            // Gitea and Forgejo list them as issues, without their branches.
+            const { head, base } =
+                branches ?? (await provider.threads.get(ref)).branches ?? badResponse();
 
             // Anyone can open one from a fork, and a preview runs its code with the project's
             // Variables. A forge that doesn't say where the branch lives counts as a fork.
-            if (!ref.number || !head?.repo || repoSlug(head.repo).toLowerCase() !== slug) continue;
+            if (!ref.number || !head.repo || repoSlug(head.repo).toLowerCase() !== slug) continue;
 
             pulls.push({
                 number: ref.number,
-                base: branches!.base.ref,
+                base: base.ref,
                 branch: head.ref,
                 updatedAt: updatedAt ?? createdAt,
             });

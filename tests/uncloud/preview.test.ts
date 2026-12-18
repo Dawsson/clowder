@@ -25,7 +25,8 @@ volumes:
         const preview = previewCompose(compose);
         const { services, volumes } = parse(preview, { merge: true });
 
-        expect(preview).not.toContain("example.com");
+        expect(JSON.stringify(services)).not.toContain("example.com");
+        expect(services.web).not.toHaveProperty("x-caddy");
         expect(services.web["x-ports"]).toEqual([
             "${WEB_SERVICE_NAME}.${CLOWDER_DOMAIN}:8080/https",
             "${WEB_SERVICE_NAME}-p2.${CLOWDER_DOMAIN}:9000/https",
@@ -47,6 +48,47 @@ volumes:
 
         expect(services.a["x-ports"]).toEqual(["${A_SERVICE_NAME}.${CLOWDER_DOMAIN}:80/https"]);
         expect(services.b["x-ports"]).toEqual(["${B_SERVICE_NAME}.${CLOWDER_DOMAIN}:80/https"]);
+    });
+
+    it("sees through anchors, aliases and merges", () => {
+        const { services, volumes } = parse(
+            previewCompose(`x-v: &v { name: production-data }
+x-p: &p ["3000:3000"]
+x-s: &s
+  image: web
+  ports: *p
+  x-ports: &x [shop.example.com:80/https]
+services:
+  web: *s
+  api:
+    <<: *s
+    labels: { quoted: "0123" }
+  other: { x-ports: *x }
+volumes:
+  data: *v
+  merged: { <<: *v }
+  variable: { name: nas, external: "\${SHARED:-true}" }
+`),
+        );
+
+        for (const [key, service] of Object.entries(services)) {
+            expect(service).toMatchObject({
+                "x-ports": [`\${${key.toUpperCase()}_SERVICE_NAME}.\${CLOWDER_DOMAIN}:80/https`],
+            });
+            expect(service).not.toHaveProperty("ports");
+        }
+
+        expect(services.api.labels.quoted).toBe("0123");
+        expect(volumes).toEqual({
+            data: {},
+            merged: {},
+            variable: { name: "nas", external: "${SHARED:-true}" },
+        });
+    });
+
+    it("leaves files with impossible aliases to whoever deploys them", () => {
+        for (const compose of ["services:\n  a: &a { b: *a }\n", "services: { a: *gone }\n"])
+            expect(previewCompose(compose)).toBe(compose);
     });
 
     it("gives the app its preview's public domain", () => {
