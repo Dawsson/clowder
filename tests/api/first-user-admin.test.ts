@@ -52,4 +52,16 @@ describe("first account (PostgreSQL)", () => {
         expect(await roleOf(first)).toBe("admin");
         expect(await roleOf(second)).not.toBe("admin");
     });
+
+    it("makes exactly one of several concurrent first sign-ups the instance admin", async () => {
+        await db.$client.query('DELETE FROM "user"');
+
+        const ids = await Promise.all(
+            Array.from({ length: 5 }, (_, index) => signUp(`racer-${index}@example.test`)),
+        );
+
+        const roles = await Promise.all(ids.map(roleOf));
+
+        expect(roles.filter((role) => role === "admin")).toHaveLength(1);
+    });
 });

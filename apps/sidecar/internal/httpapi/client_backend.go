@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/acarl005/stripansi"
-	composecli "github.com/compose-spec/compose-go/v2/cli"
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/errdefs"
 	"github.com/psviderski/uncloud/api/pb"
@@ -879,8 +878,7 @@ func hostExecCommand(command []string) []string {
 func (b *clientBackend) DeployCompose(
 	ctx context.Context, deployment ComposeDeployment,
 ) (<-chan DeployComposeEvent, error) {
-	project, err := compose.LoadProjectFromContent(ctx, deployment.Content,
-		composecli.WithDefaultProfiles(deployment.Options.Profiles...))
+	project, err := loadComposeContent(ctx, deployment.Content, deployment.Options.Profiles)
 	if err != nil {
 		// Invalid input: 400, so callers do not retry a deployment that cannot succeed.
 		text := "load compose file: " + stripansi.Strip(err.Error())

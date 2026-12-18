@@ -146,7 +146,7 @@ export function assertPushable(type: string | null, path: string, app = false) {
         });
 }
 
-/** The branch's config files for a resource, or null when Git can't be read. */
+/** The config files at a resource's synced commit, or null when Git can't be read. */
 export async function readBranchConfigFiles(
     db: Database,
     organizationId: string,

@@ -1,10 +1,27 @@
 import type { Database } from "@clowder/db";
-import { formatComposeFile } from "./compose";
+import { sandboxServiceName } from "@clowder/db/sandboxes";
+import { formatComposeFile, prefixName, resourceComposePrefix } from "./compose";
+import { BUILDER_SERVICE } from "./builder";
 import { CADDY_SERVICE } from "./caddy";
 import { ALLOY_SERVICE, GREPTIME_SERVICE } from "./monitoring-compose";
 
 /** Cluster services Clowder runs itself; no resource deploy may ever remove them. */
-const RESERVED_SERVICES = [CADDY_SERVICE, GREPTIME_SERVICE, ALLOY_SERVICE];
+const RESERVED_SERVICES = ["sidecar", CADDY_SERVICE, GREPTIME_SERVICE, ALLOY_SERVICE];
+
+type Builder = { slug: string; settings: unknown };
+
+/**
+ * Every service Clowder runs on a cluster itself: the sidecar, ingress, monitoring, and each
+ * builder and sandbox. A user resource may never deploy or remove one by name.
+ */
+export function reservedServices(builders: Builder[], sandboxSlugs: string[]) {
+    return new Set([
+        ...RESERVED_SERVICES,
+        ...builders.map((builder) => prefixName(BUILDER_SERVICE, resourceComposePrefix(builder))),
+        // Matched by exact name, so a resource whose own slug starts with `sandbox-` is unaffected.
+        ...sandboxSlugs.map(sandboxServiceName),
+    ]);
+}
 
 type Snapshot = { spec: string | null; prefix: string | null };
 
@@ -36,6 +53,54 @@ export function staleServices(
 }
 
 // Raw SQL: this package has no drizzle-orm of its own to build queries on @clowder/db tables.
+
+type InternalResource = Builder & { monitoring: boolean; builder: boolean };
+
+/**
+ * The reserved services an internal resource runs itself, so may deploy and remove: monitoring
+ * its two, a builder its BuildKit, and the cluster's Caddy its own.
+ */
+export function ownReservedServices(resource: InternalResource) {
+    if (resource.monitoring) return [GREPTIME_SERVICE, ALLOY_SERVICE];
+
+    if (resource.builder) return [prefixName(BUILDER_SERVICE, resourceComposePrefix(resource))];
+
+    return [CADDY_SERVICE];
+}
+
+/** The reserved services a resource deploys against, less those it runs itself. */
+export async function clusterReservedServices(db: Database, clusterId: string, resourceId: string) {
+    const {
+        rows: [resource],
+    } = await db.$client.query<InternalResource & { internal: boolean | null }>(
+        `SELECT p.is_internal AS internal, r.slug, r.settings,
+                EXISTS (SELECT 1 FROM cluster_monitoring m WHERE m.resource_id = r.id) AS monitoring,
+                EXISTS (SELECT 1 FROM builders b WHERE b.resource_id = r.id) AS builder
+         FROM resources r JOIN projects p ON p.id = r.project_id
+         WHERE r.id = $1`,
+        [resourceId],
+    );
+
+    const { rows: builders } = await db.$client.query<Builder>(
+        `SELECT r.slug, r.settings FROM builders b JOIN resources r ON r.id = b.resource_id
+         WHERE b.cluster_id = $1`,
+        [clusterId],
+    );
+
+    const { rows: sandboxes } = await db.$client.query<{ slug: string }>(
+        "SELECT slug FROM sandboxes WHERE cluster_id = $1",
+        [clusterId],
+    );
+
+    const reserved = reservedServices(
+        builders,
+        sandboxes.map((sandbox) => sandbox.slug),
+    );
+
+    if (resource?.internal) for (const name of ownReservedServices(resource)) reserved.delete(name);
+
+    return reserved;
+}
 
 /** The latest successful deployment's snapshot for each resource on a cluster. */
 async function latestSnapshots(db: Database, clusterId: string) {

@@ -96,6 +96,50 @@ describe("cluster initialization API (PostgreSQL)", () => {
         }
     });
 
+    it("refuses cluster URLs with credentials or loopback, link-local and metadata hosts", async () => {
+        for (const sidecarUrl of [
+            "http://127.0.0.1:9",
+            "http://localhost:51443",
+            "http://[::1]:51443",
+            "http://169.254.169.254",
+            "http://metadata.google.internal",
+            "http://user:secret@sidecar.test",
+            "http://sidecar.test/api",
+        ]) {
+            await expect(
+                call(
+                    clusterRouter.createCluster,
+                    { name: "Blocked", sidecarUrl, sidecarToken: "t" },
+                    { context },
+                ),
+                sidecarUrl,
+            ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+        }
+
+        for (const server of ["https://127.0.0.1:6443", "https://user:secret@k8s.test"]) {
+            await expect(
+                call(
+                    clusterRouter.createKubernetesCluster,
+                    { name: "Blocked", server, token: "t" },
+                    { context },
+                ),
+                server,
+            ).rejects.toMatchObject({
+                code: "BAD_REQUEST",
+                message: expect.not.stringContaining("connect"),
+            });
+        }
+
+        // Private networks stay allowed: sidecars often sit on the LAN or the Uncloud overlay.
+        await expect(
+            call(
+                clusterRouter.createCluster,
+                { name: "Private", sidecarUrl: "https://10.210.0.2:51443", sidecarToken: "t" },
+                { context },
+            ),
+        ).resolves.toMatchObject({ name: "Private" });
+    });
+
     it("requires explicit initialization, persists choices atomically, and retries without changing them", async () => {
         const added = await call(
             clusterRouter.createCluster,

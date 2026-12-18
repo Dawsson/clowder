@@ -2336,6 +2336,19 @@ describe("interpolateCompose", () => {
         expect(() => assertServiceNames(compose("web-2"), "app-k3f9x2")).not.toThrow();
     });
 
+    it("rejects a deployed name Clowder runs a service by", () => {
+        const compose = (name: string) => `services:\n  ${name}:\n    image: x\n`;
+        const reserved = new Set(["sidecar", "sandbox-brave-otter"]);
+
+        expect(() => assertServiceNames(compose("sidecar"), undefined, reserved)).toThrow(
+            /Clowder runs its own service/u,
+        );
+        expect(() => assertServiceNames(compose("brave-otter"), "sandbox", reserved)).toThrow(
+            ComposeVariableError,
+        );
+        expect(() => assertServiceNames(compose("sidecar"), "app-k3f9x2", reserved)).not.toThrow();
+    });
+
     it("rejects env files a deploy cannot read", () => {
         expect(() =>
             interpolateCompose("services:\n  web:\n    image: x\n    env_file: app.env\n", ""),

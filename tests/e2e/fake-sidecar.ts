@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { dockerGateway } from "../docker-gateway";
 import type {
     CaddyConfigs,
     CaddySettings,
@@ -409,13 +410,15 @@ export async function startFakeSidecar() {
         json(response, 404, { error: `fake sidecar: no route for ${request.method} ${path}` });
     });
 
-    server.listen(0, "127.0.0.1");
+    // Clowder refuses loopback sidecars, so it listens on a private address like a real one.
+    const host = dockerGateway();
+    server.listen(0, host);
     await once(server, "listening");
-    // SAFETY: listen(0, "127.0.0.1") creates a TCP server, never a Unix socket.
+    // SAFETY: listen(0, host) creates a TCP server, never a Unix socket.
     const { port } = server.address() as AddressInfo;
 
     return {
-        url: `http://127.0.0.1:${port}`,
+        url: `http://${host}:${port}`,
         stop: () =>
             new Promise<void>((done) => {
                 server.closeAllConnections();

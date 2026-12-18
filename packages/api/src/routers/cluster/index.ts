@@ -25,6 +25,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import * as v from "valibot";
 import { queueClusterHealthCheck } from "@clowder/workflows/runtime";
 import { clusterUc, organizationProcedure, uncloudClient } from "../..";
+import { pinnedAddress } from "../../git";
 import { buildersRouter } from "./builders";
 import { caddyRouter } from "./caddy";
 import { deploymentsRouter } from "./deployments";
@@ -88,6 +89,28 @@ async function kubernetesHealth(db: Database, clusterId: string, signal: AbortSi
             missingOptional,
         },
     };
+}
+
+/**
+ * Refuses a cluster URL with credentials, or whose host is or resolves to a loopback, link-local or
+ * metadata address. Private networks stay allowed, like for Git hosts and S3 endpoints.
+ */
+async function assertClusterUrl(value: string, label: string) {
+    const url = new URL(value);
+
+    if (url.username || url.password)
+        throw new ORPCError("BAD_REQUEST", {
+            message: `The ${label} URL can't include credentials.`,
+        });
+
+    // shortcut: checked when the cluster is added, not per request, so a name that later resolves
+    // elsewhere (DNS rebinding) isn't caught; pin the address in the clients to close it.
+    await pinnedAddress(url.hostname.replace(/^\[|\]$/gu, ""), `The ${label} host`).catch(
+        (error) => {
+            // A name that doesn't resolve from here (yet) reaches nothing; only blocked addresses are refused.
+            if (!(error instanceof ORPCError && error.code === "BAD_GATEWAY")) throw error;
+        },
+    );
 }
 
 export const clusterRouter = {
@@ -303,6 +326,13 @@ export const clusterRouter = {
                         /^https?:\/\//i,
                         "The sidecar URL must start with http:// or https://.",
                     ),
+                    v.check((value) => {
+                        // v.url already reports unparsable values.
+                        if (!URL.canParse(value)) return true;
+                        const { pathname, search, hash } = new URL(value);
+
+                        return pathname === "/" && !search && !hash;
+                    }, "The sidecar URL can't have a path, query or fragment."),
                 ),
                 sidecarToken: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(500)),
                 greptimeUrl: v.optional(
@@ -311,6 +341,8 @@ export const clusterRouter = {
             }),
         )
         .handler(async ({ context: { db, organizationId }, input }) => {
+            await assertClusterUrl(input.sidecarUrl, "sidecar");
+
             const [cluster] = await db
                 .insert(clusters)
                 .values({
@@ -350,6 +382,8 @@ export const clusterRouter = {
             }),
         )
         .handler(async ({ context: { db, organizationId }, input }) => {
+            await assertClusterUrl(input.server, "API server");
+
             const credentials = {
                 server: input.server,
                 token: input.token,

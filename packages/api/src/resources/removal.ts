@@ -2,11 +2,14 @@ import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import { deleteEmptyGroups } from "@clowder/db/groups";
 import {
+    builders,
+    clusterMonitoring,
     clusters,
     deployments,
     projects,
     resourceDeploymentInputs,
     resources,
+    sandboxes,
     volumes,
 } from "@clowder/db/schema/index";
 import { unwrap, type UcClient } from "@clowder/uncloud";
@@ -22,17 +25,25 @@ import YAML from "yaml";
 import { prefixName, resourceComposePrefix } from "@clowder/uncloud/compose";
 import { referencedResourceIds, referenceEnv } from "@clowder/workflows/references";
 import { removeBuiltImages } from "@clowder/uncloud/build";
-import { snapshotServices } from "@clowder/uncloud/stale-services";
-import { and, desc, eq, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
+import {
+    ownReservedServices,
+    reservedServices,
+    snapshotServices,
+} from "@clowder/uncloud/stale-services";
+import { and, desc, eq, gt, inArray, isNotNull, notInArray, sql } from "drizzle-orm";
 
 type Resource = typeof resources.$inferSelect;
 
 type Transaction = Pick<
     Database,
-    "select" | "selectDistinct" | "delete" | "insert" | "update" | "execute"
+    "select" | "selectDistinct" | "selectDistinctOn" | "delete" | "insert" | "update" | "execute"
 >;
 
-/** What a resource last put on the cluster: the Compose and prefix of its last deploy. */
+/**
+ * What a resource last put on the cluster: the Compose and prefix of its last deploy, and the
+ * services of that deploy and of every failed or cancelled attempt that reached Uncloud: a later
+ * deploy only removes what its predecessor's snapshot listed, so an attempt's extras outlive it.
+ */
 async function lastDeploy(tx: Transaction, resource: Resource) {
     const [snapshot] = await tx
         .select({
@@ -54,6 +65,23 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .orderBy(desc(deployments.finishedAt), desc(deployments.createdAt))
         .limit(1);
 
+    const attempts = await tx
+        .select({ spec: deployments.spec, prefix: resourceDeploymentInputs.prefix })
+        .from(deployments)
+        .innerJoin(
+            resourceDeploymentInputs,
+            eq(resourceDeploymentInputs.deploymentId, deployments.id),
+        )
+        .where(
+            and(
+                eq(deployments.resourceId, resource.id),
+                eq(deployments.name, "DeployResource"),
+                inArray(deployments.status, ["failed", "cancelled"]),
+                // Progress starts as Uncloud starts deploying; an attempt stopped before created nothing.
+                gt(deployments.progress, 0),
+            ),
+        );
+
     // Any attempt that got as far as building may have left images, even a failed one.
     const [built] = await tx
         .select({ id: deployments.id })
@@ -62,9 +90,14 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .limit(1);
 
     // Resources deployed before snapshots were kept still know their last published spec.
-    return {
+    const deployed = {
         spec: snapshot?.spec ?? resource.spec,
         prefix: snapshot?.prefix ?? resourceComposePrefix(resource) ?? "",
+    };
+
+    return {
+        ...deployed,
+        services: [...new Set([deployed, ...attempts].flatMap(snapshotServices))],
         builtImages: built !== undefined,
     };
 }
@@ -316,10 +349,109 @@ export async function removeResources(
 
     const uc = uncloudClient(cluster);
 
+    // A user resource that took over one of Clowder's services by name never removes it; an
+    // internal resource removes only the ones it runs itself (a builder its BuildKit).
+    const internal = new Set(
+        (
+            await tx
+                .select({ id: projects.id })
+                .from(projects)
+                .where(
+                    and(
+                        inArray(
+                            projects.id,
+                            removed.map((resource) => resource.projectId),
+                        ),
+                        eq(projects.isInternal, true),
+                    ),
+                )
+        ).map((project) => project.id),
+    );
+
+    const clusterBuilders = await tx
+        .select({
+            resourceId: builders.resourceId,
+            slug: resources.slug,
+            settings: resources.settings,
+        })
+        .from(builders)
+        .innerJoin(resources, eq(resources.id, builders.resourceId))
+        .where(eq(builders.clusterId, clusterId));
+
+    const [monitoring] = await tx
+        .select({ resourceId: clusterMonitoring.resourceId })
+        .from(clusterMonitoring)
+        .where(eq(clusterMonitoring.clusterId, clusterId));
+
+    const reserved = reservedServices(
+        clusterBuilders,
+        (
+            await tx
+                .select({ slug: sandboxes.slug })
+                .from(sandboxes)
+                .where(eq(sandboxes.clusterId, clusterId))
+        ).map((sandbox) => sandbox.slug),
+    );
+
+    const ownReserved = (resource: Resource) =>
+        internal.has(resource.projectId)
+            ? ownReservedServices({
+                  ...resource,
+                  monitoring: resource.id === monitoring?.resourceId,
+                  builder: clusterBuilders.some((builder) => builder.resourceId === resource.id),
+              })
+            : [];
+
     const deployed = [];
 
     for (const resource of removed)
         deployed.push({ resource, ...(await lastDeploy(tx, resource)) });
+
+    // A deploy that still uses one of these services (it moved to another resource) holds its
+    // lock; deleting the service underneath it would break that deploy.
+    for (const service of new Set(deployed.flatMap((snapshot) => snapshot.services))) {
+        const key = `stoat:resource-deploy:${clusterId}:service:${service}`;
+
+        const { rows } = await tx.execute<{ free: boolean }>(
+            sql`SELECT pg_try_advisory_xact_lock(hashtextextended(${key}, 0)) AS free`,
+        );
+
+        if (!rows[0]?.free)
+            throw new ORPCError("CONFLICT", {
+                message: `A deployment is using service "${service}". Try again once it's done.`,
+            });
+    }
+
+    // What other resources' last deploys run stays, even if a failed attempt here touched it.
+    const running = new Set(
+        (
+            await tx
+                .selectDistinctOn([deployments.resourceId], {
+                    spec: deployments.spec,
+                    prefix: resourceDeploymentInputs.prefix,
+                })
+                .from(deployments)
+                .innerJoin(resources, eq(resources.id, deployments.resourceId))
+                .innerJoin(projects, eq(projects.id, resources.projectId))
+                .leftJoin(
+                    resourceDeploymentInputs,
+                    eq(resourceDeploymentInputs.deploymentId, deployments.id),
+                )
+                .where(
+                    and(
+                        eq(projects.clusterId, clusterId),
+                        notInArray(deployments.resourceId, ids),
+                        eq(deployments.name, "DeployResource"),
+                        eq(deployments.status, "ready"),
+                    ),
+                )
+                .orderBy(
+                    deployments.resourceId,
+                    sql`${deployments.finishedAt} desc nulls last`,
+                    desc(deployments.createdAt),
+                )
+        ).flatMap(snapshotServices),
+    );
 
     // Asked before anything is removed, so an unreachable sidecar changes nothing.
     // A moved service keeps its volume by pinning the old name with `name:`; that volume is in use.
@@ -339,7 +471,12 @@ export async function removeResources(
         : new Map<string, string[]>();
 
     for (const snapshot of deployed) {
-        for (const service of snapshotServices(snapshot)) {
+        for (const service of snapshot.services) {
+            if (running.has(service)) continue;
+
+            if (reserved.has(service) && !ownReserved(snapshot.resource).includes(service))
+                continue;
+
             const result = await uc
                 .DELETE("/api/v1/services/{id}", {
                     params: { path: { id: service } },

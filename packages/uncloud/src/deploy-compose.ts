@@ -114,14 +114,6 @@ export async function deployCompose(
         }
     }
 
-    // Service names are already public in logs.
-    const serviceNames =
-        isObject(config) && isObject(config.services) ? Object.keys(config.services) : [];
-
-    for (const value of values) {
-        if (serviceNames.some((name) => name.includes(value))) values.delete(value);
-    }
-
     const redact = redactor(values);
 
     await followDeployment(

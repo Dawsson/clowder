@@ -1138,7 +1138,8 @@ export const resourceLogsRouter = {
 
                         for await (const event of kubernetesLogEvents(
                             target,
-                            input.serviceNames,
+                            // A Kubernetes service's ID is its workload's name.
+                            input.serviceNames ?? input.serviceIds,
                             combined,
                         )) {
                             // Lines buffered before access was revoked must not reach the viewer.
@@ -1433,7 +1434,8 @@ export const resourceLogsRouter = {
 
                     return {
                         timestamp: parsed.text,
-                        serviceId,
+                        // Kubernetes rows hold the pod; its service's ID is the workload's name.
+                        serviceId: logCluster ? serviceId : serviceName,
                         serviceName,
                         message,
                         machine: machine ? (machineLabels.get(machine) ?? machine) : machine,

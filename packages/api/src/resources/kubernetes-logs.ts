@@ -194,7 +194,7 @@ export async function* kubernetesLogEvents(
 
                 const log: ResourceLog = {
                     timestamp,
-                    serviceId: pod.metadata.name,
+                    serviceId: service,
                     serviceName: service,
                     message: line.slice(space + 1),
                     machine: null,

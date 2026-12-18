@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// defaultHostRoot is where docker-compose.yml mounts the host's root filesystem.
+	// defaultHostRoot is where the sidecar's compose files mount host paths (Docker volumes, GeoIP).
 	defaultHostRoot = "/host"
 	// volumeSizeTTL spaces out directory walks: Alloy scrapes every 15 seconds, but a
 	// volume's size moves slowly and walking a large one is expensive.
@@ -94,11 +94,15 @@ func (v *volumeSizes) measure(list func(context.Context) ([]api.MachineVolume, e
 // directorySize adds up the allocated size of every file, like du, without following links.
 func directorySize(ctx context.Context, root string) (int64, bool) {
 	var total int64
-	err := filepath.WalkDir(root, func(_ string, entry fs.DirEntry, err error) error {
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if err != nil {
+			// A missing root means the volume directory isn't mounted: report no size, not zero.
+			if path == root {
+				return err
+			}
 			// Files deleted mid-walk are expected on a live volume.
 			return nil
 		}

@@ -18,7 +18,7 @@ import { composeDatabaseService } from "./database-engines";
 import { deployCompose, environmentCredentials } from "./deploy-compose";
 import { hasSidecar, ucClient, unwrap } from "./index";
 import { bounded } from "./initialize-cluster";
-import { deployedServiceNames, staleServices } from "./stale-services";
+import { clusterReservedServices, deployedServiceNames, staleServices } from "./stale-services";
 
 /** `{{ id.KEY }}` references: the deploy job resolves them once Uncloud supplies the cluster domain. */
 export type UncloudReferences = {
@@ -110,9 +110,10 @@ export async function deployToUncloud(
     await log("Formatting Compose snapshot.");
     let spec: string;
     let resolved: VariableReferences;
+    const reserved = await clusterReservedServices(db, clusterId, resourceId);
 
     try {
-        assertServiceNames(deployedSpec, input.prefix ?? undefined);
+        assertServiceNames(deployedSpec, input.prefix ?? undefined, reserved);
         resolved = references.resolve(domain);
         spec = interpolateCompose(
             deployedSpec,
@@ -213,7 +214,10 @@ export async function deployToUncloud(
     // Read after locking: a deploy we waited for may have just taken one of these services.
     const { others } = await deployedServiceNames(db, clusterId, resourceId);
 
-    for (const name of staleServices([...own, ...leftovers], compose.serviceNames, others)) {
+    for (const name of staleServices([...own, ...leftovers], compose.serviceNames, [
+        ...others,
+        ...reserved,
+    ])) {
         signal.throwIfAborted();
         await log(`Removing ${name}: it is no longer in the Compose file. Its volumes are kept.`);
 

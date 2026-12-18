@@ -96,7 +96,7 @@ function editComposeDraft(
     });
 }
 
-/** A `configs.*.file` of a Git-backed resource's draft, read from the branch head. */
+/** A `configs.*.file` of a Git-backed resource's draft, read from its synced commit. */
 async function readGitConfigFile(
     db: Database,
     organizationId: string,

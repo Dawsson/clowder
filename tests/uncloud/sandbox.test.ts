@@ -16,6 +16,7 @@ import {
     volumes,
 } from "@clowder/db/schema/index";
 import { destroySandbox, provisionSandbox, sandboxLock } from "../../packages/uncloud/src/sandbox";
+import { clusterReservedServices } from "../../packages/uncloud/src/stale-services";
 import { call } from "@orpc/server";
 import { asc, eq, inArray } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -518,6 +519,111 @@ describe("sandbox deployments", () => {
 
         expect(removed).toEqual(["app-web"]);
         expect(kept).toEqual([{ name: "app-data", card: "volume" }]);
+    });
+
+    async function attempt(
+        resourceId: string,
+        status: "ready" | "failed",
+        spec: string,
+        prefix = "fail",
+    ) {
+        const id = randomUUID();
+
+        await db.insert(deployments).values({
+            id,
+            jobId: id,
+            clusterId,
+            resourceId,
+            name: "DeployResource",
+            status,
+            spec,
+            progress: 5,
+            finishedAt: new Date(),
+        });
+        await db.insert(resourceDeploymentInputs).values({ deploymentId: id, prefix });
+    }
+
+    it("removes the services of every failed deploy, before or after the last ready one", async () => {
+        const id = randomUUID();
+
+        await db.insert(resources).values({ id, name: "fail", type: "compose", projectId });
+        // A later ready deploy only removes what the previous ready snapshot listed, so `old` stays.
+        await attempt(id, "failed", "services:\n  old:\n    image: nginx\n");
+        await attempt(id, "ready", "services:\n  web:\n    image: nginx\n");
+        await attempt(id, "failed", "services:\n  app:\n    image: nginx\n");
+        await attempt(id, "failed", "services:\n  worker:\n    image: nginx\n");
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, id));
+
+        await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
+
+        expect(removed.toSorted()).toEqual(["fail-app", "fail-old", "fail-web", "fail-worker"]);
+    });
+
+    it("keeps a service another resource's last deploy runs", async () => {
+        const owner = randomUUID();
+        const failed = randomUUID();
+
+        await db.insert(resources).values([
+            { id: owner, name: "owner", type: "compose", projectId },
+            { id: failed, name: "failed", type: "compose", projectId },
+        ]);
+        await attempt(owner, "ready", "services:\n  shared:\n    image: nginx\n", "");
+        // The service moved to `failed`, whose deploy updated it in place, then failed.
+        await attempt(failed, "failed", "services:\n  shared:\n    image: nginx\n", "");
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, failed));
+
+        await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
+
+        expect(removed).toEqual([]);
+    });
+
+    it("lets an internal resource deploy only the reserved services it runs itself", async () => {
+        const internalProject = randomUUID();
+        const caddy = randomUUID();
+
+        await db
+            .insert(projects)
+            .values({ id: internalProject, name: "Internal", clusterId, isInternal: true });
+        await db
+            .insert(resources)
+            .values({ id: caddy, name: "caddy", type: "compose", projectId: internalProject });
+
+        const reserved = await clusterReservedServices(db, clusterId, caddy);
+
+        expect(reserved.has("caddy")).toBe(false);
+        expect(reserved.has("sidecar")).toBe(true);
+        expect(reserved.has("clowder-monitoring-alloy")).toBe(true);
+    });
+
+    it("never removes Clowder's own services a resource deployed under their names", async () => {
+        const { id: sandboxId } = await insertSandbox("ProvisionSandbox", null);
+
+        const [sandbox] = await db
+            .select()
+            .from(sandboxes)
+            .where(eq(sandboxes.resourceId, sandboxId));
+
+        const id = randomUUID();
+
+        // From before deploys refused these names.
+        const spec = `services:\n  sidecar:\n    image: x\n  caddy:\n    image: x\n  sandbox-${sandbox!.slug}:\n    image: x\n  web:\n    image: x\n`;
+
+        await db.insert(resources).values({
+            id,
+            name: "taken",
+            type: "compose",
+            projectId,
+            spec,
+            settings: { prefixNames: false },
+        });
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, id));
+
+        await db.transaction((tx) => removeResources(tx, clusterId, [resource!]));
+
+        expect(removed).toEqual(["web"]);
     });
 
     it("forgets a cluster's volume cards with the cluster", async () => {

@@ -2954,6 +2954,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
             expect(readFiles).toHaveBeenCalledExactlyOnceWith(
                 { url: repositoryUrl, branch: "release", credentials },
                 ["deploy/site.css", "deploy/conf/nginx.conf"],
+                revision,
             );
             expect(push).not.toHaveBeenCalled();
             expect(await deploymentInput(result.id)).toMatchObject({
@@ -2962,6 +2963,36 @@ describe("Git connections/resources (PostgreSQL)", () => {
                     "conf/nginx.conf": "contents of deploy/conf/nginx.conf",
                 },
             });
+        });
+
+        it("refuses to deploy when the commit moved while its config files were read", async () => {
+            await db
+                .update(resources)
+                .set({
+                    draftSpec: configSpec,
+                    gitSource: {
+                        ...(await storedResource()).gitSource!,
+                        blob: gitBlobId(configSpec, revision),
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            // A pull lands between reading the configs and locking the resource.
+            readFiles.mockImplementationOnce(async (_repo, paths) => {
+                const { gitSource } = await storedResource();
+
+                await db
+                    .update(resources)
+                    .set({ gitSource: { ...gitSource!, revision: "b".repeat(40) } })
+                    .where(eq(resources.id, resourceId));
+
+                return Object.fromEntries(paths.map((path) => [path, `contents of ${path}`]));
+            });
+
+            await expect(
+                call(resourcesRouter.deploy, { projectId, resourceId }, { context: adminContext }),
+            ).rejects.toMatchObject({ code: "CONFLICT" });
+            expect(await resourceDeployments()).toEqual([]);
         });
 
         it("commits and ships an edited config file, then clears the edit", async () => {
@@ -2998,6 +3029,35 @@ describe("Git connections/resources (PostgreSQL)", () => {
                 },
             });
             expect((await storedResource()).draftConfigFiles).toBeNull();
+        });
+
+        it("keeps a commit off a newer head when a config sits outside the watched directory", async () => {
+            const outsideSpec = `${rawSpec}configs:\n  site:\n    file: ../common/site.conf\n`;
+            const { gitSource } = await storedResource();
+
+            await db
+                .update(resources)
+                .set({ draftSpec: outsideSpec })
+                .where(eq(resources.id, resourceId));
+
+            await call(
+                resourcesRouter.deploy,
+                { projectId, resourceId },
+                { context: adminContext },
+            );
+
+            expect(readFiles).toHaveBeenCalledExactlyOnceWith(
+                expect.anything(),
+                ["common/site.conf"],
+                revision,
+            );
+            // Without the watched tree, a moved head is a conflict rather than a commit on top of
+            // config files this deploy never read.
+            expect(push).toHaveBeenCalledExactlyOnceWith(
+                expect.anything(),
+                expect.objectContaining({ expectedRevision: revision, expectedTree: undefined }),
+            );
+            expect(gitSource!.watchPath).not.toBe(".");
         });
 
         it("stages config file edits, dropping one that matches the branch or is reverted", async () => {

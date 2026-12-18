@@ -89,7 +89,7 @@ export const resourceDeployRouter = {
 
             const forcedRevision = repo && input.force ? await readGitHead(repo) : null;
 
-            // Config files come from the branch head; the draft's own changes are pushed below.
+            // Config files come from the commit the deployment records, or the head a forced push builds on.
             const gitSource = preview?.resource.gitSource;
             const connectionId = preview?.resource.gitConnectionId;
             const draft = preview?.resource.draftSpec;
@@ -105,7 +105,7 @@ export const resourceDeployRouter = {
                                   gitSource.repositoryUrl,
                                   gitSource.branch,
                               )),
-                          gitSource,
+                          { ...gitSource, revision: forcedRevision ?? gitSource.revision },
                           draft,
                       )
                     : {};
@@ -122,6 +122,16 @@ export const resourceDeployRouter = {
                 if (resource.pendingDelete)
                     throw new ORPCError("CONFLICT", {
                         message: "This resource is staged for deletion. Undo the delete first.",
+                    });
+
+                // The config files were read before locking, at the commit and draft seen then.
+                if (
+                    Object.keys(configFiles).length > 0 &&
+                    (resource.gitSource?.revision !== gitSource?.revision ||
+                        resource.draftSpec !== draft)
+                )
+                    throw new ORPCError("CONFLICT", {
+                        message: "The Git source changed. Reload the resource before deploying.",
                     });
 
                 const [connection] = resource.gitConnectionId
@@ -218,6 +228,15 @@ export const resourceDeployRouter = {
                         message: "The Git source changed. Reload the resource before deploying.",
                     });
 
+                // The watched tree vouches only for configs inside it. With one outside, the push
+                // must not move onto a newer head: the configs above were read at this revision.
+                const configsOutside =
+                    source.watchPath !== "." &&
+                    composeConfigFiles(unpushed.content).some(
+                        (file) =>
+                            !configFilePath(source.path, file).startsWith(`${source.watchPath}/`),
+                    );
+
                 // A rejected push rolls back the deployment, so Git and the deployed draft agree.
                 const pushed = await pushGitFile(repo, {
                     path: source.path,
@@ -230,7 +249,7 @@ export const resourceDeployRouter = {
                     message: input.message ?? `Deploy ${resource.name} from Clowder`,
                     author: { name: session.user.name, email: session.user.email },
                     watchPath: source.watchPath,
-                    expectedTree: source.tree,
+                    expectedTree: configsOutside ? undefined : source.tree,
                 });
 
                 await tx

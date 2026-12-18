@@ -919,27 +919,31 @@ describe("Kubernetes clusters in the API", () => {
         // Deployed manifests become the resource's spec, which the canvas reads too.
         await call(resourcesRouter.getProjectGraph, { projectId }, { context });
 
-        // Live logs come from pods/log, with the pod as the service and its workload as the name.
+        // Live logs come from pods/log, with the workload as the service, selectable by its ID.
         const scope = { projectId, resourceId: resource!.id };
         const { services } = await call(resourcesRouter.listLogServices, scope, { context });
 
         expect(services).toEqual([expect.objectContaining({ name: "web" })]);
 
+        const serviceIds = services.map((service) => service.id);
+
         const events = await call(
             resourcesRouter.streamLogs,
-            { ...scope, serviceNames: ["web"] },
+            { ...scope, serviceIds },
             { context },
         );
 
-        const lines: string[] = [];
+        const lines: { message: string; serviceId: string }[] = [];
 
         for await (const event of events) {
-            if (event.type === "logs") lines.push(...event.logs.map((log) => log.message));
+            if (event.type === "logs") lines.push(...event.logs);
 
-            if (lines.includes("hello from clowder")) break;
+            if (lines.some((log) => log.message === "hello from clowder")) break;
         }
 
-        expect(lines).toContain("hello from clowder");
+        expect(lines).toContainEqual(
+            expect.objectContaining({ message: "hello from clowder", serviceId: serviceIds[0] }),
+        );
 
         // An expired session can't open a stream that reads with the cluster's token.
         await db.$client.query(
@@ -1901,6 +1905,7 @@ spec:
                 expect(logs).toEqual([
                     expect.objectContaining({
                         message: "hello from clowder",
+                        serviceId: "web",
                         serviceName: "web",
                         container: "main",
                         stream: "stdout",
@@ -2394,21 +2399,9 @@ spec:
 
         await rollout;
 
-        const pods = await kubectl(
-            "-n",
-            projectNamespace(projectId),
-            "get",
-            "pods",
-            "-l",
-            "clowder.run/workload=web",
-            "-o",
-            "jsonpath={.items[*].metadata.name}",
-        );
-
         const latest = logs.find((log) => log.message === "hello again");
 
-        expect(latest).toMatchObject({ serviceName: "web" });
-        expect(pods.split(" ")).toContain(latest?.serviceId);
+        expect(latest).toMatchObject({ serviceId: "web", serviceName: "web" });
     }, 300_000);
 
     it("stores what the worker's health check finds, and lists ask only whether the API server answers", async () => {

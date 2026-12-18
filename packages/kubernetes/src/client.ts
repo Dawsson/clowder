@@ -58,6 +58,8 @@ export function kubernetesClient(credentials: KubernetesCredentials) {
                 headers,
                 body: options.body,
                 signal: options.signal,
+                // The API server never redirects; following one would reach hosts the URL check refused.
+                redirect: "error",
                 dispatcher: credentials.certificate
                     ? pinnedAgent(credentials.certificate)
                     : undefined,

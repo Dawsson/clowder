@@ -48,8 +48,13 @@ export const prefixName = (name: string, prefix?: string): string => {
 /**
  * Fails like Uncloud's `ValidateServiceName` would, but before anything is built and naming the
  * service as written: deployed names are lowercase DNS labels, never `m` or a 32-hex service id.
+ * Names in `reserved` belong to Clowder's own services, which a deploy would take over.
  */
-export function assertServiceNames(compose: string, prefix?: string) {
+export function assertServiceNames(
+    compose: string,
+    prefix?: string,
+    reserved: ReadonlySet<string> = new Set(),
+) {
     const config: unknown = YAML.parse(compose, { merge: true, maxAliasCount: 100 });
 
     if (!isObject(config) || !isObject(config.services)) return;
@@ -64,6 +69,11 @@ export function assertServiceNames(compose: string, prefix?: string) {
         )
             throw new ComposeVariableError(
                 `Service name "${name}" can't be deployed as "${deployed}": use lowercase letters, digits and dashes, starting and ending with a letter or digit${prefix ? `, and at most ${62 - prefix.length} characters` : ", at most 63 characters"}.`,
+            );
+
+        if (reserved.has(deployed))
+            throw new ComposeVariableError(
+                `Service name "${name}" can't be deployed as "${deployed}": Clowder runs its own service by that name on this cluster.`,
             );
     }
 }

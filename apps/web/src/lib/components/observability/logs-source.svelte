@@ -4,7 +4,7 @@
     /** What one resource contributes to the merged logs page. */
     export type LogSource = {
         logs: ViewLog[];
-        /** The services streamed, so merged lines can name their resource. */
+        /** The services streamed; none means the resource runs nothing yet. */
         serviceIds: string[];
         historyAvailable: boolean;
         pending: boolean;
