@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { ClusterInitializationConfiguration } from "@clowder/db/schema/index";
 import { describe, expect, it } from "vite-plus/test";
 import { parse, stringify } from "yaml";
+import { postgresMetricTables } from "../../packages/api/src/observability";
 import { readSqlRows } from "../../packages/uncloud/src/initialize-cluster";
 import {
     ALLOY_SERVICE,
@@ -28,6 +29,7 @@ it("pins the monitoring template to its MONITORING_VERSION", () => {
         4: "b67c177f6786a12145e3934731efd53550f7bb534104323577c8a58e4e94f377",
         5: "7a388e90d306bf596825c90e88a192c66389d0fca9e49779104027f14d43f5ff",
         6: "64203c6c7b8766e33bb94c044758358c6a37e20d71ccf3a5b8bc1765a8a5a530",
+        7: "4590fa546a8d94d6e28208aa8c737d679673099aec6bf43b4c69d95c4bbcdc0f",
     };
 
     expect(createHash("sha256").update(template).digest("hex")).toBe(versions[MONITORING_VERSION]);
@@ -45,6 +47,22 @@ it("scrapes at the cluster's interval, 30s for clusters that never chose one", (
     expect(fast.services[ALLOY_SERVICE].environment.SCRAPE_INTERVAL).toBe("15s");
     // Every scrape follows the setting; none is left at a fixed interval.
     expect(fast.configs.alloy_config.content).not.toMatch(/scrape_interval = "/);
+});
+
+it("drops postgres-exporter's per-table series, never a metric the charts query", () => {
+    const rule = parse(template).configs.alloy_config.content.match(
+        /prometheus\.relabel "exporters" \{\s*rule \{[^}]*regex\s*= "([^"]+)"\s*action\s*= "drop"/,
+    );
+
+    // Prometheus anchors relabel patterns at both ends.
+    const dropped = new RegExp(`^(?:${rule?.[1]})$`);
+
+    expect("pg_stat_user_tables_seq_scan").toMatch(dropped);
+    expect("pg_statio_user_tables_heap_blocks_read").toMatch(dropped);
+
+    for (const metric of [...postgresMetricTables, "mysql_global_status_queries", "up"]) {
+        expect(metric).not.toMatch(dropped);
+    }
 });
 
 it("returns SQL rows from all result sets in order, including nullable cells", () => {
