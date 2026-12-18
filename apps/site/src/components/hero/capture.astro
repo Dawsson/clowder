@@ -1,0 +1,16 @@
+---
+import styles from "./capture.css?inline";
+import Capture from "./capture.svelte";
+
+// Capture builds only: the page scripts/capture-hero.mjs records. Its own styles are inline, which
+// leaves the dashboard components' as the page's only stylesheets, for the script to save.
+---
+
+<html lang="en">
+    <head>
+        <style is:inline set:html={styles}></style>
+    </head>
+    <body>
+        <Capture client:only="svelte" />
+    </body>
+</html>

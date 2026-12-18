@@ -1,6 +1,5 @@
 ---
 import { ClientRouter } from 'astro:transitions';
-import '@/styles/global.css';
 
 interface Props {
   title: string;
@@ -34,7 +33,7 @@ const { title, description, image } = Astro.props;
       </>
     )}
     <script is:inline>
-      // Applies the saved accent before first paint, and again after each client-side navigation swaps <html>.
+      // Applies the saved theme and accent before first paint, and again after each client-side navigation swaps <html>.
       // Keep the list in sync with src/components/accent-switcher.tsx.
       function applyAccent() {
         const accent = document.cookie.match(/(?:^|; )accent=(lime|teal|sky|violet|pink|orange|mono)(?:;|$)/)?.[1];
@@ -42,9 +41,30 @@ const { title, description, image } = Astro.props;
         if (accent) document.documentElement.dataset.accent = accent;
       }
 
-      applyAccent();
+      // Same key and default as the docs' theme provider (src/components/provider.tsx).
+      function applyTheme() {
+        const root = document.documentElement;
+        let theme = 'dark';
 
-      document.addEventListener('astro:after-swap', applyAccent);
+        try {
+          theme = localStorage.getItem('theme') || theme;
+        } catch {}
+
+        if (theme === 'system') theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+        root.classList.remove('light', 'dark');
+        root.classList.add(theme);
+        root.style.colorScheme = theme;
+      }
+
+      function applyAppearance() {
+        applyTheme();
+        applyAccent();
+      }
+
+      applyAppearance();
+
+      document.addEventListener('astro:after-swap', applyAppearance);
     </script>
   </head>
   <body class="flex flex-col min-h-screen">

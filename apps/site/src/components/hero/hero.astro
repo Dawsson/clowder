@@ -1,0 +1,82 @@
+---
+import ChartLine from "phosphor-svelte/lib/ChartLineIcon";
+import Plus from "phosphor-svelte/lib/PlusIcon";
+import RocketLaunch from "phosphor-svelte/lib/RocketLaunchIcon";
+import Stack from "phosphor-svelte/lib/StackIcon";
+import TreeStructure from "phosphor-svelte/lib/TreeStructureIcon";
+import firstFrame from "./recording/first-frame.html?raw";
+import "./recording/dashboard.css";
+
+// The landing page's hero: a recording of the real dashboard, played like a person would use it
+// (scripts/capture-hero.mjs). Its first frame is part of the page, so it shows at once; player.ts
+// replays the rest over it. The tabs jump to a chapter; the story carries on from there and loops.
+
+const chapters = [
+    ["Deploy", RocketLaunch],
+    ["Connect", TreeStructure],
+    ["Scale", Stack],
+    ["Observe", ChartLine],
+    ["Grow", Plus],
+] as const;
+---
+
+<p class="sr-only">
+    A Clowder dashboard playing on its own: a repository is deployed from the add palette, PostgreSQL is added and
+    connected, the storefront scales to three replicas, its metrics show, and the project grows.
+</p>
+
+<hero-player class="relative block">
+    <div class="frame"><div class="picture" set:html={firstFrame} /></div>
+    <!-- Outside the scaled picture, so its controls stay full size on a phone. -->
+    <div
+        class="absolute bottom-5 left-1/2 z-50 flex -translate-x-1/2 gap-1 max-sm:static max-sm:mx-auto max-sm:mt-3 max-sm:w-fit max-sm:translate-x-0 rounded-xl border bg-popover p-1 text-sm shadow-lg/5"
+        role="group"
+        aria-label="Story chapters"
+    >
+        {chapters.map(([chapter, Icon], index) => (
+            <button
+                type="button"
+                data-chapter
+                aria-pressed={index === 0 ? "true" : "false"}
+                class="relative flex items-center gap-2 overflow-hidden rounded-lg px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+            >
+                <Icon class="size-4" aria-hidden="true" />
+                <span class="max-sm:sr-only">{chapter}</span>
+                <span class="progress absolute inset-x-0 bottom-0 h-0.5 origin-left bg-primary" aria-hidden="true" />
+            </button>
+        ))}
+    </div>
+</hero-player>
+
+<script>
+    import "./player";
+</script>
+
+<style>
+    /* Typed, so the browser turns the container width into pixels the scale can be computed from. */
+    @property --frame-width {
+        syntax: "<length>";
+        inherits: true;
+        initial-value: 1280px;
+    }
+
+    .frame {
+        container-type: inline-size;
+        aspect-ratio: 1280 / 760;
+        overflow: hidden;
+    }
+
+    /* The whole 1280px dashboard always shows; a phone sees it small rather than a sliver of it.
+       tan(atan2()) divides two lengths into a number. */
+    .picture {
+        --frame-width: 100cqw;
+        width: 1280px;
+        height: 760px;
+        transform-origin: top left;
+        transform: scale(tan(atan2(var(--frame-width), 1280px)));
+    }
+
+    .progress {
+        transform: scaleX(var(--progress, 0));
+    }
+</style>
