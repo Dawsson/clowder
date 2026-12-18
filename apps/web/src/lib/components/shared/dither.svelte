@@ -2,6 +2,7 @@
      behind it, and for work in progress (`live`). -->
 <script lang="ts">
     import { clamp, ditherPixels, noise } from "$lib/dither";
+    import { theme } from "$lib/theme.svelte";
     import { prefersReducedMotion } from "svelte/motion";
 
     const patterns = {
@@ -82,8 +83,14 @@
 
         paint(0);
 
-        if (pattern !== "live" || prefersReducedMotion.current)
+        if (pattern !== "live") return;
+
+        if (prefersReducedMotion.current) {
+            // Paints the still frame again when the theme changes: the monochrome accent follows it.
+            void theme.current;
+
             return;
+        }
 
         const start = performance.now();
 
