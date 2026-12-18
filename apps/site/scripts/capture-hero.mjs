@@ -1,19 +1,18 @@
-// Regenerates the landing page's captured parts after the dashboard or its story changes: the metrics
-// page the Observe chapter shows (src/components/hero/metrics-*.html) and the Phosphor icon weights
-// the hero and feature cards draw (src/components/hero/icons.json). It builds the site in capture
-// mode (HERO_CAPTURE=1, see astro.config.mjs), plays one loop of the story in headless Chromium and
-// records what was on screen. Needs Playwright's Chromium: `pnpm exec playwright install chromium`.
+// Records the landing page's hero after the dashboard or its story changes. It builds the site in
+// capture mode (HERO_CAPTURE=1, see astro.config.mjs), plays the story once on the real dashboard in
+// headless Chromium (src/components/hero/capture.svelte) and writes what the page ships to
+// src/components/hero/recording. Needs Playwright's Chromium: `pnpm exec playwright install chromium`.
 
 import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const site = fileURLToPath(new URL("..", import.meta.url));
 
-const hero = join(site, "src/components/hero");
+const recordings = join(site, "src/components/hero/recording");
 
 // Inside the site: Astro moves its build output with a rename, which fails across filesystems.
 const out = join(site, ".hero-capture");
@@ -61,130 +60,85 @@ function serve() {
     return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
-/** Plays the story once and returns the metrics page's markup and every icon path drawn outside it. */
+/** Plays the story once and returns its first frame and the recording of the rest. */
 async function record(url) {
     const browser = await chromium.launch();
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-    const errors = [];
 
-    page.on("pageerror", (error) => errors.push(error.message));
-
-    await page.addInitScript(() => {
-        // The live metrics page is captured as markup, so its icons need no components.
-        const metricsPage = ".hero-dashboard .space-y-4.overflow-x-clip";
-        const headerActions = ".hero-dashboard header > div.flex.max-w-full.shrink-0.grow";
-        const paths = new Set();
-        const chapters = [];
-
-        function grab() {
-            const metrics = document.querySelector(metricsPage) !== null;
-
-            for (const path of document.querySelectorAll("svg[viewBox='0 0 256 256'] path")) {
-                if (path.closest(metricsPage) || (metrics && path.closest(headerActions))) continue;
-                paths.add(path.getAttribute("d"));
-            }
-
-            const chapter = document
-                .querySelector('[aria-label="Story chapters"] [aria-pressed="true"]')
-                ?.textContent?.trim();
-
-            if (chapter && chapter !== chapters.at(-1)) chapters.push(chapter);
-        }
-
-        window.capture = { paths, chapters };
-        document.addEventListener("DOMContentLoaded", grab);
-        new MutationObserver(grab).observe(document, {
-            subtree: true,
-            childList: true,
-            attributes: true,
+    try {
+        const page = await browser.newPage({
+            viewport: { width: 1440, height: 1000 },
+            locale: "en-US",
         });
-    });
 
-    await page.goto(url);
+        const failed = new Promise((_, reject) => page.on("pageerror", reject));
 
-    // The metrics page once its charts have drawn.
-    await page.waitForFunction(
-        () =>
-            document.querySelectorAll(".hero-dashboard .space-y-4.overflow-x-clip svg").length >= 3,
-        undefined,
-        { timeout: 120_000 },
-    );
-    await page.waitForTimeout(1500);
+        const story = async () => {
+            await page.goto(url);
+            await page.waitForFunction(() => "heroCapture" in window, undefined, {
+                timeout: 10_000,
+            });
 
-    const metrics = await page.evaluate(() => ({
-        page: document.querySelector(".hero-dashboard .space-y-4.overflow-x-clip").outerHTML,
-        toolbar: document.querySelector(
-            ".hero-dashboard header > div.flex.max-w-full.shrink-0.grow",
-        ).innerHTML,
-        now: Date.now(),
-    }));
+            const startedAt = Date.now();
 
-    // Back to the first chapter after the last: every chapter has played.
-    await page.waitForFunction(
-        () => {
-            const chapters = window.capture.chapters;
+            return { ...(await page.evaluate(() => window.heroCapture)), startedAt };
+        };
 
-            return chapters.includes("Grow") && chapters.at(-1) === "Deploy";
-        },
-        undefined,
-        { timeout: 120_000 },
-    );
-
-    const paths = await page.evaluate(() => [...window.capture.paths]);
-
-    await browser.close();
-
-    if (errors.length) throw new Error(`The hero failed while capturing:\n${errors.join("\n")}`);
-
-    return { metrics, paths: new Set(paths) };
-}
-
-/** Drops what only the live page needs: Svelte's hydration comments and the chart's keys. */
-function clean(html) {
-    return html
-        .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/ data-ts-key="[^"]*"/g, "")
-        .replace(/ tabindex="0"/g, "");
-}
-
-/** Replaces the chart's time labels ("04:13 AM") with minutes before the capture: `{time:-53}`. */
-function relativeTimes(html, now) {
-    return html.replace(/>(\d{1,2}):(\d{2})\s?([AP])M</g, (_, hours, minutes, half) => {
-        const time = new Date(now);
-
-        time.setHours((Number(hours) % 12) + (half === "P" ? 12 : 0), Number(minutes), 0, 0);
-
-        // A label after the capture is from the day before.
-        if (time.getTime() > now) time.setDate(time.getDate() - 1);
-
-        return `>{time:${Math.round((time.getTime() - now) / 60_000)}}<`;
-    });
-}
-
-/** The weights of each Phosphor icon whose every path was drawn. */
-function iconWeights(paths) {
-    const lib = realpathSync(join(site, "../web/node_modules/phosphor-svelte/lib"));
-    const icons = {};
-
-    for (const file of readdirSync(lib).toSorted()) {
-        if (!file.endsWith("Icon.svelte")) continue;
-
-        const source = readFileSync(join(lib, file), "utf8");
-
-        const branches = source.matchAll(
-            /\{(?:#if|:else if) weight === "(\w+)"\}([\s\S]*?)(?=\{:else|\{\/if\})/g,
-        );
-
-        for (const [, weight, body] of branches) {
-            const drawn = [...body.matchAll(/ d="([^"]+)"/g)];
-
-            // Duotone repeats the regular outline, so one shared path doesn't mean it was drawn.
-            if (drawn.length && drawn.every(([, path]) => paths.has(path)))
-                (icons[file.replace(".svelte", "")] ??= []).push(weight);
-        }
+        return await Promise.race([story(), failed]);
+    } finally {
+        await browser.close();
     }
+}
 
-    return icons;
+/** Replaces clock times with their distance from the capture, for player.ts to fill in: the charts'
+    "04:13 AM" in minutes (`{time:-53}`) and the logs' "12/1/2026, 4:13:05 AM" in seconds. */
+function relativeTimes(json, startedAt) {
+    return json
+        .replace(
+            /\d{1,2}\/\d{1,2}\/\d{4}, \d{1,2}:\d{2}:\d{2}\s[AP]M/g,
+            (date) => `{date:${Math.round((Date.parse(date) - startedAt) / 1000)}}`,
+        )
+        .replace(/\b(\d{1,2}):(\d{2})\s([AP])M/g, (_, hours, minutes, half) => {
+            const time = new Date(startedAt);
+
+            time.setHours((Number(hours) % 12) + (half === "P" ? 12 : 0), Number(minutes), 0, 0);
+
+            // A label well after the capture is from the day before.
+            if (time.getTime() > startedAt + 3_600_000) time.setDate(time.getDate() - 1);
+
+            return `{time:${Math.round((time.getTime() - startedAt) / 60_000)}}`;
+        });
+}
+
+/** Every class the recording uses, for Tailwind (src/styles/landing.css). */
+function usedClasses(html, recording) {
+    const markup = [html];
+    const classes = new Set();
+
+    const add = (value) => {
+        for (const name of value.split(/\s+/)) if (name) classes.add(name);
+    };
+
+    for (const [, operations] of recording.frames)
+        for (const [, change, value] of operations) {
+            if (change === "class" && value) add(value);
+
+            if (Array.isArray(change))
+                markup.push(...change.filter((child) => typeof child === "string"));
+        }
+
+    for (const [, value] of markup.join("").matchAll(/ class="([^"]*)"/g))
+        add(value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&"));
+
+    return [...classes].toSorted().join("\n");
+}
+
+/** The dashboard components' own styles; capture.astro keeps the site's out of its stylesheets. */
+function dashboardStyles() {
+    const page = readFileSync(join(out, "hero-capture/index.html"), "utf8");
+
+    return [...page.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)]
+        .map(([, href]) => readFileSync(join(out, href), "utf8"))
+        .join("\n");
 }
 
 rmSync(out, { recursive: true, force: true });
@@ -197,20 +151,23 @@ try {
     });
 
     const server = await serve();
-    const { metrics, paths } = await record(`http://127.0.0.1:${server.address().port}/`);
+
+    const { html, recording, startedAt } = await record(
+        `http://127.0.0.1:${server.address().port}/hero-capture/`,
+    );
 
     server.close();
 
-    const icons = iconWeights(paths);
+    const story = relativeTimes(JSON.stringify(recording), startedAt);
 
-    writeFileSync(
-        join(hero, "metrics-page.html"),
-        `${relativeTimes(clean(metrics.page), metrics.now)}\n`,
+    writeFileSync(join(recordings, "first-frame.html"), html);
+    writeFileSync(join(recordings, "story.json"), story);
+    writeFileSync(join(recordings, "classes.txt"), `${usedClasses(html, recording)}\n`);
+    writeFileSync(join(recordings, "dashboard.css"), dashboardStyles());
+
+    console.log(
+        `Recorded ${Math.round(recording.length / 1000)}s of the story in ${recording.frames.length} frames.`,
     );
-    writeFileSync(join(hero, "metrics-toolbar.html"), `${clean(metrics.toolbar)}\n`);
-    writeFileSync(join(hero, "icons.json"), `${JSON.stringify(icons, null, 4)}\n`);
-
-    console.log(`Captured the metrics page and ${Object.keys(icons).length} icons.`);
 } finally {
     rmSync(out, { recursive: true, force: true });
 }

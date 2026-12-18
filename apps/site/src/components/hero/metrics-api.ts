@@ -1,8 +1,7 @@
 import type { AppRouterClient } from "@clowder/api/routers/index";
 import type { Handlers, Resource, Run } from "./backend";
 
-// Capture builds only (scripts/capture-hero.mjs): what the live metrics page asks for before it is
-// captured as markup. Every other build aliases this module to stubs/metrics-api.ts.
+// What the project's metrics page asks for in the Observe chapter.
 
 // How busy each service is: CPU in percent of a core, memory in bytes, network in bytes/s.
 const load = new Map(

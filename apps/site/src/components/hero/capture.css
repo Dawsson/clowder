@@ -1,0 +1,4 @@
+/* Capture builds only: the landing page's styles plus every class of the live dashboard it records. */
+@import "../../styles/landing.css";
+@source "../../../../web/src/lib/components";
+@source "../../../../web/src/routes/(app)/projects";

@@ -13,17 +13,26 @@ const web = (/** @type {string} */ path) =>
 /** A path inside this site. */
 const site = (/** @type {string} */ path) => fileURLToPath(new URL(path, import.meta.url));
 
-/** @type {Record<string, string[]>} */
-const shownIcons = JSON.parse(readFileSync(site("src/components/hero/icons.json"), "utf8"));
-
-/** Set by scripts/capture-hero.mjs: the hero with every icon and its live metrics page, to capture them. */
+/** Set by scripts/capture-hero.mjs: adds the page where the live dashboard plays the hero's story, to record it. */
 const capture = process.env.HERO_CAPTURE === "1";
 
 export default defineConfig({
     site: "https://clowder.run",
     integrations: [
-        // The landing page's hero renders the web app's own Svelte components (apps/web/src/lib).
+        // The landing page's feature cards render the web app's own Svelte components (apps/web/src/lib).
         svelte(),
+        {
+            name: "hero-capture",
+            hooks: {
+                "astro:config:setup": ({ injectRoute }) => {
+                    if (capture)
+                        injectRoute({
+                            pattern: "/hero-capture",
+                            entrypoint: "./src/components/hero/capture.astro",
+                        });
+                },
+            },
+        },
         fumadocs({
             components: "./src/components/mdx.tsx",
             includeProcessedMarkdown: true,
@@ -64,7 +73,7 @@ export default defineConfig({
         plugins: [
             tailwindcss(),
             {
-                // The hero renders the web app's route pages, whose <svelte:head> would retitle the landing page.
+                // The hero renders the web app's route pages, whose <svelte:head> would retitle the page.
                 name: "hero-no-head",
                 enforce: "pre",
                 transform(code, id) {
@@ -73,38 +82,8 @@ export default defineConfig({
                     return code.replace(/<svelte:head>[\s\S]*?<\/svelte:head>/g, "");
                 },
             },
-            {
-                // Each Phosphor icon ships all six weights; the hero and feature cards keep only the icon weights they
-                // draw (src/components/hero/icons.json), so every other icon renders an empty svg.
-                name: "hero-icons",
-                enforce: "pre",
-                transform(code, id) {
-                    const icon = id.match(/phosphor-svelte\/lib\/(\w+Icon)\.svelte$/)?.[1];
-
-                    if (!icon || capture) return;
-
-                    const weights = shownIcons[icon] ?? [];
-
-                    const branches = [
-                        ...code.matchAll(
-                            /\{(?:#if|:else if) weight === "(\w+)"\}([\s\S]*?)(?=\{:else|\{\/if\})/g,
-                        ),
-                    ]
-                        .flatMap(([, weight, body]) =>
-                            weights.includes(weight)
-                                ? [`{:else if weight === "${weight}"}${body}`]
-                                : [],
-                        )
-                        .join("");
-
-                    return code.replace(
-                        /\{#if weight === [\s\S]*?\{:else\}[\s\S]*?\{\/if\}/,
-                        branches ? `${branches.replace("{:else if", "{#if")}{/if}` : "",
-                    );
-                },
-            },
         ],
-        // What the web app's Vite config defines, for the dashboard components the hero renders.
+        // What the web app's Vite config defines, for its components the site renders.
         define: {
             __APP_VERSION__: JSON.stringify(
                 JSON.parse(readFileSync(web("package.json"), "utf8")).version,
@@ -118,14 +97,16 @@ export default defineConfig({
                 ...(capture
                     ? [
                           {
-                              find: /^\.\/metrics\.svelte$/,
-                              replacement: web(
-                                  "src/routes/(app)/projects/[projectId]/metrics/+page.svelte",
-                              ),
-                          },
-                          {
                               find: /^.*\/canvas-chart\.svelte$/,
                               replacement: site("src/components/hero/capture-chart.svelte"),
+                          },
+                          {
+                              find: /^.*\/canvas-dots\.svelte$/,
+                              replacement: site("src/components/hero/capture-dots.svelte"),
+                          },
+                          {
+                              find: /^@xyflow\/svelte$/,
+                              replacement: web("node_modules/@xyflow/svelte/dist/lib/index.js"),
                           },
                           {
                               find: "@tanstack/charts/svelte",
@@ -134,12 +115,7 @@ export default defineConfig({
                               ),
                           },
                       ]
-                    : [
-                          {
-                              find: /^\.\/metrics-api$/,
-                              replacement: site("src/components/hero/stubs/metrics-api.ts"),
-                          },
-                      ]),
+                    : []),
                 // The hero runs the dashboard's own components against a scripted API (src/components/hero).
                 { find: "$lib/api/orpc", replacement: site("src/components/hero/api.ts") },
                 // Only the canvas panel's panel-size.svelte.ts imports this name.
@@ -158,20 +134,6 @@ export default defineConfig({
                 {
                     find: "$app/environment",
                     replacement: site("src/components/hero/app-environment.ts"),
-                },
-                // Parts of the dashboard the story never opens, with the libraries they'd ship (CodeMirror, the file tree, xterm, better-auth):
-                // the story only shows the resource panel's Deployments tab and its deployment logs.
-                {
-                    find: /^.*\/(code-editor|reference-input|variable-reference-picker|bucket-files|database-(config|data|stats)|canvas-(sandbox-compose|compose|pods-dialog|settings|terminal|bucket-variables|manifest-variables|variables|resource-logs|log-table|config-panel|volume-panel|list)|resource-metrics-view|(sandbox|kubernetes-image|move-service|changes|edit-project)-dialog|group-dialogs)\.svelte$/,
-                    replacement: site("src/components/hero/stubs/empty.svelte"),
-                },
-                {
-                    find: /^\.\/editor-image-sizes\.svelte$/,
-                    replacement: site("src/components/hero/stubs/editor-image-sizes.svelte"),
-                },
-                {
-                    find: /^@shardsui\/svelte\/(menu|context-menu|tooltip)$/,
-                    replacement: site("src/components/hero/stubs/closed/index.ts"),
                 },
                 {
                     find: /^\$lib\/components\/ui\/skeleton$/,
