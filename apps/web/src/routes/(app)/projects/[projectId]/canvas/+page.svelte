@@ -2,6 +2,7 @@
     import { page } from "$app/state";
     import { client, orpc, queryClient } from "$lib/api/orpc";
     import ProjectCanvas from "$lib/components/canvas/project-canvas.svelte";
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import {
         Alert,
         AlertDescription,
@@ -16,6 +17,10 @@
 
     const projectId = $derived(page.params.projectId ?? "");
 
+    const environment = useEnvironment();
+
+    const environmentId = $derived(environment.current ?? undefined);
+
     const projectQuery = createQuery(() =>
         orpc.projects.getProject.queryOptions({
             input: { projectId },
@@ -25,7 +30,7 @@
 
     const resourcesQuery = createQuery(() =>
         orpc.resources.listResources.queryOptions({
-            input: { projectId },
+            input: { projectId, environmentId },
             enabled: projectId.length > 0,
             // Poll while a bucket or sandbox job runs, so one that is removed leaves the canvas.
             refetchInterval: (query) =>
@@ -43,7 +48,7 @@
 
     const graphQuery = createQuery(() =>
         orpc.resources.getProjectGraph.queryOptions({
-            input: { projectId },
+            input: { projectId, environmentId },
             enabled: projectId.length > 0,
         }),
     );
@@ -65,9 +70,35 @@
         seenIds = resourceIds;
     });
 
+    // Links to a card name only its project, so one in another environment opens that one.
+    const nodeId = $derived(
+        page.url.searchParams.get("node")?.split(":")[0],
+    );
+
+    const linkedQuery = createQuery(() =>
+        orpc.resources.getResource.queryOptions({
+            input: { projectId, resourceId: nodeId ?? "" },
+            enabled:
+                nodeId !== undefined &&
+                resourcesQuery.isSuccess &&
+                !resourcesQuery.data.some(
+                    (resource) => resource.id === nodeId,
+                ),
+            retry: false,
+        }),
+    );
+
+    $effect(() => {
+        const linked = linkedQuery.data?.environmentId;
+
+        if (linked && linked !== (environmentId ?? projectId))
+            environment.current =
+                linked === projectId ? null : linked;
+    });
+
     const groupsQuery = createQuery(() =>
         orpc.resources.listGroups.queryOptions({
-            input: { projectId },
+            input: { projectId, environmentId },
             enabled: projectId.length > 0,
         }),
     );

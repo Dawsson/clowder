@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { goto } from "$app/navigation";
     import { page } from "$app/state";
     import GitSourceFields from "$lib/components/projects/git-source-fields.svelte";
@@ -63,6 +64,8 @@
     } from "nuqs-svelte";
     import { watch } from "runed";
     import { onDestroy } from "svelte";
+
+    const environment = useEnvironment();
 
     const projectId = $derived(page.params.projectId ?? "");
 
@@ -211,6 +214,7 @@
         submittedFrom = page.url.pathname;
         createMutationState.mutate({
             projectId,
+            environmentId: environment.current ?? undefined,
             name: name.trim(),
             description:
                 fields.description.current.trim() || undefined,

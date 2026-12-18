@@ -148,11 +148,19 @@ describe("core project and resource isolation (PostgreSQL)", () => {
             serverUrl: "https://git.example.test",
         });
         await db.insert(resources).values([
-            { id: resourceId, projectId, name: "Owned", spec, settings },
-            { id: foreignResourceId, projectId: foreignProjectId, name: "Foreign", spec, settings },
+            { id: resourceId, projectId, environmentId: projectId, name: "Owned", spec, settings },
+            {
+                id: foreignResourceId,
+                projectId: foreignProjectId,
+                environmentId: foreignProjectId,
+                name: "Foreign",
+                spec,
+                settings,
+            },
             {
                 id: internalResourceId,
                 projectId: internalProjectId,
+                environmentId: internalProjectId,
                 name: "Internal",
                 spec,
                 settings,
@@ -193,6 +201,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                 createdAt: new Date("2021-01-01"),
                 updatedAt: new Date("2021-01-01"),
                 ...overrides,
+                environmentId: overrides.projectId ?? projectId,
             })
             .returning();
 
@@ -376,6 +385,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     icon,
                     type,
                     projectId,
+                    environmentId,
                     gitSource,
                     gitConnectionId,
                     createdAt,
@@ -388,6 +398,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     type,
                     engine: null,
                     projectId,
+                    environmentId,
                     groupId: null,
                     gitBranch: gitSource?.branch ?? null,
                     gitConnectionId,
@@ -963,12 +974,14 @@ describe("core project and resource isolation (PostgreSQL)", () => {
             {
                 id: database,
                 projectId,
+                environmentId: projectId,
                 name: "Database",
                 spec: "services:\n  db:\n    image: postgres:18\n",
             },
             {
                 id: folded,
                 projectId,
+                environmentId: projectId,
                 name: "Folded exporter",
                 spec: `services:\n  metrics:\n${exporter}`,
                 settings: { env: `DSN={{ ${database}.CLOWDER_PREFIX }}\n` },
@@ -976,12 +989,14 @@ describe("core project and resource isolation (PostgreSQL)", () => {
             {
                 id: unreferenced,
                 projectId,
+                environmentId: projectId,
                 name: "Unreferenced exporter",
                 spec: `services:\n  metrics:\n${exporter}`,
             },
             {
                 id: exporterFirst,
                 projectId,
+                environmentId: projectId,
                 name: "Exporter first",
                 spec: `services:\n  metrics:\n${exporter}  app:\n    image: nginx:alpine\n`,
                 settings: { env: `DSN={{ ${database}.CLOWDER_PREFIX }}\n` },

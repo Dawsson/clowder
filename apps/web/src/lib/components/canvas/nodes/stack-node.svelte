@@ -36,6 +36,7 @@
             input: {
                 clusterId: cluster.id,
                 projectId: data.projectId,
+                environmentId: data.environmentId,
             },
             enabled: cluster.id.length > 0,
             refetchInterval: 30_000,

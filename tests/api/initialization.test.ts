@@ -211,6 +211,7 @@ describe("cluster initialization API (PostgreSQL)", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Monitoring",
             type: "compose",
             settings: config,
@@ -331,7 +332,13 @@ describe("cluster initialization API (PostgreSQL)", () => {
             .values({ id: projectId, clusterId, name: "Monitoring", isInternal: true });
         await db
             .insert(resources)
-            .values({ id: randomUUID(), projectId, name: "Private spec", spec: "private" });
+            .values({
+                id: randomUUID(),
+                projectId,
+                environmentId: projectId,
+                name: "Private spec",
+                spec: "private",
+            });
         expect(await call(projectsRouter.listProjects, undefined, { context })).toEqual([]);
         expect(
             (await call(clusterRouter.getCluster, { clusterId }, { context })).projectCount,
@@ -486,6 +493,7 @@ describe("cluster initialization API (PostgreSQL)", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Monitoring",
             type: "compose",
             spec: "template",
@@ -700,7 +708,9 @@ describe("cluster initialization API (PostgreSQL)", () => {
         await db
             .insert(projects)
             .values({ id: projectId, clusterId, name: "Monitoring", isInternal: true });
-        await db.insert(resources).values({ id: resourceId, projectId, name: "Monitoring" });
+        await db
+            .insert(resources)
+            .values({ id: resourceId, projectId, environmentId: projectId, name: "Monitoring" });
         await db.insert(clusterMonitoring).values({
             clusterId,
             projectId,
@@ -816,6 +826,7 @@ describe("cluster initialization API (PostgreSQL)", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Monitoring",
             type: "compose",
             settings: configuration,
@@ -876,6 +887,7 @@ describe("cluster initialization API (PostgreSQL)", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Monitoring",
             type: "compose",
             settings: configuration,

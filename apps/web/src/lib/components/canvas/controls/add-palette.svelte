@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { goto } from "$app/navigation";
     import { page } from "$app/state";
     import { client, orpc, queryClient } from "$lib/api/orpc";
@@ -69,6 +70,8 @@
         volumeNodeId,
         type VolumeTarget,
     } from "../graph";
+
+    const environment = useEnvironment();
 
     let {
         projectId,
@@ -559,6 +562,7 @@
         try {
             const resource = await client.resources.createResource({
                 projectId,
+                environmentId: environment.current ?? undefined,
                 ...input,
             });
 
@@ -605,6 +609,7 @@
         try {
             const resource = await client.buckets.create({
                 projectId,
+                environmentId: environment.current ?? undefined,
                 connectionId,
                 name,
                 bucket,

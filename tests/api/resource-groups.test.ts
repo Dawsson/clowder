@@ -85,11 +85,29 @@ describe("resource groups API (PostgreSQL)", () => {
             { id: foreignProjectId, clusterId: foreignClusterId, name: "Foreign" },
         ]);
         await db.insert(resources).values([
-            { id: apiId, projectId, name: "api", draftSpec: spec },
-            { id: workerId, projectId, name: "worker", draftSpec: spec },
-            { id: elsewhereId, projectId: otherProjectId, name: "elsewhere", draftSpec: spec },
-            { id: internalId, projectId: internalProjectId, name: "internal", draftSpec: spec },
-            { id: foreignId, projectId: foreignProjectId, name: "foreign", draftSpec: spec },
+            { id: apiId, projectId, environmentId: projectId, name: "api", draftSpec: spec },
+            { id: workerId, projectId, environmentId: projectId, name: "worker", draftSpec: spec },
+            {
+                id: elsewhereId,
+                projectId: otherProjectId,
+                environmentId: otherProjectId,
+                name: "elsewhere",
+                draftSpec: spec,
+            },
+            {
+                id: internalId,
+                projectId: internalProjectId,
+                environmentId: internalProjectId,
+                name: "internal",
+                draftSpec: spec,
+            },
+            {
+                id: foreignId,
+                projectId: foreignProjectId,
+                environmentId: foreignProjectId,
+                name: "foreign",
+                draftSpec: spec,
+            },
         ]);
     });
 
@@ -165,7 +183,12 @@ describe("resource groups API (PostgreSQL)", () => {
     it("never puts a resource into another project's group", async () => {
         const [group] = await db
             .insert(resourceGroups)
-            .values({ id: randomUUID(), projectId: otherProjectId, name: "Jobs" })
+            .values({
+                id: randomUUID(),
+                projectId: otherProjectId,
+                environmentId: otherProjectId,
+                name: "Jobs",
+            })
             .returning();
 
         await expect(
@@ -207,7 +230,13 @@ describe("resource groups API (PostgreSQL)", () => {
 
         await db
             .insert(resources)
-            .values({ id: doomedId, projectId, name: "doomed", draftSpec: spec });
+            .values({
+                id: doomedId,
+                projectId,
+                environmentId: projectId,
+                name: "doomed",
+                draftSpec: spec,
+            });
 
         const group = await create([doomedId]);
 

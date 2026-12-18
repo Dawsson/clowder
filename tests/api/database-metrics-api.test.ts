@@ -54,6 +54,7 @@ describe("database metrics API", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Postgres",
             type: "database",
             settings: { engine: "postgresql", env: "POSTGRES_PASSWORD=secret" },

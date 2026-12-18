@@ -22,6 +22,7 @@
     } from "./breadcrumb-trail.svelte";
     import { setHeaderActions } from "./header-actions";
     import ProjectSwitcher from "./project-switcher.svelte";
+    import EnvironmentSwitcher from "./environment-switcher.svelte";
     import { isProjectView, sectionTitle } from "./nav-sections";
 
     import type { Snippet } from "svelte";
@@ -253,6 +254,13 @@
                 />
                 {#if projectView}
                     <ProjectSwitcher />
+                    <span
+                        class="text-muted-foreground"
+                        aria-hidden="true"
+                    >
+                        /
+                    </span>
+                    <EnvironmentSwitcher />
                 {:else}
                     <BreadcrumbTrail {trail} />
                 {/if}

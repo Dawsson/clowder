@@ -15,7 +15,7 @@ import {
 } from "@clowder/uncloud/compose";
 import { formatEnvValue } from "@clowder/config/env-lines";
 import { referenceResourceId, VARIABLE_REFERENCE } from "@clowder/config/variable-reference";
-import { parseManifests, projectNamespace } from "@clowder/kubernetes/manifests";
+import { parseManifests, environmentNamespace } from "@clowder/kubernetes/manifests";
 import { applyReferences, containerEnv, extractReferences } from "@clowder/kubernetes/references";
 import { manifestServices } from "@clowder/kubernetes/services";
 
@@ -24,6 +24,7 @@ export type ReferenceTarget = {
     name: string;
     slug: string;
     projectId: string;
+    environmentId: string;
     projectName: string;
     // "manifests" exposes its container env; anything else its Compose and Variables.
     type?: string;
@@ -132,7 +133,8 @@ export async function referenceTargets(db: Database, clusterId: string, ids?: st
 
 async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
     const { rows } = await db.$client.query<ReferenceTarget>(
-        `SELECT r.id, r.name, r.slug, r.project_id AS "projectId", p.name AS "projectName", r.type, r.settings,
+        `SELECT r.id, r.name, r.slug, r.project_id AS "projectId",
+                r.environment_id AS "environmentId", p.name AS "projectName", r.type, r.settings,
                 coalesce(r.spec, r.draft_spec, '') AS spec,
                 coalesce(r.draft_spec, r.spec, '') AS "draftSpec"
          FROM resources r
@@ -234,7 +236,7 @@ function manifestVariables(target: ReferenceTarget, references?: VariableReferen
 
     try {
         objects = parseManifests(target.spec);
-        services = manifestServices(target.spec, projectNamespace(target.projectId));
+        services = manifestServices(target.spec, environmentNamespace(target.environmentId));
     } catch (error) {
         const reason = error instanceof Error ? error.message : "Invalid manifests.";
 

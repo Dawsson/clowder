@@ -1,5 +1,6 @@
 <!-- Picks a Gateway that takes the project's HTTPRoutes for the hostname, preselecting the cluster's default. -->
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { orpc } from "$lib/api/orpc";
     import DnsRecord from "$lib/components/shared/dns-record.svelte";
     import {
@@ -12,6 +13,8 @@
     import { Skeleton } from "$lib/components/ui/skeleton";
     import { dnsRecord, listenerServes } from "$lib/dns";
     import { createQuery } from "@tanstack/svelte-query";
+
+    const environment = useEnvironment();
 
     let {
         id,
@@ -31,7 +34,11 @@
 
     const query = createQuery(() =>
         orpc.cluster.listGateways.queryOptions({
-            input: { clusterId, projectId },
+            input: {
+                clusterId,
+                projectId,
+                environmentId: environment.current ?? undefined,
+            },
         }),
     );
 

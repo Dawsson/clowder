@@ -118,10 +118,11 @@ describe("deploying resources that reference other resources (PostgreSQL)", () =
             { id: internalProjectId, clusterId, name: "Internal", isInternal: true },
         ]);
         await db.insert(resources).values([
-            { id: apiId, projectId, name: "api", draftSpec: apiSpec },
+            { id: apiId, projectId, environmentId: projectId, name: "api", draftSpec: apiSpec },
             {
                 id: postgresId,
                 projectId,
+                environmentId: projectId,
                 name: "postgres",
                 slug: "postgres-k3f9x2",
                 draftSpec: postgresSpec,
@@ -130,6 +131,7 @@ describe("deploying resources that reference other resources (PostgreSQL)", () =
             {
                 id: workerId,
                 projectId: siblingProjectId,
+                environmentId: siblingProjectId,
                 name: "worker",
                 slug: "worker-p8q7r6",
                 draftSpec: "services:\n  jobs:\n    image: worker\n",
@@ -138,6 +140,7 @@ describe("deploying resources that reference other resources (PostgreSQL)", () =
             {
                 id: elsewhereId,
                 projectId: otherProjectId,
+                environmentId: otherProjectId,
                 name: "elsewhere",
                 draftSpec: postgresSpec,
                 settings: { env: "SECRET=elsewhere\n" },
@@ -145,11 +148,19 @@ describe("deploying resources that reference other resources (PostgreSQL)", () =
             {
                 id: internalId,
                 projectId: internalProjectId,
+                environmentId: internalProjectId,
                 name: "monitoring",
                 draftSpec: postgresSpec,
                 settings: { env: "SECRET=internal\n" },
             },
-            { id: bucketId, projectId, name: "assets", type: "bucket", settings: { env: "A=1\n" } },
+            {
+                id: bucketId,
+                projectId,
+                environmentId: projectId,
+                name: "assets",
+                type: "bucket",
+                settings: { env: "A=1\n" },
+            },
         ]);
     }, 30_000);
 

@@ -21,7 +21,7 @@ import {
     referenceResourceId,
     VARIABLE_REFERENCE,
 } from "../../packages/config/src/variable-reference";
-import { projectNamespace } from "../../packages/kubernetes/src/manifests";
+import { environmentNamespace } from "../../packages/kubernetes/src/manifests";
 
 const POSTGRES_ID = "11111111-2222-4333-8444-555555555555";
 
@@ -35,7 +35,16 @@ const PROJECT_ID = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
 function target(id: string, name: string, env: string, spec: string): ReferenceTarget {
     const slug = `${PROJECT_ID.slice(0, 8)}-${id.slice(0, 8)}`;
 
-    return { id, name, slug, projectId: PROJECT_ID, projectName: "Shop", settings: { env }, spec };
+    return {
+        id,
+        name,
+        slug,
+        projectId: PROJECT_ID,
+        environmentId: PROJECT_ID,
+        projectName: "Shop",
+        settings: { env },
+        spec,
+    };
 }
 
 const postgres = target(
@@ -747,7 +756,7 @@ ${Object.entries(env)
         },
     });
 
-    const host = `web.${projectNamespace(PROJECT_ID)}.svc.cluster.local`;
+    const host = `web.${environmentNamespace(PROJECT_ID)}.svc.cluster.local`;
 
     const consumer = (env: Record<string, string>) =>
         referenceEnv({ type: "manifests", settings: null }, deployment("consumer", env));

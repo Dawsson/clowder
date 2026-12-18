@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { goto } from "$app/navigation";
     import { projectHref, resourceHref } from "$lib/api/hrefs";
     import ProviderIcon from "$lib/components/s3/provider-icon.svelte";
@@ -47,6 +48,8 @@
         createQuery,
     } from "@tanstack/svelte-query";
     import { parseAsString, useQueryStates } from "nuqs-svelte";
+
+    const environment = useEnvironment();
 
     const projectId = $derived(page.params.projectId ?? "");
 
@@ -120,6 +123,7 @@
 
         createState.mutate({
             projectId,
+            environmentId: environment.current ?? undefined,
             connectionId: connection.id,
             name: fields.name.current.trim(),
             bucket,

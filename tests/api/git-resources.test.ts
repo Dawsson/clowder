@@ -416,6 +416,7 @@ describe("Git connections/resources (PostgreSQL)", () => {
             await db.insert(resources).values({
                 id: resource,
                 projectId: project,
+                environmentId: project,
                 name: "Compose",
                 type: "compose",
                 draftSpec: rawSpec,

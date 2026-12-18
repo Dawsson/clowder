@@ -109,6 +109,7 @@ function deploy(stacks: Stack[], id: string) {
         name: other.id,
         slug: slugOf(other),
         projectId: PROJECT_ID,
+        environmentId: PROJECT_ID,
         projectName: "Seafile",
         settings: settingsOf(other),
         // Like `referenceTargets`: what is running, with the draft for what isn't yet.
@@ -157,7 +158,7 @@ function graphEdges(stacks: Stack[]) {
         stacks.map((stack) => ({
             id: stack.id,
             slug: slugOf(stack),
-            projectId: PROJECT_ID,
+            environmentId: PROJECT_ID,
             spec: null,
             draftSpec: stack.compose,
             settings: settingsOf(stack),

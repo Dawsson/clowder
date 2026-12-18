@@ -158,7 +158,9 @@ describe("builders API", () => {
             },
         ]);
         await db.insert(projects).values({ id: projectId, name: "Project", clusterId });
-        await db.insert(resources).values({ id: resourceId, projectId, name: "Shop" });
+        await db
+            .insert(resources)
+            .values({ id: resourceId, projectId, environmentId: projectId, name: "Shop" });
     }, 30_000);
 
     afterAll(async () => {

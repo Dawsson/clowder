@@ -40,6 +40,7 @@
             input: {
                 clusterId: cluster.id,
                 projectId: resource.projectId,
+                environmentId: resource.environmentId,
             },
             enabled:
                 cluster.id.length > 0 &&

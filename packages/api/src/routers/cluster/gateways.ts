@@ -1,5 +1,10 @@
 import { ORPCError } from "@orpc/server";
-import { kubernetesClusters, projects, type KubernetesCapability } from "@clowder/db/schema/index";
+import {
+    environments,
+    kubernetesClusters,
+    projects,
+    type KubernetesCapability,
+} from "@clowder/db/schema/index";
 import { missingCapabilityMessage } from "@clowder/kubernetes/check";
 import { KubernetesApiError } from "@clowder/kubernetes/client";
 import {
@@ -9,7 +14,7 @@ import {
     resourceRoutes,
 } from "@clowder/kubernetes/gateways";
 import { ingressClasses, resourceIngresses } from "@clowder/kubernetes/ingresses";
-import { projectNamespace } from "@clowder/kubernetes/manifests";
+import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 import {
@@ -50,10 +55,13 @@ function unreachable(capability: KubernetesCapability) {
 export const gatewaysRouter = {
     /**
      * The cluster's Gateways with their listeners and addresses, and its default one. With a
-     * project, only the Gateways that take HTTPRoutes from its namespace.
+     * project, only the Gateways that take HTTPRoutes from its environment's namespace (production's
+     * without `environmentId`).
      */
     listGateways: organizationProcedure
-        .input(v.object({ clusterId: id, projectId: v.optional(id) }))
+        .input(
+            v.object({ clusterId: id, projectId: v.optional(id), environmentId: v.optional(id) }),
+        )
         .use(clusterMiddleware)
         .handler(async ({ context: { db, target }, input, signal }) => {
             const { kubernetes, capabilities } = kubernetesOnly(target);
@@ -69,17 +77,21 @@ export const gatewaysRouter = {
                 const [project] = await db
                     .select({ id: projects.id })
                     .from(projects)
+                    .innerJoin(environments, eq(environments.projectId, projects.id))
                     .where(
                         and(
                             eq(projects.id, input.projectId),
                             eq(projects.clusterId, input.clusterId),
+                            eq(environments.id, input.environmentId ?? input.projectId),
                         ),
                     );
 
                 if (!project) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
             }
 
-            const namespace = input.projectId ? projectNamespace(input.projectId) : null;
+            const namespace = input.projectId
+                ? environmentNamespace(input.environmentId ?? input.projectId)
+                : null;
 
             const gateways = await listGateways(kubernetes, signal).catch(unreachable("gateways"));
 
@@ -166,7 +178,7 @@ export const gatewaysRouter = {
         .use(resourceReadMiddleware)
         .handler(async ({ context: { resource, target }, signal }) => {
             const { kubernetes } = kubernetesOnly(target);
-            const namespace = projectNamespace(resource.projectId);
+            const namespace = environmentNamespace(resource.environmentId);
 
             const [routes, ingresses] = await Promise.all([
                 resourceRoutes(kubernetes, namespace, resource.id, signal),

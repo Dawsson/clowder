@@ -5,17 +5,22 @@ import { resources, volumes } from "./schema";
 
 type Transaction = Pick<Database, "insert" | "update">;
 
+/** Where a volume card goes: beside the resource that used the volume. */
+type CardOwner = Pick<typeof resources.$inferSelect, "projectId" | "environmentId" | "groupId">;
+
 /** Puts a volume nothing uses on the canvas as a card of its own, where its owner's card was. */
 export async function addVolumeCard(
     tx: Transaction,
-    projectId: string,
-    groupId: string | null,
+    owner: CardOwner,
     volumeId: string,
     name: string,
 ) {
     const resourceId = crypto.randomUUID();
+    const { projectId, environmentId, groupId } = owner;
 
-    await tx.insert(resources).values({ id: resourceId, name, type: "volume", projectId, groupId });
+    await tx
+        .insert(resources)
+        .values({ id: resourceId, name, type: "volume", projectId, environmentId, groupId });
     await tx.update(volumes).set({ resourceId }).where(eq(volumes.id, volumeId));
 }
 
@@ -27,8 +32,7 @@ export async function addVolumeCard(
 export async function keepClaims(
     tx: Transaction,
     clusterId: string,
-    projectId: string,
-    groupId: string | null,
+    owner: CardOwner,
     namespace: string,
     claims: string[],
 ) {
@@ -39,7 +43,7 @@ export async function keepClaims(
             .onConflictDoNothing()
             .returning({ id: volumes.id });
 
-        if (volume) await addVolumeCard(tx, projectId, groupId, volume.id, claim);
+        if (volume) await addVolumeCard(tx, owner, volume.id, claim);
     }
 }
 

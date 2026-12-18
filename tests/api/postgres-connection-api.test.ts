@@ -137,6 +137,7 @@ describe("external connection API", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Postgres",
             type: "database",
             settings: { engine: "postgresql" },
@@ -324,6 +325,7 @@ describe("external connection API", () => {
         await db.insert(resources).values({
             id: secretsId,
             projectId,
+            environmentId: projectId,
             name: "Secrets",
             type: "database",
             settings: { engine: "postgresql", env: "PASSWORD=s3cret\n" },
@@ -359,6 +361,7 @@ spec:
             .values({
                 id: randomUUID(),
                 projectId,
+                environmentId: projectId,
                 name: "Postgres",
                 type: "manifests",
                 settings: { engine: "postgresql" },

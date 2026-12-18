@@ -176,6 +176,7 @@ export const resourceMoveRouter = {
                         slug: resourceSlug(to.name),
                         type: "compose",
                         projectId: input.projectId,
+                        environmentId: from.resource.environmentId,
                         // A split-out service stays in the frame it was drawn in.
                         groupId: from.resource.groupId,
                         draftSpec: moved.target,

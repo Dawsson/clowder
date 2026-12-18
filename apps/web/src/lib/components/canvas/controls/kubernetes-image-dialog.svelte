@@ -1,5 +1,6 @@
 <!-- Asks what a Docker image needs on Kubernetes, then creates its manifests. -->
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { orpc } from "$lib/api/orpc";
     import {
         Alert,
@@ -24,6 +25,8 @@
     import type { RouteKind } from "../panel/manifest-edits";
     import RouteTargetSelect from "../route-target-select.svelte";
     import { imageManifests, imageObjectName } from "./docker-image";
+
+    const environment = useEnvironment();
 
     let {
         projectId,
@@ -87,6 +90,7 @@
 
         createState.mutate({
             projectId,
+            environmentId: environment.current ?? undefined,
             name,
             type: "manifests",
             logoImage: image,

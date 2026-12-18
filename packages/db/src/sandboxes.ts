@@ -95,6 +95,7 @@ export async function deleteSandboxResource(db: Database, resourceId: string) {
         const [locked] = await tx
             .select({
                 projectId: resources.projectId,
+                environmentId: resources.environmentId,
                 groupId: resources.groupId,
                 volume: { id: volumes.id, name: volumes.name },
             })
@@ -106,14 +107,7 @@ export async function deleteSandboxResource(db: Database, resourceId: string) {
 
         if (!locked) return;
 
-        if (locked.volume)
-            await addVolumeCard(
-                tx,
-                locked.projectId,
-                locked.groupId,
-                locked.volume.id,
-                locked.volume.name,
-            );
+        if (locked.volume) await addVolumeCard(tx, locked, locked.volume.id, locked.volume.name);
 
         await tx.delete(resources).where(eq(resources.id, resourceId));
         await deleteEmptyGroups(tx, [locked.projectId]);

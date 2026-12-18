@@ -1,5 +1,6 @@
 <!-- Creates a sandbox without leaving the canvas. -->
 <script lang="ts">
+    import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import { orpc } from "$lib/api/orpc";
     import ConnectionField from "$lib/components/clusters/connection-field.svelte";
     import {
@@ -51,6 +52,8 @@
         useQueryStates,
     } from "nuqs-svelte";
     import ArrowsClockwise from "phosphor-svelte/lib/ArrowsClockwiseIcon";
+
+    const environment = useEnvironment();
 
     let {
         projectId,
@@ -249,6 +252,7 @@
 
         createState.mutate({
             projectId,
+            environmentId: environment.current ?? undefined,
             slug: name.trim(),
             imageId,
             clusterId,

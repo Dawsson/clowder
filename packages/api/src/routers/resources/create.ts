@@ -26,12 +26,14 @@ import { gitSourceInput, loadGitSource, validateCompose } from "./git";
 import { gitText } from "../connections";
 import { fetchDockerHubLogo, searchDockerHub } from "../../docker-hub";
 import { validateManifests } from "../../resources/deployment";
+import { environmentIdInput, projectEnvironment } from "../../environments";
 
 export const resourceCreateRouter = {
     createResource: organizationProcedure
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
+                environmentId: environmentIdInput,
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
                 description: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(500))),
                 type: v.optional(v.picklist(["compose", "manifests"]), "compose"),
@@ -179,6 +181,7 @@ export const resourceCreateRouter = {
                     : undefined;
 
             const description = input.description?.trim() ? input.description.trim() : null;
+            const environmentId = await projectEnvironment(db, project.id, input.environmentId);
 
             const source = input.git
                 ? await loadGitSource(db, organizationId, input.git, kubernetes, project.id)
@@ -215,6 +218,7 @@ export const resourceCreateRouter = {
                                         )?.logo ?? null)
                                       : null,
                                   projectId: project.id,
+                                  environmentId,
                                   draftSpec: expandSecrets(files.compose, domain),
                                   settings: {
                                       ...(engine && { engine }),
@@ -241,6 +245,7 @@ export const resourceCreateRouter = {
                     await tx.insert(resourceGroups).values({
                         id: groupId,
                         projectId: project.id,
+                        environmentId,
                         name: input.name.trim(),
                         icon: template?.logo ?? null,
                     });
@@ -263,6 +268,7 @@ export const resourceCreateRouter = {
                             icon,
                             type: template && !kubernetes ? template.type : type,
                             projectId: project.id,
+                            environmentId,
                             ...(template &&
                                 version?.k8s &&
                                 kubernetes && {

@@ -29,7 +29,7 @@
     } from "$lib/components/ui/select";
     import { dnsRecord } from "$lib/dns";
     import { manifestWorkloads } from "@clowder/kubernetes/documents";
-    import { projectNamespace } from "@clowder/kubernetes/manifests";
+    import { environmentNamespace } from "@clowder/kubernetes/manifests";
     import { hostnameError } from "@clowder/uncloud/ingress";
     import { createQuery } from "@tanstack/svelte-query";
     import Globe from "phosphor-svelte/lib/GlobeIcon";
@@ -72,7 +72,7 @@
             return {
                 routes: manifestRoutes(
                     draft,
-                    projectNamespace(resource.projectId),
+                    environmentNamespace(resource.environmentId),
                 ),
                 workloads: manifestWorkloads(draft).map(
                     (entry) => `${entry.kind}/${entry.name}`,
@@ -114,6 +114,7 @@
             input: {
                 clusterId: cluster.id,
                 projectId: resource.projectId,
+                environmentId: resource.environmentId,
             },
             enabled: cluster.capabilities?.gateways === true,
         }),

@@ -12,6 +12,7 @@ const target = (id: string, spec: string, env: string): ReferenceTarget => ({
     name: "db",
     slug: "db-abc123",
     projectId: "00000000-0000-4000-8000-000000000000",
+    environmentId: "00000000-0000-4000-8000-000000000000",
     projectName: "project",
     settings: { env },
     spec,

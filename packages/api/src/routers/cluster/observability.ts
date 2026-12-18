@@ -13,7 +13,7 @@ import {
     resources,
 } from "@clowder/db/schema/index";
 import { kubernetesClient, type KubernetesClient } from "@clowder/kubernetes/client";
-import { projectNamespace, RESOURCE_LABEL } from "@clowder/kubernetes/manifests";
+import { environmentNamespace, RESOURCE_LABEL } from "@clowder/kubernetes/manifests";
 import { greptimeProxy } from "@clowder/kubernetes/monitoring";
 import { resourcePods, type Pod } from "@clowder/kubernetes/pods";
 import { unwrap, type UcClient } from "@clowder/uncloud";
@@ -651,7 +651,7 @@ async function seriesLabels(
     if (!target.kubernetes) return uncloudLabels;
 
     const rows = await db
-        .selectDistinct({ projectId: projects.id })
+        .selectDistinct({ environmentId: resources.environmentId })
         .from(projects)
         .innerJoin(resources, eq(resources.projectId, projects.id))
         .where(
@@ -661,7 +661,7 @@ async function seriesLabels(
             ),
         );
 
-    return kubernetesLabels(rows.map((row) => projectNamespace(row.projectId)));
+    return kubernetesLabels(rows.map((row) => environmentNamespace(row.environmentId)));
 }
 
 /** A pod as a container of its resource's service. */
@@ -720,6 +720,7 @@ async function kubernetesServices(
             id: resources.id,
             name: resources.name,
             projectId: resources.projectId,
+            environmentId: resources.environmentId,
             icon: resources.icon,
             groupId: resources.groupId,
             groupIcon: resourceGroups.icon,
@@ -730,15 +731,15 @@ async function kubernetesServices(
         .where(and(eq(projects.clusterId, cluster.id), eq(resources.type, "manifests")))
         .orderBy(asc(resources.name));
 
-    const projectIds = [...new Set(rows.map((row) => row.projectId))];
+    const environmentIds = [...new Set(rows.map((row) => row.environmentId))];
 
     const pods = (
         await Promise.all(
-            projectIds.map((projectId) =>
+            environmentIds.map((environmentId) =>
                 resourcePods(
                     kubernetes,
-                    projectNamespace(projectId),
-                    rows.flatMap((row) => (row.projectId === projectId ? [row.id] : [])),
+                    environmentNamespace(environmentId),
+                    rows.flatMap((row) => (row.environmentId === environmentId ? [row.id] : [])),
                     AbortSignal.timeout(30_000),
                 ),
             ),

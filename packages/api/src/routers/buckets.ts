@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
 import { organizationProcedure } from "..";
+import { environmentIdInput, projectEnvironment } from "../environments";
 
 const id = v.pipe(v.string(), v.uuid());
 
@@ -102,6 +103,7 @@ export const bucketsRouter = {
         .input(
             v.object({
                 projectId: id,
+                environmentId: environmentIdInput,
                 connectionId: id,
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
                 bucket: s3BucketName,
@@ -156,6 +158,7 @@ export const bucketsRouter = {
 
             const resourceId = randomUUID();
             const requestedAt = new Date();
+            const environmentId = await projectEnvironment(db, project.id, input.environmentId);
 
             await db.transaction(async (tx) => {
                 await tx.insert(resources).values({
@@ -165,6 +168,7 @@ export const bucketsRouter = {
                     description: input.description || null,
                     type: "bucket",
                     projectId: project.id,
+                    environmentId,
                 });
                 await tx.insert(s3Buckets).values({
                     resourceId,

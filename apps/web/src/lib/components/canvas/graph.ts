@@ -54,6 +54,7 @@ export type GroupData = {
     group: CanvasGroup | undefined;
     name: string;
     projectId: string;
+    environmentId: string;
     icon: string | null;
     /** A dragged card from outside hovers this frame and would join it on drop. */
     dropTarget: boolean;
@@ -945,6 +946,7 @@ export function buildCanvas(
                 group: block.group,
                 name: block.group?.name ?? first.resource.name,
                 projectId: first.resource.projectId,
+                environmentId: first.resource.environmentId,
                 collapsed: isCollapsed,
                 resources: shown,
                 icon: block.group

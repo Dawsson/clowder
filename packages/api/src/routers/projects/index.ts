@@ -21,8 +21,7 @@ import { resourceEnv } from "@clowder/uncloud/compose";
 import { composeServices, templateMatcher } from "../../project-graph";
 import { templates } from "../../templates";
 import { databaseExporterEngine, databaseServerEngine } from "../../observability";
-import { removeResources } from "../../resources/removal";
-import { removeVolumeCards } from "../volumes";
+import { removeAllResources } from "../../environments";
 
 /** Served by apps/web/src/routes/resource-icons; the version changes with the icon. */
 function resourceIconUrl(resourceId: string, version: string) {
@@ -411,6 +410,7 @@ export const projectsRouter = {
 
             const description = input.description?.trim() ? input.description.trim() : null;
 
+            // The database adds its production environment.
             const [project] = await db
                 .insert(projects)
                 .values({
@@ -535,38 +535,12 @@ export const projectsRouter = {
 
                 if (!project) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
 
-                const owned = await tx
-                    .select()
-                    .from(resources)
-                    .where(eq(resources.projectId, project.id))
-                    .for("update");
-
-                const deleteVolumes = input.deleteVolumes ?? false;
-
-                // Without `deleteVolumes`, removeResources refuses the cards.
-                await removeResources(
+                await removeAllResources(
                     tx,
                     project.clusterId,
-                    owned.filter((resource) => !deleteVolumes || resource.type !== "volume"),
-                    deleteVolumes,
+                    eq(resources.projectId, project.id),
+                    input.deleteVolumes ?? false,
                 );
-
-                if (deleteVolumes) {
-                    // Includes the cards removeResources just left for the volumes it kept.
-                    const cards = await tx
-                        .select({ id: resources.id })
-                        .from(resources)
-                        .where(
-                            and(eq(resources.projectId, project.id), eq(resources.type, "volume")),
-                        );
-
-                    // Their workloads were only just deleted, so their pods may still mount them.
-                    await removeVolumeCards(
-                        tx,
-                        cards.map((card) => card.id),
-                        60_000,
-                    );
-                }
 
                 await tx.delete(projects).where(eq(projects.id, project.id));
 

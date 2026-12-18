@@ -56,6 +56,7 @@ export async function ensureCaddyResource(
         await tx.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Caddy",
             slug: resourceSlug("caddy"),
             type: "compose",

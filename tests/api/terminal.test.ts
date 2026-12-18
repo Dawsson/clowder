@@ -66,6 +66,7 @@ describe("terminal API", () => {
         await db.insert(resources).values({
             id: resourceId,
             projectId,
+            environmentId: projectId,
             name: "Web",
             spec: "services:\n  web:\n    image: nginx\n",
         });
@@ -93,6 +94,7 @@ describe("terminal API", () => {
         await db.insert(resources).values({
             id: unprefixed,
             projectId,
+            environmentId: projectId,
             name: "Sneaky",
             spec: "services:\n  sidecar:\n    image: nginx\n",
             settings: { prefixNames: false },
