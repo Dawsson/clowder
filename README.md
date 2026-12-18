@@ -30,6 +30,7 @@ Clowder allows you to manage multiple [Uncloud](https://uncloud.run) clusters fr
 - **Logs** - Live log tailing and historical search per resource.
 - **Observability** - Cluster metrics and logs, powered by a monitoring stack (GreptimeDB + Alloy) Clowder deploys for you.
 - **S3 Buckets** - Rustfs and Cloudflare R2 integration to create buckets and isolated access keys.
+- **Sandboxes** - Containers you SSH into, for experiments, dev environments or AI agents.
 - **Multi Cluster** - You can use multiple uncloud clusters, each project gets its own clusters. (Multiple projects can still use the same cluster)
 - **Organizations** - Multi-tenant.
 - **Self-Hostable** - Your servers, your data.
