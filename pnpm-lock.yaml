@@ -351,30 +351,18 @@ importers:
       '@astrojs/svelte':
         specifier: ^9.1.7
         version: 9.1.7(@types/node@26.6.12)(astro@7.5.2(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(jiti@2.7.0)(svelte@5.58.0)(typescript@7.0.2)(yaml@2.9.1)
-      '@clowder/api':
-        specifier: workspace:*
-        version: link:../../packages/api
       '@fontsource/maple-mono':
         specifier: ^5.3.1
         version: 5.3.1
       '@fumadocs/astro':
         specifier: 0.3.0
         version: 0.3.0(cc387601a17d6138bd9c84e14be21536)
-      '@orpc/client':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.55
-      '@orpc/tanstack-query':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.55(@scalar/api-reference@1.88.2(@oxc-project/types@0.162.0)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(lightningcss@1.33.0)(oxc-parser@0.160.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.0.2)(zod@4.6.7))(@tanstack/query-core@5.108.7)(crossws@0.3.5)
       '@phosphor-icons/react':
         specifier: 2.1.10
         version: 2.1.10(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@scalar/api-reference':
         specifier: ^1.88.2
         version: 1.88.2(@oxc-project/types@0.162.0)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(lightningcss@1.33.0)(oxc-parser@0.160.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.0.2)(zod@4.6.7)
-      '@tanstack/svelte-query':
-        specifier: 6.4.4
-        version: 6.4.4(svelte@5.58.0)
       allo-font:
         specifier: ^1.2.5
         version: 1.2.5
@@ -406,12 +394,24 @@ importers:
         specifier: ^2.23.2
         version: 2.23.2(csstype@3.2.4)(preact@11.0.0-beta.0)(react@19.3.1)
     devDependencies:
+      '@clowder/api':
+        specifier: workspace:*
+        version: link:../../packages/api
       '@clowder/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@orpc/client':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.55
+      '@orpc/tanstack-query':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.55(@scalar/api-reference@1.88.2(@oxc-project/types@0.162.0)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(lightningcss@1.33.0)(oxc-parser@0.160.0)(rolldown@1.5.1)(rollup@4.71.1)(supports-color@10.2.2)(tailwindcss@4.3.5)(typescript@7.0.2)(zod@4.6.7))(@tanstack/query-core@5.108.7)(crossws@0.3.5)
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))
+      '@tanstack/svelte-query':
+        specifier: 6.4.4
+        version: 6.4.4(svelte@5.58.0)
       '@types/mdx':
         specifier: ^2.0.14
         version: 2.0.14

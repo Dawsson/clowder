@@ -70,10 +70,10 @@ export interface Run {
 /** Where each card goes, so the project grows into a tidy canvas: apps on the left, data to the right. */
 export const places = new Map(
     Object.entries({
-        storefront: { x: 0, y: 48 },
+        storefront: { x: 0, y: 0 },
         postgresql: { x: 408, y: 0 },
         clickhouse: { x: 816, y: 0 },
-        worker: { x: 0, y: 356 },
+        worker: { x: 0, y: 336 },
         redis: { x: 408, y: 336 },
         uploads: { x: 816, y: 336 },
         invoices: { x: 840, y: 384 },
@@ -210,25 +210,6 @@ export function edit(id: string, change: { replicas?: number; references?: strin
 
     Object.assign(item, change, { pending: true });
     changed();
-}
-
-/** Creates resources already deployed, for a chapter that starts after them. */
-export function seed(
-    names: string[],
-    edits: Record<string, { replicas?: number; references?: string[] }> = {},
-) {
-    for (const name of names) {
-        const item = create(name);
-
-        Object.assign(item, edits[item.id]);
-        start(item);
-
-        const run = runs.get(item.deploymentId ?? "");
-
-        if (run) run.startedAt -= 60_000;
-    }
-
-    tick();
 }
 
 /** The deployment a resource's panel would open, once it has one. */
