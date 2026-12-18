@@ -9,19 +9,22 @@ import { contactEmail, gitConfig } from '@/lib/shared';
 
 const enterprise = [
   'Everything in self-hosted',
+  'Managed by us, or on-premise on your own servers',
   'Help installing and migrating',
   'Support by email, with agreed response times',
   'A say in what gets built next',
 ];
 
-const questions = ['Company:', 'Servers you run today:', 'What you need help with:'].join('\r\n\r\n');
+const questions = ['Company:', 'Managed or on-premise:', 'Servers you run today:', 'What you need help with:'].join(
+  '\r\n\r\n',
+);
 
 const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Clowder Enterprise')}&body=${encodeURIComponent(questions)}`;
 ---
 
 <Layout
   title="Pricing - Clowder"
-  description="Self-hosted Clowder is free and has every feature. Enterprise adds help and support from us."
+  description="Self-hosted Clowder is free and has every feature. Enterprise is managed by us or on-premise, with support."
   image="/og/image.webp"
 >
   <SiteHeader client:load />
