@@ -18,7 +18,7 @@ Organization
 
 - **Organization**: a team's space. Members, [API keys](/docs/organization/api-keys), clusters and connections belong to one. A person can be in several.
 - **Cluster**: an [Uncloud](https://uncloud.run) cluster of one or more machines, which Clowder [creates over SSH](/docs/clusters/create) or [connects to](/docs/clusters/connect-existing), or a [Kubernetes](/docs/clusters/kubernetes) cluster. Clowder talks to an Uncloud cluster through its [sidecar](/docs/clusters/sidecar).
-- **Project**: a group of resources, shown as one canvas. Every project deploys to one cluster.
+- **Project**: a group of resources, shown as one canvas. Every project deploys to one cluster, and can have several [environments](/docs/deploy/environments).
 - **Resource**: one thing on the canvas. Most are [Compose files](/docs/deploy/compose), whether written by hand or made from an [image](/docs/deploy/images), a [template](/docs/deploy/templates), a [database](/docs/deploy/databases) or a [Git repository](/docs/deploy/git). Others are [buckets](/docs/deploy/buckets), [sandboxes](/docs/deploy/sandboxes), volume cards and, on Kubernetes, manifests.
 - **Variables**: a resource's `.env`, interpolated into its Compose file at deploy. A resource can [reference](/docs/deploy/configs#reference-another-resource) another one's variables.
 - **Deployment**: one run that ships a resource's configuration to the cluster. Edits are staged until you [deploy](/docs/deploy/deployments) them.

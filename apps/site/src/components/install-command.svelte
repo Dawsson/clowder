@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { buttonVariants } from "$lib/components/ui/button";
+
     const installCommand =
         "curl -fsSL https://raw.githubusercontent.com/clowder-run/Clowder/master/scripts/install.sh | bash";
 
@@ -22,7 +24,7 @@
     <button
         type="button"
         onclick={copy}
-        class="h-8 shrink-0 rounded-md border px-3 text-sm hover:bg-fd-accent"
+        class={buttonVariants({ variant: "outline" })}
     >
         {copied ? "Copied" : "Copy"}
     </button>

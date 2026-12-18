@@ -8,6 +8,7 @@
 @source "../layouts";
 @source "../pages/*.astro";
 @source "../components/*.svelte";
+@source "../components/site-footer.astro";
 @source "../components/features";
 @source "../components/hero/hero.astro";
 /* The recording's classes as a plain list: Tailwind can't read the ones its HTML escapes. */
@@ -107,41 +108,58 @@ html {
     }
 }
 
-/* Dithered accent color (components/dither.ts). Each mask has one pixel per square, scaled up to --square;
-   the fill only shows once it's drawn. */
-dither-field {
-    --square: 16px;
-    position: absolute;
-    z-index: -1;
-    background: var(--color-fd-primary);
-    mask-repeat: no-repeat;
-    image-rendering: pixelated;
-    pointer-events: none;
+/* Dithered backgrounds (dither.css), here the ones only the landing and pricing pages have. */
+dither-field[pattern="hero"] {
+    top: calc(-18 * var(--square));
+    height: calc(62 * var(--square));
 }
-dither-field:not([style]) {
-    visibility: hidden;
+@media (width < 40rem) {
+    dither-field[pattern="hero"] {
+        --square: 9px;
+    }
+}
+/* The header dissolving into the page under it. */
+dither-field[pattern="edge"] {
+    --square: 8px;
+    inset: 100% 0 auto;
+    height: calc(4 * var(--square));
+    background: var(--color-fd-background);
+    mask-repeat: repeat-x;
+    mask-size: auto 100%;
 }
 
-/* Across the whole window, past the page's column; the wrapper around it clips the rest. */
-dither-field:is([pattern="hero"], [pattern="rise"]) {
+/* Wide enough for any window the phone menu shows in. */
+dither-field[pattern="menu"] {
+    --square: max(12px, 2.5vw);
+    bottom: 0;
     left: 50%;
-    width: calc(160 * var(--square));
+    width: calc(40 * var(--square));
+    height: calc(30 * var(--square));
     mask-size: 100% 100%;
     translate: -50%;
 }
-dither-field[pattern="hero"] {
-    top: calc(-4 * var(--square));
-    height: calc(48 * var(--square));
-}
-dither-field[pattern="rise"] {
-    bottom: 0;
-    height: calc(30 * var(--square));
+html:has(dialog[open]) {
+    overflow: hidden;
 }
 
 dither-field[pattern="corner"] {
     --square: 10px;
     inset: 0;
     mask-size: calc(76 * var(--square)) calc(32 * var(--square));
+}
+/* The pricing page's number, in the page's flow. */
+dither-field[pattern="free"] {
+    position: static;
+    display: block;
+    width: min(100%, 21rem);
+    aspect-ratio: 42 / 30;
+    mask-size: 100% 100%;
+}
+
+/* Smaller in the docs menu and on the pricing page, so the text stays clear. */
+section > dither-field[pattern="corner"],
+header dither-field[pattern="corner"] {
+    --square: 6px;
 }
 /* Every other card has its corner on the right. */
 article:nth-child(even) dither-field {

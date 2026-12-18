@@ -1,6 +1,7 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import Layout from '@/layouts/Layout.astro';
+import SiteFooter from '@/components/site-footer.astro';
 import '@/styles/global.css';
 import { Docs } from '@/components/docs';
 import { source } from '@/lib/source';
@@ -52,4 +53,5 @@ const pageTree = await source.serializePageTree(source.getPageTree());
             </Docs>
         </div>
     )}
+    <SiteFooter />
 </Layout>

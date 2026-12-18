@@ -4,8 +4,8 @@
 /** How bright each square is, from 0 to 1; values outside are clamped. */
 export type Brightness = (x: number, y: number) => number;
 
-// How opaque each flat tone is.
-const tones = [0, 0.1, 0.24, 0.5, 1];
+// How opaque each flat tone is, unless a pattern brings its own.
+const defaultTones = [0, 0.1, 0.24, 0.5, 1];
 
 // The 4×4 Bayer matrix: the order in which a block's squares step up to the next tone.
 const bayer = [
@@ -43,6 +43,7 @@ export function ditherPixels(
     rows: number,
     brightness: Brightness,
     color: [red: number, green: number, blue: number] = [0, 0, 0],
+    tones = defaultTones,
 ) {
     const pixels = new Uint8ClampedArray(columns * rows * 4);
 
@@ -59,13 +60,22 @@ export function ditherPixels(
 }
 
 /** The pattern as a CSS mask image, so an element's background gives it its color. */
-export function ditherMask(columns: number, rows: number, brightness: Brightness) {
+export function ditherMask(
+    columns: number,
+    rows: number,
+    brightness: Brightness,
+    tones?: number[],
+) {
     const canvas = document.createElement("canvas");
     canvas.width = columns;
     canvas.height = rows;
     canvas
         .getContext("2d")
-        ?.putImageData(new ImageData(ditherPixels(columns, rows, brightness), columns, rows), 0, 0);
+        ?.putImageData(
+            new ImageData(ditherPixels(columns, rows, brightness, undefined, tones), columns, rows),
+            0,
+            0,
+        );
 
     return `url(${canvas.toDataURL()})`;
 }

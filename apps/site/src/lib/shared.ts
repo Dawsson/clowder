@@ -11,6 +11,9 @@ export const gitConfig = {
     branch: "master",
 };
 
+/** Public: the pricing page shows it. */
+export const contactEmail = "hello@clowder.run";
+
 export interface RepoStats {
     stars: number;
     forks: number;
