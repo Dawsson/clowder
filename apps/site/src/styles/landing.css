@@ -58,6 +58,11 @@ dither-field[pattern="free"] {
     mask-size: 100% 100%;
 }
 
+/* Dim, so the screenshots stand out rather than the pattern they share. */
+article dither-field {
+    opacity: 0.3;
+}
+
 /* Every other card has its corner on the right. */
 article:nth-child(even) dither-field {
     scale: -1 1;
