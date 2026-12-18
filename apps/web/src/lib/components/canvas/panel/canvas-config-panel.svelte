@@ -238,7 +238,7 @@
 
 <aside
     class={[
-        "absolute bottom-0 z-10 flex flex-col overflow-hidden border-border bg-card shadow-md/10 transition-[top] duration-300",
+        "absolute bottom-0 z-10 flex translate-x-(--panel-shift) flex-col overflow-hidden border-border bg-card shadow-md/10 transition-[top] duration-300",
         full ? "top-0" : "top-6",
         edge,
     ]}

@@ -40,7 +40,7 @@ export { default as SidebarMenuSubItem } from "./sidebar-menu-sub-item.svelte";
 
 export { default as SidebarProvider } from "./sidebar-provider.svelte";
 
-export { default as SidebarResizeHandle } from "./sidebar-resize-handle.svelte";
+export { default as SidebarRail } from "./sidebar-rail.svelte";
 
 export { default as SidebarSeparator } from "./sidebar-separator.svelte";
 

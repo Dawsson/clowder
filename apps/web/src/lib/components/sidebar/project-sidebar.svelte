@@ -15,6 +15,7 @@
         SidebarMenu,
         SidebarMenuButton,
         SidebarMenuItem,
+        SidebarRail,
     } from "$lib/components/ui/sidebar";
     import { useSidebar } from "$lib/components/ui/sidebar/context.svelte";
     import ChartColumn from "phosphor-svelte/lib/ChartBarIcon";
@@ -126,4 +127,5 @@
     <SidebarFooter>
         <SidebarAppFooter {user} />
     </SidebarFooter>
+    <SidebarRail />
 </Sidebar>

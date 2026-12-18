@@ -1,7 +1,6 @@
 import { getContext, setContext } from "svelte";
 import { IsMobile } from "$lib/hooks/use-is-mobile.svelte.js";
 import { SIDEBAR_KEYBOARD_SHORTCUT } from "./constants.js";
-import type { SidebarResize } from "./sidebar-resize.svelte.js";
 
 type Getter<T> = () => T;
 
@@ -18,9 +17,7 @@ export type SidebarStateProps = {
      * a source of truth for changing the open state to ensure it will be synced throughout
      * the sub-components and any `bind:` references.
      */
-    setOpen: (open: boolean, animate?: boolean) => void;
-
-    resize: SidebarResize;
+    setOpen: (open: boolean) => void;
 };
 
 class SidebarState {
@@ -28,37 +25,26 @@ class SidebarState {
     open = $derived.by(() => this.props.open());
     openMobile = $state(false);
     setOpen: SidebarStateProps["setOpen"];
-    resize: SidebarResize;
     #isMobile: IsMobile;
-    state = $derived.by(() =>
-        this.resize.effectiveCollapsed || this.resize.noRoom ? "collapsed" : "expanded",
-    );
+    state = $derived.by(() => (this.open ? "expanded" : "collapsed"));
 
     constructor(props: SidebarStateProps) {
         this.setOpen = props.setOpen;
-        this.resize = props.resize;
         this.#isMobile = new IsMobile();
         this.props = props;
     }
 
     // Convenience getter for checking if the sidebar is mobile
-    // without this, we would need to check `sidebar.isMobile.current` everywhere
+    // without this, we would need to use `sidebar.isMobile.current` everywhere
     get isMobile() {
         return this.#isMobile.current;
-    }
-
-    get inert() {
-        return this.resize.inert;
     }
 
     // Event handler to apply to the `<svelte:window>`
     handleShortcutKeydown = (e: KeyboardEvent) => {
         if (e.key === SIDEBAR_KEYBOARD_SHORTCUT && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
-
-            if (this.isMobile) this.toggle();
-            // Keyboard toggles change the sidebar at once, without a snap animation.
-            else this.setOpen(!this.open, false);
+            this.toggle();
         }
     };
 
@@ -88,7 +74,7 @@ export function setSidebar(props: SidebarStateProps): SidebarState {
 /**
  * Retrieves the `SidebarState` instance from the context. This is a class instance,
  * so you cannot destructure it.
- * @returns  The `SidebarState` instance.
+ * @returns The `SidebarState` instance.
  */
 export function useSidebar(): SidebarState {
     return getContext(Symbol.for(SYMBOL_KEY));

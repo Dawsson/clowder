@@ -77,28 +77,6 @@ test("back restores the position once a slow, uncached list arrives", async ({ p
     }
 });
 
-test("dragging the collapsed rail expands it from the rail width", async ({ page }) => {
-    const sidebar = page.locator("[data-slot=sidebar]");
-    const handle = page.getByRole("separator", { name: "Resize sidebar" });
-
-    await page.goto(`/projects/${ids.shop}/canvas`);
-    await expect(sidebar).toHaveAttribute("data-state", "collapsed");
-    await expect(handle).toBeVisible();
-    await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? 0)).toBe(64);
-
-    const box = await handle.boundingBox();
-
-    if (!box) throw new Error("Sidebar resize handle has no box");
-
-    const centerX = box.x + box.width / 2;
-    await page.mouse.move(centerX, 300);
-    await page.mouse.down();
-    await page.mouse.move(centerX + 192, 300);
-    await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? 0)).toBe(254);
-    await page.mouse.up();
-    await expect(sidebar).toHaveAttribute("data-state", "expanded");
-});
-
 test("a project's sidebar starts collapsed and leaves the other pages' state alone", async ({
     page,
 }) => {
@@ -115,9 +93,6 @@ test("a project's sidebar starts collapsed and leaves the other pages' state alo
     await toggle.click();
     await expect(sidebar).toHaveAttribute("data-state", "collapsed");
 
-    // The collapsed rail stays visible and interactive.
-    await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? 0)).toBe(64);
-    await expect(sidebar).toHaveJSProperty("inert", false);
     await page.getByRole("link", { name: "Back to app" }).click();
     await expect(sidebar).toHaveAttribute("data-state", "expanded");
 

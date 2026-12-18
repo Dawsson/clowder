@@ -8,7 +8,7 @@
     } from "$lib/components/ui/sheet";
     import { cn, type WithElementRef } from "$lib/utils.js";
     import type { HTMLAttributes } from "svelte/elements";
-    import { SIDEBAR_ID, SIDEBAR_WIDTH_MOBILE } from "./constants.js";
+    import { SIDEBAR_WIDTH_MOBILE } from "./constants.js";
     import { useSidebar } from "./context.svelte.js";
 
     let {
@@ -72,14 +72,7 @@
 {:else}
     <div
         bind:this={ref}
-        id={SIDEBAR_ID}
-        class={cn(
-            "group peer hidden min-h-0 min-w-0 overflow-hidden text-sidebar-foreground min-[800px]:flex",
-            variant !== "floating" &&
-                variant !== "inset" &&
-                (side === "left" ? "border-r" : "border-l"),
-            className,
-        )}
+        class="group peer hidden text-sidebar-foreground md:block"
         data-state={sidebar.state}
         data-collapsible={sidebar.state === "collapsed"
             ? collapsible
@@ -87,19 +80,41 @@
         data-variant={variant}
         data-side={side}
         data-slot="sidebar"
-        inert={sidebar.inert}
-        {...restProps}
     >
+        <!-- This is what handles the sidebar gap on desktop -->
         <div
-            data-sidebar="sidebar"
-            data-slot="sidebar-inner"
+            data-slot="sidebar-gap"
             class={cn(
-                "bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5 flex size-full min-w-0 flex-col",
-                (variant === "floating" || variant === "inset") &&
-                    "p-2",
+                "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
+                "group-data-[collapsible=offcanvas]:w-0",
+                "group-data-[side=right]:rotate-180",
+                variant === "floating" || variant === "inset"
+                    ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+                    : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)",
             )}
+        ></div>
+        <div
+            data-slot="sidebar-container"
+            class={cn(
+                "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
+                side === "left"
+                    ? "inset-s-0 group-data-[collapsible=offcanvas]:-inset-s-(--sidebar-width)"
+                    : "inset-e-0 group-data-[collapsible=offcanvas]:-inset-e-(--sidebar-width)",
+                // Adjust the padding for floating and inset variants.
+                variant === "floating" || variant === "inset"
+                    ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+                    : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-e group-data-[side=right]:border-s",
+                className,
+            )}
+            {...restProps}
         >
-            {@render children?.()}
+            <div
+                data-sidebar="sidebar"
+                data-slot="sidebar-inner"
+                class="bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm/5 flex size-full flex-col"
+            >
+                {@render children?.()}
+            </div>
         </div>
     </div>
 {/if}

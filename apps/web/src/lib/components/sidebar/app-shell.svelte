@@ -9,7 +9,6 @@
     import {
         SidebarInset,
         SidebarProvider,
-        SidebarResizeHandle,
         SidebarTrigger,
     } from "$lib/components/ui/sidebar";
     import {
@@ -253,7 +252,6 @@
     class="h-dvh min-h-0"
 >
     {@render sidebar()}
-    <SidebarResizeHandle />
     <SidebarInset class="min-h-0">
         <!-- A container, so centred actions adapt to the room the sidebar leaves. -->
         <header
