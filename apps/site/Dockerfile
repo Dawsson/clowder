@@ -12,9 +12,12 @@ RUN --mount=type=cache,id=clowder-pnpm,target=/pnpm/store \
 
 COPY . .
 
-# Install scripts only generate web env types and SvelteKit files, which the docs never use.
+# Install scripts are skipped; the site still needs the web app's generated SvelteKit tsconfig,
+# which Vite reads for the hero. sync loads the web Vite config, so it validates dummy env values.
 RUN --mount=type=cache,id=clowder-pnpm,target=/pnpm/store \
     pnpm install --prod=false --offline --frozen-lockfile --ignore-scripts --store-dir /pnpm/store \
+    && NODE_ENV=production APP_SECRET=build-only-secret-that-is-not-used-at-runtime APP_URL=http://localhost:3001 DATABASE_URL=postgresql://build:build@localhost:5432/build \
+        pnpm --filter @clowder/clowder exec svelte-kit sync \
     && pnpm --filter @clowder/site build
 
 # Every page is prerendered, so the image is just a static file server.
