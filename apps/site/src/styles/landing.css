@@ -130,8 +130,13 @@ dither-field:is([pattern="hero"], [pattern="rise"]) {
     translate: -50%;
 }
 dither-field[pattern="hero"] {
-    top: calc(-4 * var(--square));
-    height: calc(48 * var(--square));
+    top: calc(-18 * var(--square));
+    height: calc(62 * var(--square));
+}
+@media (width < 40rem) {
+    dither-field[pattern="hero"] {
+        --square: 9px;
+    }
 }
 dither-field[pattern="rise"] {
     bottom: 0;

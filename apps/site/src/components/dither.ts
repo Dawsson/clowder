@@ -35,22 +35,25 @@ function rise(columns: number): Pattern {
 }
 
 const patterns = new Map<string, Pattern>([
-    // Behind the hero dashboard: brightest beside it (35 squares from the middle), gone below the
-    // copy above it, before the next section and at the sides.
+    // Behind the hero dashboard, whose top is at row 18: brightest beside it (35 squares from the
+    // middle), gone before the next section and at the sides. Its ragged top climbs next to the copy
+    // and stays low under it.
     [
         "hero",
         [
             160,
-            48,
+            62,
             (x, y) => {
                 const side = Math.abs(x - 79.5);
-                const above = 0.5 * spot(side / 62, (y - 9) / 9);
-                const beside = 0.72 * spot((side - 42) / 17, (y - 17) / 13);
+                const beside = clamp((side - 33) / 9);
+                const top = 15 - 11 * beside * spot((side - 46) / 22, 0) - 9 * noise(x / 7, 2);
+                const band = 0.5 * spot(side / 62, (y - 23) / 9);
+                const glow = 0.64 * spot((side - 42) / 17, (y - 30) / 15);
 
                 return (
-                    (above + beside + 0.34 * noise(x / 10, y / 8) - 0.05) *
-                    clamp(y / 4) *
-                    clamp((48 - y) / 12) *
+                    (band + glow + 0.4 * noise(x / 8, y / 7) - 0.04) *
+                    clamp((y - top) / (5 + 9 * beside)) *
+                    clamp((60 - y) / 20) *
                     clamp((80 - side) / 20)
                 );
             },
