@@ -48,15 +48,32 @@ html > body[data-scroll-locked] {
         padding-inline: 1rem;
     }
 
-    /* A grid container's ::before is a grid item, so it can span the header, page and TOC columns. */
+    /* A grid container's ::before is a grid item, so it can span the page column, leaving the TOC outside. */
     #nd-docs-layout::before {
         content: "";
-        grid-column: 3 / -1;
+        grid-column: 3;
         grid-row: 1 / -1;
         margin: 0.75rem 0.75rem 0.75rem 0;
         border: 1px solid var(--color-fd-border);
         border-radius: 0.75rem;
         background-color: var(--color-fd-background);
+    }
+
+    /* The gap right of the panel, so the page is centered in it. */
+    [data-layout-main] {
+        margin-inline-end: 0.75rem;
+    }
+
+    /* Mirrors the sidebar: as far from the panel, its title level with the sidebar's. */
+    #nd-toc {
+        padding-top: 1.3125rem;
+        padding-inline-start: 0.25rem;
+    }
+
+    /* Lines its icon and text up with the line and items below. */
+    #toc-title {
+        gap: 0.25rem;
+        margin-inline-start: 1px;
     }
 
     #nd-sidebar:not([data-collapsed="true"]) {
