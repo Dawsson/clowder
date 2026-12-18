@@ -40,6 +40,14 @@ export type AuditTarget = { id?: string | null; name?: string | null };
 const RETENTION_DAYS = 365;
 
 /**
+ * Cuts a string from an unvalidated input to what Postgres takes: bounded, without NUL bytes or
+ * half a surrogate pair. Otherwise a bad input would fail as a lost audit entry.
+ */
+export function auditText(value: string) {
+    return value.slice(0, 200).toWellFormed().replaceAll("\0", "");
+}
+
+/**
  * Writes one entry per target. Call it before an action and `finishAudit` after, so an action
  * whose entry can't be written never runs. Pass `success` only inside the action's own transaction.
  */

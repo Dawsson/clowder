@@ -235,7 +235,7 @@
 {#snippet actorName(event: ActivityEvent)}
     {event.actor?.name ??
         (event.actor?.type === "api_key"
-            ? "Unnamed key"
+            ? "API key"
             : "Former member")}
 {/snippet}
 
@@ -401,7 +401,7 @@
                                         >
                                             {(
                                                 newest.actor?.name ??
-                                                "?"
+                                                "A"
                                             )
                                                 .slice(0, 1)
                                                 .toUpperCase()}

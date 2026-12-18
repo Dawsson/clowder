@@ -330,15 +330,13 @@ describe("cluster initialization API (PostgreSQL)", () => {
         await db
             .insert(projects)
             .values({ id: projectId, clusterId, name: "Monitoring", isInternal: true });
-        await db
-            .insert(resources)
-            .values({
-                id: randomUUID(),
-                projectId,
-                environmentId: projectId,
-                name: "Private spec",
-                spec: "private",
-            });
+        await db.insert(resources).values({
+            id: randomUUID(),
+            projectId,
+            environmentId: projectId,
+            name: "Private spec",
+            spec: "private",
+        });
         expect(await call(projectsRouter.listProjects, undefined, { context })).toEqual([]);
         expect(
             (await call(clusterRouter.getCluster, { clusterId }, { context })).projectCount,

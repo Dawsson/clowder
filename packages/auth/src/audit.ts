@@ -1,7 +1,13 @@
 import type { BetterAuthPlugin } from "better-auth";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import type { Database } from "@clowder/db";
-import { finishAudit, startAudit, type AuditEntry, type AuditTarget } from "@clowder/db/audit";
+import {
+    auditText,
+    finishAudit,
+    startAudit,
+    type AuditEntry,
+    type AuditTarget,
+} from "@clowder/db/audit";
 import type { AuditAction, AuditTargetType } from "@clowder/db/audit-actions";
 import { getOrganizationMembership } from "@clowder/db/organizations";
 import { apikey, invitation, member, organization, user } from "@clowder/db/schema/auth";
@@ -34,11 +40,7 @@ const auditedPath = z.enum(
 );
 
 // Hooks run before Better Auth validates the body.
-const text = z
-    .string()
-    .transform((value) => value.slice(0, 200))
-    .optional()
-    .catch(undefined);
+const text = z.string().transform(auditText).optional().catch(undefined);
 
 const bodySchema = z
     .object({
@@ -51,7 +53,7 @@ const bodySchema = z
         memberIdOrEmail: text,
         role: z
             .union([z.string(), z.array(z.string()).transform((roles) => roles.join(","))])
-            .transform((value) => value.slice(0, 200))
+            .transform(auditText)
             .optional()
             .catch(undefined),
     })
@@ -70,11 +72,15 @@ async function findSubject(
     body: Body,
     session: Session,
 ): Promise<Subject | undefined> {
-    if (body.invitationId) {
+    const type = actions[path][1];
+
+    // Each endpoint reads only its own fields and ignores the rest, so this must too: otherwise an
+    // extra `invitationId` or `keyId` would point the entry elsewhere, or at nothing.
+    if (type === "invitation" && path !== "/organization/invite-member") {
         const [row] = await database
             .select()
             .from(invitation)
-            .where(eq(invitation.id, body.invitationId))
+            .where(eq(invitation.id, body.invitationId ?? ""))
             .limit(1);
 
         if (!row) return undefined;
@@ -87,13 +93,22 @@ async function findSubject(
             : undefined;
     }
 
-    const [key] = body.keyId
-        ? await database.select().from(apikey).where(eq(apikey.id, body.keyId)).limit(1)
+    const changesKey = path === "/api-key/update" || path === "/api-key/delete";
+
+    const [key] = changesKey
+        ? await database
+              .select()
+              .from(apikey)
+              .where(eq(apikey.id, body.keyId ?? ""))
+              .limit(1)
         : [];
 
+    if (changesKey && !key) return undefined;
+
+    // `||` like Better Auth, which falls back to the active organization on an empty id too.
     const organizationId =
-        key?.referenceId ??
-        body.organizationId ??
+        key?.referenceId ||
+        body.organizationId ||
         z.string().safeParse(session.session.activeOrganizationId).data;
 
     // Nobody writes to the log of an organization they aren't in.
@@ -105,7 +120,7 @@ async function findSubject(
 
     if (key) return { organizationId, target: { id: key.id, name: key.name } };
 
-    switch (actions[path][1]) {
+    switch (type) {
         case "organization": {
             const [row] = await database
                 .select({ id: organization.id, name: organization.name })
@@ -116,7 +131,8 @@ async function findSubject(
         }
 
         case "member": {
-            const subject = body.memberIdOrEmail ?? body.memberId;
+            const subject =
+                path === "/organization/remove-member" ? body.memberIdOrEmail : body.memberId;
 
             const [row] = await database
                 .select({ id: member.id, name: user.email })

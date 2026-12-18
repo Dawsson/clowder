@@ -241,6 +241,32 @@ async function sandboxShell(db: Database, resourceId: string, cols: number, rows
     } satisfies Shell;
 }
 
+async function* shellEvents(
+    shell: Shell,
+    userId: string,
+    signal: AbortSignal,
+): AsyncGenerator<TerminalEvent> {
+    const sessionId = randomUUID();
+
+    sessions.set(sessionId, { ...shell, userId });
+
+    try {
+        yield { type: "open", id: sessionId };
+
+        // Keeps characters split across chunks whole.
+        const decoder = new TextDecoder();
+
+        for await (const chunk of shell.output)
+            yield { type: "output", data: decoder.decode(chunk, { stream: true }) };
+    } catch (error) {
+        // Leaving the tab destroys the shell mid-read; that is no failure.
+        if (!signal.aborted) throw error;
+    } finally {
+        sessions.delete(sessionId);
+        shell.close();
+    }
+}
+
 export const terminalRouter = {
     /** Opens a shell, yielding its session ID first, then its output until it exits. */
     open: organizationProcedure
@@ -257,36 +283,22 @@ export const terminalRouter = {
             }),
         )
         .use(resourceMiddleware)
-        .handler(({ context: { db, resource, session }, input, signal }) =>
-            cancellableStream(async function* (signal): AsyncGenerator<TerminalEvent> {
-                const shell =
-                    resource.type === "sandbox"
-                        ? await sandboxShell(db, resource.id, input.cols, input.rows)
-                        : await containerShell(db, resource, input.service, input.cols, input.rows);
+        .handler(async ({ context: { db, resource, session }, input, signal }) => {
+            // Opened before streaming, so a failure fails the call, which is what gets audited.
+            const shell =
+                resource.type === "sandbox"
+                    ? await sandboxShell(db, resource.id, input.cols, input.rows)
+                    : await containerShell(db, resource, input.service, input.cols, input.rows);
 
-                const sessionId = randomUUID();
+            return cancellableStream((signal) => {
+                // Closing the shell ends the loop below when the client goes away, and frees it
+                // when that happens before anything was read.
+                if (signal.aborted) shell.close();
+                else signal.addEventListener("abort", shell.close);
 
-                sessions.set(sessionId, { ...shell, userId: session.user.id });
-                // Closing the shell ends the loop below when the client goes away.
-                signal.addEventListener("abort", shell.close);
-
-                try {
-                    yield { type: "open", id: sessionId };
-
-                    // Keeps characters split across chunks whole.
-                    const decoder = new TextDecoder();
-
-                    for await (const chunk of shell.output)
-                        yield { type: "output", data: decoder.decode(chunk, { stream: true }) };
-                } catch (error) {
-                    // Leaving the tab destroys the shell mid-read; that is no failure.
-                    if (!signal.aborted) throw error;
-                } finally {
-                    sessions.delete(sessionId);
-                    shell.close();
-                }
-            }, signal),
-        ),
+                return shellEvents(shell, session.user.id, signal);
+            }, signal);
+        }),
 
     /** Sends keystrokes or a new size to a shell this user opened. */
     send: publicProcedure

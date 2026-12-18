@@ -44,7 +44,10 @@ describe("organization API keys (PostgreSQL)", () => {
         return {
             db,
             session: null,
-            apiKey: valid && apiKey ? { id: apiKey.id, name: apiKey.name, organizationId: apiKey.referenceId } : null,
+            apiKey:
+                valid && apiKey
+                    ? { id: apiKey.id, name: apiKey.name, organizationId: apiKey.referenceId }
+                    : null,
         };
     }
 

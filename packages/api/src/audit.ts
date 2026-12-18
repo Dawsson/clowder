@@ -1,6 +1,7 @@
 import { defineMeta, ORPCError, type AnyProcedure } from "@orpc/server";
 import {
     auditTargetNames,
+    auditText,
     finishAudit,
     startAudit,
     type AuditEntry,
@@ -49,14 +50,9 @@ const targetKeys: Partial<Record<AuditTargetType, string>> = {
 };
 
 // Inputs aren't validated yet when an entry is written, so nothing in them bounds its size.
-const MAX_LENGTH = 200;
-
 const MAX_TARGETS = 1000;
 
-const text = v.pipe(
-    v.string(),
-    v.transform((value) => value.slice(0, MAX_LENGTH)),
-);
+const text = v.pipe(v.string(), v.transform(auditText));
 
 const uuid = v.pipe(v.string(), v.uuid());
 

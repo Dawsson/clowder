@@ -32,7 +32,13 @@ import { decryptMonitoringPassword } from "@clowder/uncloud/secrets";
 import { scrapeIntervalOf } from "@clowder/uncloud/scrape-interval";
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import * as v from "valibot";
-import { capabilityMissing, organizationProcedure, uncloudClient, uncloudOnly } from "../..";
+import {
+    capabilityMissing,
+    organizationBase,
+    organizationProcedure,
+    uncloudClient,
+    uncloudOnly,
+} from "../..";
 import { formatComposeFile, resourceComposePrefix } from "@clowder/uncloud/compose";
 import { pinnedVolumeName } from "@clowder/uncloud/compose-volumes";
 import {
@@ -561,7 +567,7 @@ async function httpSummary(
     );
 }
 
-const monitoringMiddleware = organizationProcedure.middleware(
+const monitoringMiddleware = organizationBase.middleware(
     async ({ context: { db, organizationId }, next }, input: { clusterId: string }) => {
         const [cluster] = await db
             .select({

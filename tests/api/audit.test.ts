@@ -364,6 +364,93 @@ describe("audit log (PostgreSQL)", () => {
         expect(rows.every((row) => row.organizationId === owner.organizationId)).toBe(true);
     });
 
+    it("records a call once, however many middlewares it goes through", async () => {
+        const { projectId } = await seedProject(owner.organizationId, "once");
+        const resourceId = randomUUID();
+
+        await db.insert(resources).values({
+            id: resourceId,
+            projectId,
+            environmentId: projectId,
+            name: "api",
+            draftSpec: "services:\n  api:\n    image: nginx\n",
+        });
+
+        await call(
+            appRouter.resources.addConfig,
+            { projectId, resourceId, config: "app", service: "api", target: "/etc/app" },
+            { context: owner.context },
+        ).catch(() => {});
+
+        expect(await entries()).toHaveLength(1);
+
+        // Nothing runs, so no shell opens, and the entry says so.
+        await expect(
+            call(
+                appRouter.terminal.open,
+                { projectId, resourceId, cols: 80, rows: 24 },
+                { context: owner.context },
+            ),
+        ).rejects.toThrow();
+
+        expect((await entries()).slice(1)).toMatchObject([
+            { action: "resource.open_terminal", outcome: "failure" },
+        ]);
+    });
+
+    it("survives strings Postgres can't store", async () => {
+        const { projectId } = await seedProject(owner.organizationId, "odd");
+
+        await call(
+            appRouter.projects.updateProject,
+            { projectId, name: `${"a".repeat(99)}` },
+            { context: owner.context },
+        );
+
+        await expect(
+            call(
+                appRouter.environments.createEnvironment,
+                { projectId, name: `\0${"a".repeat(198)}😀` },
+                { context: owner.context },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        expect(await entries()).toHaveLength(2);
+    });
+
+    it("ignores fields an endpoint doesn't read, so none can hide or misplace its entry", async () => {
+        const guest = await signUp("guest");
+        const invited = await post(
+            "/organization/invite-member",
+            { email: guest.email, role: "member", organizationId: owner.organizationId },
+            owner.headers,
+        );
+
+        const { id: invitationId } = v.parse(v.object({ id: v.string() }), await invited.json());
+        await db.delete(auditLogs);
+
+        const own = { organizationId: guest.organizationId };
+
+        for (const [path, body] of [
+            ["/api-key/create", { ...own, name: "sneaky", invitationId, keyId: "nope" }],
+            [
+                "/organization/invite-member",
+                {
+                    organizationId: "",
+                    email: "a@example.test",
+                    role: "member",
+                    invitationId: "nope",
+                },
+            ],
+        ] as const)
+            expect((await post(path, body, guest.headers)).status).toBe(200);
+
+        expect(await entries()).toMatchObject([
+            { ...own, action: "api_key.create", targetName: "sneaky", outcome: "success" },
+            { ...own, action: "invitation.create", targetName: "a@example.test" },
+        ]);
+    });
+
     it("keeps outsiders from writing to an organization's log", async () => {
         await post(
             "/organization/update",

@@ -497,7 +497,10 @@ it("queries real GreptimeDB through the private transport, showing percent CPU a
 
     const before = fetch.mock.calls.length;
     await expect(
-        metric("cpu", "1h", { ...context, apiKey: { id: "other", name: "other", organizationId: randomUUID() } }),
+        metric("cpu", "1h", {
+            ...context,
+            apiKey: { id: "other", name: "other", organizationId: randomUUID() },
+        }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(fetch.mock.calls).toHaveLength(before);
 

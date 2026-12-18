@@ -228,15 +228,13 @@ describe("resource groups API (PostgreSQL)", () => {
     it("deletes the group when its last resource is deleted", async () => {
         const doomedId = randomUUID();
 
-        await db
-            .insert(resources)
-            .values({
-                id: doomedId,
-                projectId,
-                environmentId: projectId,
-                name: "doomed",
-                draftSpec: spec,
-            });
+        await db.insert(resources).values({
+            id: doomedId,
+            projectId,
+            environmentId: projectId,
+            name: "doomed",
+            draftSpec: spec,
+        });
 
         const group = await create([doomedId]);
 

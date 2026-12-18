@@ -37,34 +37,36 @@ export const requireAuth = o.middleware(async ({ context, next }) => {
     });
 });
 
+/**
+ * Resolves the caller's organization. Middlewares are built from this: oRPC runs a builder's own
+ * middlewares again inside each one, so building them from `organizationProcedure` would record
+ * every call twice.
+ */
+export const organizationBase = publicProcedure.use(async ({ context, next }) => {
+    const { session } = context;
+
+    if (context.apiKey) return next({ context: { organizationId: context.apiKey.organizationId } });
+
+    if (!session?.user) {
+        throw new ORPCError("UNAUTHORIZED");
+    }
+
+    const organizationId = session.session.activeOrganizationId;
+
+    const membership = organizationId
+        ? await getOrganizationMembership(context.db, session.user.id, organizationId)
+        : null;
+
+    if (!organizationId || !membership) {
+        throw new ORPCError("FORBIDDEN", { message: "Select an organization you belong to." });
+    }
+
+    return next({ context: { organizationId } });
+});
+
 /** Calls to a procedure tagged with `audit` (./audit.ts) are recorded in the audit log. */
-export const organizationProcedure = publicProcedure.use(
-    async ({ context, next, procedure }, input) => {
-        const { session } = context;
-
-        const run = (organizationId: string) =>
-            runAudited(context, organizationId, procedure, input, () =>
-                next({ context: { organizationId } }),
-            );
-
-        if (context.apiKey) return run(context.apiKey.organizationId);
-
-        if (!session?.user) {
-            throw new ORPCError("UNAUTHORIZED");
-        }
-
-        const organizationId = session.session.activeOrganizationId;
-
-        const membership = organizationId
-            ? await getOrganizationMembership(context.db, session.user.id, organizationId)
-            : null;
-
-        if (!organizationId || !membership) {
-            throw new ORPCError("FORBIDDEN", { message: "Select an organization you belong to." });
-        }
-
-        return run(organizationId);
-    },
+export const organizationProcedure = organizationBase.use(({ context, next, procedure }, input) =>
+    runAudited(context, context.organizationId, procedure, input, () => next()),
 );
 
 /** For Uncloud-only features, which need the sidecar Kubernetes clusters don't have. */
@@ -147,7 +149,7 @@ export type ClusterTarget =
       };
 
 /** The cluster's API for features both kinds have: its sidecar, or its Kubernetes API server. */
-export const clusterMiddleware = organizationProcedure.middleware(
+export const clusterMiddleware = organizationBase.middleware(
     async ({ context: { db, organizationId }, next }, input: { clusterId: string }) => {
         const cluster = await readyCluster(db, organizationId, input.clusterId);
         let target: ClusterTarget;
@@ -168,7 +170,7 @@ export const clusterMiddleware = organizationProcedure.middleware(
     },
 );
 
-export const uncloudMiddleware = organizationProcedure.middleware(
+export const uncloudMiddleware = organizationBase.middleware(
     async ({ context: { db, organizationId }, next }, input: { clusterId: string }) => {
         const cluster = await readyCluster(db, organizationId, input.clusterId);
 
@@ -178,7 +180,7 @@ export const uncloudMiddleware = organizationProcedure.middleware(
 
 // Resources Clowder manages itself, like the monitoring stack, are readable but never writable here.
 function resourceAccess(allowManagedRead: boolean) {
-    return organizationProcedure.middleware(
+    return organizationBase.middleware(
         async (
             { context: { db, organizationId }, next },
             input: { projectId: string; resourceId: string; clusterId?: string },

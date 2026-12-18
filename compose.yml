@@ -44,7 +44,7 @@ services:
                     "CMD",
                     "node",
                     "-e",
-                    "fetch('http://localhost:3001/', { headers: { [process.env.ADDRESS_HEADER || 'x-forwarded-for']: '127.0.0.1' } }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+                    "fetch('http://localhost:3001/', { headers: { [process.env.ADDRESS_HEADER || 'x-forwarded-for']: Array(Number(process.env.XFF_DEPTH || 1)).fill('127.0.0.1').join(', ') } }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
                 ]
             interval: 10s
             timeout: 5s

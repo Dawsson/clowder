@@ -193,15 +193,13 @@ describe("resource deployment worker", () => {
             initializationStatus: "ready",
         });
         await db.insert(projects).values({ id: projectId, clusterId, name: "Project" });
-        await db
-            .insert(resources)
-            .values({
-                id: resourceId,
-                projectId,
-                environmentId: projectId,
-                name: "Resource",
-                draftSpec: spec,
-            });
+        await db.insert(resources).values({
+            id: resourceId,
+            projectId,
+            environmentId: projectId,
+            name: "Resource",
+            draftSpec: spec,
+        });
         worker = Effect.runPromise(
             Layer.launch(
                 monitoringWorkerLive(
@@ -709,15 +707,13 @@ describe("resource deployment worker", () => {
     async function otherResource(prefix: string) {
         const otherId = randomUUID();
         const id = randomUUID();
-        await db
-            .insert(resources)
-            .values({
-                id: otherId,
-                projectId,
-                environmentId: projectId,
-                name: "Other",
-                draftSpec: spec,
-            });
+        await db.insert(resources).values({
+            id: otherId,
+            projectId,
+            environmentId: projectId,
+            name: "Other",
+            draftSpec: spec,
+        });
         await db.insert(deployments).values({
             id,
             jobId: id,

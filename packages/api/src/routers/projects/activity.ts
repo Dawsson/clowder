@@ -220,7 +220,11 @@ export const activityRouter = {
                         actor: {
                             id: entry.actorId,
                             type: entry.actorType,
-                            name: actorsById.get(entry.actorId)?.name ?? entry.actorName,
+                            // Only owners manage keys, so members don't see their names.
+                            name:
+                                entry.actorType === "api_key"
+                                    ? null
+                                    : (actorsById.get(entry.actorId)?.name ?? entry.actorName),
                             image: actorsById.get(entry.actorId)?.image ?? null,
                         },
                     };

@@ -166,7 +166,11 @@ describe("OIDC single sign-on (PostgreSQL)", () => {
             call(oidcRouter.save, { ...settings, issuer, clientSecret: "s" }, { context: owner }),
         ).rejects.toMatchObject({ code: "FORBIDDEN" });
 
-        const apiKey = { ...instanceAdmin, apiKey: { id: "k", name: "k", organizationId: adminOrganization } };
+        const apiKey = {
+            ...instanceAdmin,
+            apiKey: { id: "k", name: "k", organizationId: adminOrganization },
+        };
+
         await expect(call(oidcRouter.list, undefined, { context: apiKey })).rejects.toMatchObject({
             code: "FORBIDDEN",
         });
