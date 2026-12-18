@@ -1,0 +1,43 @@
+---
+title: Environments
+icon: GitFork
+description: Run separate copies of a project, such as staging, and sync changes between them
+---
+
+Every project starts with one environment, `production`. Add more to run another version of the project, with its own canvas, resources and deployments. All of a project's environments run on the project's cluster.
+
+## Create one
+
+Click the environment's name next to the project's in the canvas header, then **New environment**. Give it a name and choose what to start from:
+
+- **Empty**: a blank canvas.
+- **Fork of** another environment: a copy of its resources.
+
+Nothing in a fork runs yet. Its resources are staged, so look them over and [deploy](/docs/deploy/deployments) them when you're ready.
+
+## What a fork copies
+
+A fork copies the configuration of Compose resources, databases and, on Kubernetes, manifests, along with their Variables and groups. [References](/docs/deploy/configs#reference-another-resource) between resources point at the copies, so a forked app uses the forked database.
+
+It doesn't copy data. A forked database starts empty, and [buckets](/docs/deploy/buckets) and [sandboxes](/docs/deploy/sandboxes) aren't copied. A copied Git resource doesn't deploy on push until you turn that on.
+
+<Callout type="warn">
+    On Uncloud, custom domains and published ports are copied as they are. Change or remove them in
+    the fork before you deploy it, or both environments claim the same ones.
+</Callout>
+
+## Sync from the parent
+
+Open the fork and choose **Sync from** its parent in the same menu. Clowder then stages:
+
+- the parent's current configuration for each resource that was forked, replacing your edits to it in the fork
+- resources the parent gained since
+- the removal of resources the parent no longer has
+
+Variables the fork already has keep their values; only new ones are added. Nothing changes on the cluster until you deploy.
+
+Changes only go from the parent to the fork.
+
+## Rename or delete one
+
+Both are in the same menu. Deleting an environment removes its services from the cluster and keeps its volumes. Delete its buckets and sandboxes first. `production` can't be renamed or deleted there; delete the project instead.
