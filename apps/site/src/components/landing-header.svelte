@@ -123,7 +123,7 @@
 <!-- The phone menu would keep the page inert behind it once the window is wide enough to hide it. -->
 <svelte:document
     {@attach () => {
-        const wide = matchMedia("(min-width: 48rem)");
+        const wide = matchMedia("(min-width: 64rem)");
         const close = () => menu?.close();
 
         wide.addEventListener("change", close);
@@ -186,7 +186,7 @@
         class="mx-auto flex h-16 w-full max-w-6xl items-center px-6"
     >
         {@render brand()}
-        <ul class="ms-6 flex items-center gap-1 max-md:hidden">
+        <ul class="ms-6 flex items-center gap-1 max-lg:hidden">
             <li
                 class="relative"
                 onpointerenter={({ pointerType }) => {
@@ -277,7 +277,7 @@
             {/each}
         </ul>
         <div class="ms-auto flex items-center gap-1">
-            <div class="contents max-md:hidden">
+            <div class="contents max-lg:hidden">
                 {@render searchButton()}
                 {@render themeButton()}
                 <a
@@ -300,7 +300,7 @@
                 type="button"
                 aria-label="Open menu"
                 aria-haspopup="dialog"
-                class={[iconButton, "-me-2 md:hidden"]}
+                class={[iconButton, "-me-2 lg:hidden"]}
                 onclick={() => menu?.showModal()}
             >
                 <Menu weight="bold" aria-hidden="true" />
