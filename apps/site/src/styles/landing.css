@@ -10,6 +10,7 @@
 @source "../components/*.svelte";
 @source "../components/site-footer.astro";
 @source "../components/features";
+@source "../components/cluster-map";
 @source "../components/hero/hero.astro";
 /* The recording's classes as a plain list: Tailwind can't read the ones its HTML escapes. */
 @source "../components/hero/recording/classes.txt";
@@ -35,77 +36,6 @@
 
 html {
     scrollbar-gutter: stable;
-}
-
-/* The isometric cluster (components/iso-cluster.svelte), drawn in ink on the page's paper. */
-.iso {
-    --ink: color-mix(in oklab, var(--color-fd-foreground) 42%, transparent);
-    --lit: var(--color-fd-primary);
-}
-.iso polygon,
-.iso polyline {
-    stroke: var(--ink);
-    stroke-width: 1;
-    stroke-linejoin: round;
-    vector-effect: non-scaling-stroke;
-    transition:
-        fill 0.4s,
-        stroke 0.4s;
-}
-.iso polyline {
-    fill: none;
-}
-.iso .top {
-    fill: var(--color-fd-background);
-}
-.iso .front {
-    fill: color-mix(in oklab, var(--color-fd-foreground) 5%, var(--color-fd-background));
-}
-.iso .side {
-    fill: color-mix(in oklab, var(--color-fd-foreground) 10%, var(--color-fd-background));
-}
-.iso text {
-    fill: var(--color-fd-muted-foreground);
-    font-size: 11px;
-}
-.iso .name,
-.iso .caption {
-    fill: var(--color-fd-foreground);
-    font-weight: 500;
-}
-.iso .machine {
-    transition:
-        opacity 0.6s,
-        transform 0.6s cubic-bezier(0.2, 0.9, 0.3, 1);
-}
-.iso .machine[data-hidden="true"] {
-    opacity: 0;
-    transform: translate(26px, 15px);
-}
-.iso .container {
-    transition:
-        opacity 0.5s,
-        transform 0.9s cubic-bezier(0.5, -0.3, 0.3, 1.2);
-}
-.iso .container[data-hidden="true"] {
-    opacity: 0;
-}
-.iso [data-on="true"] polygon {
-    stroke: var(--lit);
-}
-.iso [data-on="true"] .top {
-    fill: color-mix(in oklab, var(--lit) 35%, var(--color-fd-background));
-}
-.iso [data-on="true"] .front {
-    fill: color-mix(in oklab, var(--lit) 55%, var(--color-fd-background));
-}
-.iso [data-on="true"] .side {
-    fill: color-mix(in oklab, var(--lit) 75%, var(--color-fd-background));
-}
-@media (prefers-reduced-motion: reduce) {
-    .iso * {
-        transition: none !important;
-    }
 }
 
 /* Dithered backgrounds (dither.css), here the ones only the landing and pricing pages have. */

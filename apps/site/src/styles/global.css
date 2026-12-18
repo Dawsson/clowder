@@ -9,7 +9,7 @@
 /* The landing page has its own stylesheet (landing.css), so the docs skip its classes. */
 @source not "../components/**/*.svelte";
 @source not "../components/hero";
-@source not "../pages/secret.astro";
+@source not "../pages/index.astro";
 
 /* The web app's button, on the 404 page. */
 @source "../../../web/src/lib/components/ui/button";

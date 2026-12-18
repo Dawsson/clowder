@@ -32,7 +32,7 @@
     const guides = [
         {
             text: "Deploy",
-            detail: "Git, images, Compose and templates",
+            detail: "Git, images, Compose, Sandboxes and templates",
             url: `${docsRoute}/deploy/images`,
         },
         {
