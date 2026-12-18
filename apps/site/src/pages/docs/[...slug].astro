@@ -1,6 +1,7 @@
 ---
 import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
 import Layout from '@/layouts/Layout.astro';
+import SiteHeader from '@/components/site-header.svelte';
 import SiteFooter from '@/components/site-footer.astro';
 import '@/styles/global.css';
 import { Docs } from '@/components/docs';
@@ -34,6 +35,7 @@ const pageTree = await source.serializePageTree(source.getPageTree());
   description={page.data.description}
   image={getPageImageUrl(page).url}
 >
+    <SiteHeader client:load />
     {Content && (
         <div class="">
             <Docs

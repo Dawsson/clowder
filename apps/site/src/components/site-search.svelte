@@ -13,8 +13,7 @@
     } from "$lib/components/ui/command";
     import { excerpt } from "@/lib/search-excerpt";
 
-    // The docs search for the landing page: the same index and ranking as the docs' own dialog
-    // (search.tsx). The header loads it when it's first opened.
+    // The docs search, in the header of every page, which loads it when it's first opened.
 
     let { open = $bindable() }: { open: boolean } = $props();
 

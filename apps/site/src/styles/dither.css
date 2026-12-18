@@ -26,3 +26,44 @@ dither-field[pattern="rise"] {
     bottom: 0;
     height: calc(20 * var(--square));
 }
+
+/* The header dissolving into the page under it. */
+dither-field[pattern="edge"] {
+    --square: 8px;
+    inset: 100% 0 auto;
+    height: calc(4 * var(--square));
+    background: var(--color-fd-background);
+    mask-repeat: repeat-x;
+    mask-size: auto 100%;
+}
+
+/* Wide enough for any window the phone menu shows in. */
+dither-field[pattern="menu"] {
+    --square: max(12px, 2.5vw);
+    bottom: 0;
+    left: 50%;
+    width: calc(40 * var(--square));
+    height: calc(30 * var(--square));
+    mask-size: 100% 100%;
+    translate: -50%;
+}
+html:has(dialog[open]) {
+    overflow: hidden;
+}
+
+dither-field[pattern="corner"] {
+    --square: 10px;
+    inset: 0;
+    mask-size: calc(76 * var(--square)) calc(32 * var(--square));
+}
+
+/* Smaller in the docs menu and on the pricing page, so the text stays clear. */
+section > dither-field[pattern="corner"],
+header dither-field[pattern="corner"] {
+    --square: 6px;
+}
+
+/* Accent text that stays readable on light backgrounds, where the lime accent alone is too pale. */
+.text-lit {
+    color: color-mix(in oklab, var(--color-fd-primary) 55%, var(--color-fd-foreground));
+}

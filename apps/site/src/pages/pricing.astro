@@ -3,7 +3,7 @@ import Check from 'phosphor-svelte/lib/CheckIcon';
 import { Button } from '$lib/components/ui/button';
 import Layout from '@/layouts/Layout.astro';
 import '@/styles/landing.css';
-import LandingHeader from '@/components/landing-header.svelte';
+import SiteHeader from '@/components/site-header.svelte';
 import SiteFooter from '@/components/site-footer.astro';
 import { contactEmail, gitConfig } from '@/lib/shared';
 
@@ -24,7 +24,7 @@ const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Clowder Ent
   description="Self-hosted Clowder is free and has every feature. Enterprise adds help and support from us."
   image="/og/image.webp"
 >
-  <LandingHeader client:load />
+  <SiteHeader client:load />
   <main class="mx-auto w-full max-w-6xl px-6 pt-16 pb-24 lg:pt-24">
     <section class="grid items-center gap-x-20 gap-y-12 md:grid-cols-[21rem_1fr]">
       <dither-field pattern="free"></dither-field>

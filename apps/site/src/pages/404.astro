@@ -1,18 +1,17 @@
 ---
 import { Button } from '$lib/components/ui/button';
 import Layout from '@/layouts/Layout.astro';
-import '@/styles/global.css';
-import { Home } from '@/components/home';
+import '@/styles/landing.css';
+import SiteHeader from '@/components/site-header.svelte';
 ---
 
 <Layout title="Not Found">
-  <Home client:load pathname={Astro.url.pathname} params={Astro.params}>
-    <div class="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-20 text-center">
-      <dither-field pattern="404"></dither-field>
-      <h1 class="text-2xl font-semibold">This page doesn't exist.</h1>
-      <Button href="/docs" size="lg">Back to the docs</Button>
-    </div>
-  </Home>
+  <SiteHeader client:load />
+  <main class="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-20 text-center">
+    <dither-field pattern="404"></dither-field>
+    <h1 class="text-2xl font-semibold">This page doesn't exist.</h1>
+    <Button href="/docs" size="lg">Back to the docs</Button>
+  </main>
 </Layout>
 
 <style>

@@ -6,16 +6,27 @@
 /* The web app's own tokens, after Fumadocs' so they win; shadcn.css maps them onto Fumadocs. */
 @import "../../../web/src/theme.css";
 
-/* The landing page has its own stylesheet (landing.css), so the docs skip its classes. */
-@source not "../components/**/*.svelte";
-@source not "../components/hero";
-@source not "../pages/secret.astro";
+/* The other pages have their own stylesheet (landing.css), so the docs skip their classes. */
+@source not "../components/{cluster-map,features,hero}";
+@source not "../components/install-command.svelte";
+@source not "../pages/*.astro";
 
-/* The web app's button, on the 404 page. */
-@source "../../../web/src/lib/components/ui/button";
+/* The web app's components the header and its search render. */
+@source "../../../web/src/lib/components/ui/{button,command,input,kbd,scroll-area}";
+
+/* The site's header, which Fumadocs' sticky parts and anchors stay below. */
+:root {
+    --fd-banner-height: 4rem;
+}
 
 html {
     scrollbar-gutter: stable;
+    scroll-padding-top: var(--fd-banner-height);
+}
+
+/* It would cover the top of the sidebar, which doesn't scroll. */
+dither-field[pattern="edge"] {
+    display: none;
 }
 
 html > body[data-scroll-locked] {
@@ -25,9 +36,16 @@ html > body[data-scroll-locked] {
 
 /* Inset layout: the sidebar sits on its own color and the page floats in a rounded panel beside it. */
 @media (min-width: 768px) {
+    #site-header,
     #nd-docs-layout,
     body > footer {
         background-color: var(--sidebar);
+    }
+
+    /* As wide as the docs layout, so the logo lines up with the sidebar. */
+    #site-header > nav {
+        max-width: 97rem;
+        padding-inline: 1rem;
     }
 
     /* A grid container's ::before is a grid item, so it can span the header, page and TOC columns. */
@@ -48,6 +66,7 @@ html > body[data-scroll-locked] {
 
 /* Scalar (components/api-reference.tsx) in the docs' fonts and colors, following the theme and accent. */
 .scalar-app {
+    --scalar-custom-header-height: var(--fd-banner-height);
     --scalar-font: var(--font-sans);
     --scalar-font-code: var(--font-mono);
     --scalar-background-1: var(--color-fd-background);
