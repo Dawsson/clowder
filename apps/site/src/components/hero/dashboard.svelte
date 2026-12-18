@@ -62,7 +62,8 @@
             class="relative origin-top-left"
             style:width="{width}px"
             style:height="{height}px"
-            style:transform="scale({scale})"
+            style:--frame-scale={scale}
+            style:transform="scale(var(--frame-scale))"
         >
             <!-- inert: the story drives it, so its links and controls never take the landing page anywhere.
                  data-shards-ui-portal: dialogs, menus and toasts portal here instead of to <body>. -->
@@ -123,5 +124,32 @@
     /* The frame scales the dashboard down, and pixelated scaling drops whole rows and columns of the one-pixel dots. */
     .hero-dashboard :global(.svelte-flow__background canvas) {
         image-rendering: auto;
+    }
+
+    /* Svelte Flow measures handles on screen, so the frame's scale shrinks their offsets; dividing by it
+       puts the edges back on the cards' borders. 3px is half a handle, which centers it. */
+    .hero-dashboard :global(.svelte-flow__handle) {
+        inset: auto;
+        top: calc((var(--handle-y) - 3px) / var(--frame-scale));
+        left: calc((var(--handle-x) - 3px) / var(--frame-scale));
+        transform: none;
+        --handle-x: 50%;
+        --handle-y: 50%;
+    }
+
+    .hero-dashboard :global(.svelte-flow__handle-top) {
+        --handle-y: 0%;
+    }
+
+    .hero-dashboard :global(.svelte-flow__handle-right) {
+        --handle-x: 100%;
+    }
+
+    .hero-dashboard :global(.svelte-flow__handle-bottom) {
+        --handle-y: 100%;
+    }
+
+    .hero-dashboard :global(.svelte-flow__handle-left) {
+        --handle-x: 0%;
     }
 </style>
