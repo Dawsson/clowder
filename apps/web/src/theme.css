@@ -1,0 +1,330 @@
+/* The design tokens: accents, palette, dark mode and their Tailwind theme. The site (apps/site)
+   imports this file too, so the landing page renders the app's components in the app's colors. */
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Adapted from UptimeKit apps/dash/src/styles/base.css; see DESIGN.MD. */
+html {
+    color-scheme: light;
+}
+html.dark {
+    color-scheme: dark;
+}
+
+/* The accent color: it sets the primary, and its hue faintly tints every neutral below.
+   Picked per device in Preferences; keep the names in sync with $lib/theme.svelte.ts. */
+:root {
+    --brand-h: 128;
+    --brand-l: 0.86;
+    --brand-c: 0.2;
+    --brand-foreground: oklch(0.2 0.04 128);
+    --tint: 0.008;
+    --color-neutral-50: oklch(0.985 calc(var(--tint) / 2) var(--brand-h));
+    --color-neutral-100: oklch(0.97 calc(var(--tint) / 2) var(--brand-h));
+    --color-neutral-200: oklch(0.922 var(--tint) var(--brand-h));
+    --color-neutral-300: oklch(0.87 var(--tint) var(--brand-h));
+    --color-neutral-400: oklch(0.708 var(--tint) var(--brand-h));
+    --color-neutral-500: oklch(0.556 var(--tint) var(--brand-h));
+    --color-neutral-600: oklch(0.439 var(--tint) var(--brand-h));
+    --color-neutral-700: oklch(0.371 var(--tint) var(--brand-h));
+    --color-neutral-800: oklch(0.269 var(--tint) var(--brand-h));
+    --color-neutral-900: oklch(0.205 var(--tint) var(--brand-h));
+    --color-neutral-950: oklch(0.145 var(--tint) var(--brand-h));
+}
+:root[data-accent="violet"] {
+    --brand-h: 305;
+    --brand-l: 0.52;
+    --brand-c: 0.19;
+    --brand-foreground: oklch(0.99 0 0);
+}
+:root[data-accent="sky"] {
+    --brand-h: 240;
+    --brand-l: 0.68;
+    --brand-c: 0.14;
+    --brand-foreground: oklch(0.2 0.04 240);
+}
+:root[data-accent="teal"] {
+    --brand-h: 206.38;
+    --brand-l: 0.9134;
+    --brand-c: 0.502;
+    --brand-foreground: oklch(0.2 0.03 180);
+}
+:root[data-accent="orange"] {
+    --brand-h: 45;
+    --brand-l: 0.68;
+    --brand-c: 0.19;
+    --brand-foreground: oklch(0.2 0.04 45);
+}
+:root[data-accent="pink"] {
+    --brand-h: 350;
+    --brand-l: 0.7;
+    --brand-c: 0.18;
+    --brand-foreground: oklch(0.2 0.04 350);
+}
+/* The original black-and-white look: untinted neutrals, primary follows the text color. */
+:root[data-accent="mono"] {
+    --tint: 0;
+    --primary: var(--foreground);
+    --primary-foreground: var(--background);
+    --ring: var(--color-neutral-400);
+    --sidebar-primary: var(--foreground);
+    --sidebar-primary-foreground: var(--background);
+}
+
+:root {
+    --radius: 0.625rem;
+    --background: var(--color-white);
+    --foreground: var(--color-neutral-800);
+    /* Skeleton fill and shimmer for skullet; tinted from the foreground so dark mode follows the .dark class. */
+    --skullet-base: color-mix(in oklab, var(--foreground) 8%, transparent);
+    --skullet-highlight: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --card: var(--color-white);
+    --card-foreground: var(--color-neutral-800);
+    --popover: var(--color-white);
+    --popover-foreground: var(--color-neutral-800);
+    --primary: oklch(var(--brand-l) var(--brand-c) var(--brand-h));
+    --primary-foreground: var(--brand-foreground);
+    --secondary: --alpha(var(--color-black) / 4%);
+    --secondary-foreground: var(--color-neutral-800);
+    --muted: --alpha(var(--color-black) / 4%);
+    --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-black));
+    --accent: --alpha(var(--color-black) / 4%);
+    --accent-foreground: var(--color-neutral-800);
+    --destructive: var(--color-red-500);
+    --border: --alpha(var(--color-black) / 8%);
+    --input: --alpha(var(--color-black) / 10%);
+    --ring: oklch(var(--brand-l) var(--brand-c) var(--brand-h) / 60%);
+    --chart-1: var(--color-orange-600);
+    --chart-2: var(--color-teal-600);
+    --chart-3: var(--color-cyan-900);
+    --chart-4: var(--color-amber-400);
+    --chart-5: var(--color-amber-500);
+    /* Lightness and chroma of name-hashed series colors (seriesColor). */
+    --series-lightness: 0.6;
+    --series-chroma: 0.17;
+    --sidebar: var(--color-neutral-50);
+    --sidebar-foreground: color-mix(in srgb, var(--color-neutral-800) 64%, var(--sidebar));
+    --sidebar-primary: var(--primary);
+    --sidebar-primary-foreground: var(--primary-foreground);
+    --sidebar-accent: --alpha(var(--color-black) / 4%);
+    --sidebar-accent-foreground: var(--color-neutral-800);
+    --sidebar-border: --alpha(var(--color-black) / 6%);
+    --sidebar-ring: var(--color-neutral-400);
+    --destructive-foreground: var(--color-red-700);
+    --font-sans: "Allo", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: Georgia, serif;
+    --font-mono: "Maple Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-color: hsl(0 0% 0%);
+    --shadow-opacity: 0.18;
+    --shadow-blur: 2px;
+    --shadow-spread: 0px;
+    --shadow-offset-x: 0px;
+    --shadow-offset-y: 1px;
+    --letter-spacing: 0em;
+    --spacing: 0.25rem;
+    --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.09);
+    --shadow-xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.09);
+    --shadow-sm: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 1px 2px -1px hsl(0 0% 0% / 0.18);
+    --shadow: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 1px 2px -1px hsl(0 0% 0% / 0.18);
+    --shadow-md: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 2px 4px -1px hsl(0 0% 0% / 0.18);
+    --shadow-lg: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 4px 6px -1px hsl(0 0% 0% / 0.18);
+    --shadow-xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 8px 10px -1px hsl(0 0% 0% / 0.18);
+    --shadow-2xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.45);
+    --tracking-normal: 0em;
+    --info: var(--color-blue-500);
+    --info-foreground: var(--color-blue-700);
+    --success: var(--color-emerald-500);
+    --success-foreground: var(--color-emerald-700);
+    --warning: var(--color-amber-500);
+    --warning-foreground: var(--color-amber-700);
+    --status-operational: oklch(0.64 0.19 146.42);
+    --status-degraded: oklch(0.65 0.2 85);
+    --status-partial-outage: oklch(0.7 0.19 47.56);
+    --status-major-outage: oklch(0.57 0.21 27.29);
+    --status-maintenance: oklch(0.62 0.19 254.67);
+    --status-unknown: oklch(0.55 0.03 264.37);
+    --code: var(--color-white);
+    --code-foreground: var(--foreground);
+    --code-highlight: --alpha(var(--color-black) / 4%);
+}
+
+.dark {
+    --background: color-mix(in srgb, var(--color-neutral-950) 98%, var(--color-white));
+    --foreground: var(--color-neutral-100);
+    --card: color-mix(in srgb, var(--background) 98%, var(--color-white));
+    --card-foreground: var(--color-neutral-100);
+    --popover: color-mix(in srgb, var(--background) 98%, var(--color-white));
+    --popover-foreground: var(--color-neutral-100);
+    --secondary: --alpha(var(--color-white) / 4%);
+    --secondary-foreground: var(--color-neutral-100);
+    --muted: --alpha(var(--color-white) / 4%);
+    --muted-foreground: color-mix(in srgb, var(--color-neutral-500) 90%, var(--color-white));
+    --accent: --alpha(var(--color-white) / 4%);
+    --accent-foreground: var(--color-neutral-100);
+    --destructive: color-mix(in srgb, var(--color-red-500) 90%, var(--color-white));
+    --border: --alpha(var(--color-white) / 6%);
+    --input: --alpha(var(--color-white) / 8%);
+    --chart-1: var(--color-blue-700);
+    --chart-2: var(--color-emerald-500);
+    --chart-3: var(--color-amber-500);
+    --chart-4: var(--color-purple-500);
+    --chart-5: var(--color-rose-500);
+    --series-lightness: 0.7;
+    --series-chroma: 0.17;
+    --sidebar: var(--color-neutral-950);
+    --sidebar-foreground: color-mix(in srgb, var(--color-neutral-100) 64%, var(--sidebar));
+    --sidebar-accent: --alpha(var(--color-white) / 4%);
+    --sidebar-accent-foreground: var(--color-neutral-100);
+    --sidebar-border: --alpha(var(--color-white) / 5%);
+    --sidebar-ring: var(--color-neutral-400);
+    --destructive-foreground: var(--color-red-400);
+    --radius: 0.5rem;
+    --font-sans: "Allo", ui-sans-serif, system-ui, sans-serif;
+    --font-serif: Georgia, serif;
+    --font-mono: "Maple Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --shadow-color: hsl(0 0% 0%);
+    --shadow-opacity: 0.18;
+    --shadow-blur: 2px;
+    --shadow-spread: 0px;
+    --shadow-offset-x: 0px;
+    --shadow-offset-y: 1px;
+    --letter-spacing: 0em;
+    --spacing: 0.25rem;
+    --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.09);
+    --shadow-xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.09);
+    --shadow-sm: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 1px 2px -1px hsl(0 0% 0% / 0.18);
+    --shadow: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 1px 2px -1px hsl(0 0% 0% / 0.18);
+    --shadow-md: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 2px 4px -1px hsl(0 0% 0% / 0.18);
+    --shadow-lg: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 4px 6px -1px hsl(0 0% 0% / 0.18);
+    --shadow-xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.18), 0px 8px 10px -1px hsl(0 0% 0% / 0.18);
+    --shadow-2xl: 0px 1px 2px 0px hsl(0 0% 0% / 0.45);
+    --info: var(--color-blue-500);
+    --info-foreground: var(--color-blue-400);
+    --success: var(--color-emerald-500);
+    --success-foreground: var(--color-emerald-400);
+    --warning: var(--color-amber-500);
+    --warning-foreground: var(--color-amber-400);
+    --status-operational: oklch(0.64 0.19 146.42);
+    --status-degraded: oklch(0.7 0.18 85);
+    --status-partial-outage: oklch(0.7 0.19 47.56);
+    --status-major-outage: oklch(0.57 0.21 27.29);
+    --status-maintenance: oklch(0.62 0.19 254.67);
+    --status-unknown: oklch(0.4 0 0);
+    --code: color-mix(in srgb, var(--background) 98%, var(--color-white));
+    --code-foreground: var(--foreground);
+    --code-highlight: --alpha(var(--color-white) / 4%);
+}
+
+@theme inline {
+    --radius-sm: calc(var(--radius) - 4px);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) + 4px);
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-destructive: var(--destructive);
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --font-sans: var(--font-sans);
+    --font-mono: var(--font-mono);
+    --font-mono--font-feature-settings:
+        "calt", "cv33", "cv34", "cv35", "cv36", "cv61", "cv62", "cv66", "ss03", "ss05", "ss07",
+        "ss08", "ss09", "ss10", "ss11";
+    --font-serif: Georgia, serif;
+    --radius: 0.5rem;
+    --tracking-tighter: calc(var(--tracking-normal) - 0.05em);
+    --tracking-tight: calc(var(--tracking-normal) - 0.025em);
+    --tracking-wide: calc(var(--tracking-normal) + 0.025em);
+    --tracking-wider: calc(var(--tracking-normal) + 0.05em);
+    --tracking-widest: calc(var(--tracking-normal) + 0.1em);
+    --tracking-normal: var(--tracking-normal);
+    --shadow-2xl: var(--shadow-2xl);
+    --shadow-xl: var(--shadow-xl);
+    --shadow-lg: var(--shadow-lg);
+    --shadow-md: var(--shadow-md);
+    --shadow: var(--shadow);
+    --shadow-sm: var(--shadow-sm);
+    --shadow-xs: var(--shadow-xs);
+    --shadow-2xs: var(--shadow-2xs);
+    --spacing: var(--spacing);
+    --letter-spacing: var(--letter-spacing);
+    --shadow-offset-y: var(--shadow-offset-y);
+    --shadow-offset-x: var(--shadow-offset-x);
+    --shadow-spread: var(--shadow-spread);
+    --shadow-blur: var(--shadow-blur);
+    --shadow-opacity: var(--shadow-opacity);
+    --color-shadow-color: var(--shadow-color);
+    --color-destructive-foreground: var(--destructive-foreground);
+    --animate-caret-blink: 1s ease-out infinite caret-blink;
+    --font-heading: var(--font-sans);
+    --color-code-highlight: var(--code-highlight);
+    --color-code-foreground: var(--code-foreground);
+    --color-code: var(--code);
+    --color-warning-foreground: var(--warning-foreground);
+    --color-warning: var(--warning);
+    --color-success-foreground: var(--success-foreground);
+    --color-success: var(--success);
+    --color-info-foreground: var(--info-foreground);
+    --color-info: var(--info);
+    --color-status-operational: var(--status-operational);
+    --color-status-degraded: var(--status-degraded);
+    --color-status-partial-outage: var(--status-partial-outage);
+    --color-status-major-outage: var(--status-major-outage);
+    --color-status-maintenance: var(--status-maintenance);
+    --color-status-unknown: var(--status-unknown);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+    /* An indeterminate progress bar's stripe sweeping across it. */
+    --animate-progress: progress 1s ease-in-out infinite;
+    @keyframes progress {
+        from {
+            transform: translateX(-100%);
+        }
+        to {
+            transform: translateX(300%);
+        }
+    }
+    @keyframes caret-blink {
+        0%,
+        70%,
+        to {
+            opacity: 1;
+        }
+        20%,
+        50% {
+            opacity: 0;
+        }
+    }
+}
+
+/* Scrolls without a visible bar, like a strip of tabs. */
+@utility no-scrollbar {
+    scrollbar-width: none;
+}

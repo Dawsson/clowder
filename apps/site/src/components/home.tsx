@@ -9,7 +9,15 @@ import { baseOptions } from "@/lib/layout.shared";
 export function Home({ children, ...props }: ProviderProps) {
     return (
         <Provider {...props}>
-            <HomeLayout {...baseOptions()}>{children}</HomeLayout>
+            <HomeLayout
+                {...baseOptions()}
+                links={[
+                    { text: "Docs", url: "/docs" },
+                    { text: "API reference", url: "/docs/api" },
+                ]}
+            >
+                {children}
+            </HomeLayout>
         </Provider>
     );
 }

@@ -1074,6 +1074,13 @@
 <!-- Capture runs before focused widgets like the metric charts, which swallow Escape. -->
 <svelte:window
     onkeydowncapture={(event) => {
+        // An inert canvas (the landing page's hero) answers only scripted keys, never a visitor's.
+        if (
+            event.isTrusted &&
+            panel.canvasElement?.closest("[inert]")
+        )
+            return;
+
         const typing =
             event.target instanceof HTMLElement &&
             event.target.closest(
@@ -1139,6 +1146,7 @@
                 elementsSelectable
                 elevateNodesOnSelect={false}
                 deleteKey={null}
+                proOptions={{ hideAttribution: true }}
                 fitView={fitOnLoad}
                 fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
                 minZoom={0.5}
@@ -1513,11 +1521,5 @@
             .svelte-flow__edge.is-active .svelte-flow__edge-path
         ) {
         stroke: var(--foreground);
-    }
-
-    /* Svelte Flow asks to keep its attribution without a Pro plan; keep it quiet instead. */
-    .project-canvas :global(.svelte-flow__attribution) {
-        background: transparent;
-        opacity: 0.4;
     }
 </style>

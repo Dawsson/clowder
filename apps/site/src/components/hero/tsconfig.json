@@ -1,0 +1,29 @@
+{
+    "extends": "@clowder/config/tsconfig.base.json",
+    "compilerOptions": {
+        "noEmit": true,
+        // The web app's own check covers unused names in its components.
+        "noUnusedLocals": false,
+        "noUnusedParameters": false,
+        "lib": ["ESNext", "DOM", "DOM.Iterable"],
+        "types": ["node", "vite/client", "svelte"],
+        // The aliases astro.config.mjs gives the hero, so svelte-check sees what the build resolves.
+        "paths": {
+            "$app/state": ["./app-state.svelte.ts"],
+            "$app/navigation": ["./app-navigation.ts"],
+            "$app/environment": ["./app-environment.ts"],
+            "$lib/api/orpc": ["./api.ts"],
+            "$lib/api/auth-client": ["./stubs/auth-client.ts"],
+            "$lib/components/ui/skeleton": ["./stubs/skeleton.ts"],
+            "$lib/*": ["../../../../web/src/lib/*"],
+            "$lib": ["../../../../web/src/lib"],
+            "@tanstack/charts/svelte": [
+                "../../../../web/node_modules/@tanstack/charts/dist/svelte/index.d.ts"
+            ],
+            "nuqs-svelte/adapters/custom": [
+                "../../../../web/node_modules/nuqs-svelte/dist/adapters/custom.d.ts"
+            ]
+        }
+    },
+    "include": ["./**/*.ts", "./**/*.svelte", "../../../../web/src/app.d.ts"]
+}

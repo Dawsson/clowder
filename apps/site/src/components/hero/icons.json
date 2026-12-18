@@ -1,0 +1,129 @@
+{
+    "ArrowLeftIcon": [
+        "bold"
+    ],
+    "ArrowRightIcon": [
+        "bold"
+    ],
+    "ArrowUUpLeftIcon": [
+        "bold"
+    ],
+    "ArrowUUpRightIcon": [
+        "bold"
+    ],
+    "ArrowsOutSimpleIcon": [
+        "bold"
+    ],
+    "BracketsCurlyIcon": [
+        "bold"
+    ],
+    "CaretDownIcon": [
+        "bold"
+    ],
+    "CaretRightIcon": [
+        "bold"
+    ],
+    "CaretUpDownIcon": [
+        "bold"
+    ],
+    "ChartBarIcon": [
+        "bold",
+        "fill"
+    ],
+    "ChartLineIcon": [
+        "bold",
+        "regular"
+    ],
+    "CheckCircleIcon": [
+        "bold"
+    ],
+    "CheckIcon": [
+        "bold"
+    ],
+    "CircleNotchIcon": [
+        "bold"
+    ],
+    "CopyIcon": [
+        "bold"
+    ],
+    "CubeIcon": [
+        "bold",
+        "regular"
+    ],
+    "DatabaseIcon": [
+        "bold"
+    ],
+    "DotsNineIcon": [
+        "bold"
+    ],
+    "DotsThreeVerticalIcon": [
+        "bold"
+    ],
+    "DownloadSimpleIcon": [
+        "bold"
+    ],
+    "EyeIcon": [
+        "bold"
+    ],
+    "EyeSlashIcon": [
+        "bold"
+    ],
+    "GearSixIcon": [
+        "bold"
+    ],
+    "GitBranchIcon": [
+        "bold"
+    ],
+    "GlobeIcon": [
+        "bold"
+    ],
+    "HardDrivesIcon": [
+        "bold"
+    ],
+    "HeartbeatIcon": [
+        "bold"
+    ],
+    "LinkSimpleIcon": [
+        "bold"
+    ],
+    "MagnifyingGlassIcon": [
+        "bold"
+    ],
+    "MinusIcon": [
+        "bold"
+    ],
+    "PencilSimpleIcon": [
+        "bold"
+    ],
+    "PlusIcon": [
+        "bold",
+        "regular"
+    ],
+    "RocketLaunchIcon": [
+        "regular"
+    ],
+    "ShippingContainerIcon": [
+        "bold"
+    ],
+    "SidebarSimpleIcon": [
+        "bold"
+    ],
+    "StackIcon": [
+        "bold",
+        "regular"
+    ],
+    "TerminalWindowIcon": [
+        "bold"
+    ],
+    "TrashIcon": [
+        "bold"
+    ],
+    "TreeStructureIcon": [
+        "bold",
+        "fill",
+        "regular"
+    ],
+    "XIcon": [
+        "bold"
+    ]
+}

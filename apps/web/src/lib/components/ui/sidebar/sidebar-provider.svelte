@@ -46,6 +46,9 @@
     });
 
     function handleWindowKeydown(event: KeyboardEvent) {
+        // An inert sidebar (the landing page's hero) answers only scripted keys, never a visitor's.
+        if (event.isTrusted && ref?.closest("[inert]")) return;
+
         sidebar.handleShortcutKeydown(event);
         resize.handleWindowKeydown(event);
     }
