@@ -18,17 +18,19 @@ const context = document.createElement("canvas").getContext("2d");
 
 type Pattern = [columns: number, rows: number, brightness: Brightness, tones?: number[]];
 
-/** Rises from the bottom, higher towards the sides. */
-function rise(columns: number): Pattern {
+/** Rises from the bottom in uneven hills, higher towards the sides. */
+function rise(columns: number, rows: number): Pattern {
     return [
         columns,
-        30,
+        rows,
         (x, y) => {
             const side = clamp(Math.abs(x - (columns - 1) / 2) / (columns * 0.28));
+            const hill = 0.5 * noise(x / 9, 5) + 0.22 * noise(x / 4, 9) + 0.12 * side - 0.12;
+            const height = clamp(y / rows + hill);
 
             return (
-                (y / 30) ** 1.7 * (0.5 + 0.65 * side ** 1.5) +
-                0.34 * noise(x / 10, y / 7) * clamp(y / 8)
+                height ** 1.7 * (0.55 + 0.5 * side ** 1.5) +
+                0.3 * noise(x / 10, y / 7) * clamp(height * 3 - 0.6)
             );
         },
     ];
@@ -60,9 +62,9 @@ const patterns = new Map<string, Pattern>([
         ],
     ],
     // The end of the page.
-    ["rise", rise(160)],
+    ["rise", rise(160, 20)],
     // Behind the phone menu.
-    ["menu", rise(40)],
+    ["menu", rise(40, 30)],
     // The header's bottom edge, in the page's color: solid squares, so the page shows between them.
     ["edge", [160, 4, (x, y) => 0.86 - y * 0.24 + 0.25 * noise(x / 7, 1), [0, 1]]],
     // The pricing page's "$0".

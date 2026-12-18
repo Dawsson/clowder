@@ -138,9 +138,10 @@ dither-field[pattern="hero"] {
         --square: 9px;
     }
 }
+/* Shorter than the last section's bottom padding, so it stays clear of the buttons. */
 dither-field[pattern="rise"] {
     bottom: 0;
-    height: calc(30 * var(--square));
+    height: calc(20 * var(--square));
 }
 
 /* The header dissolving into the page under it. */
