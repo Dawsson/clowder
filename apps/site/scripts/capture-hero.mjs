@@ -8,7 +8,7 @@ import { chromium } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { extname, join } from "node:path";
+import { extname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const site = fileURLToPath(new URL("..", import.meta.url));
@@ -32,7 +32,18 @@ const types = new Map(
 function serve() {
     const server = createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://localhost").pathname;
-        const file = join(out, decodeURIComponent(path.endsWith("/") ? `${path}index.html` : path));
+
+        const file = resolve(
+            out,
+            `.${decodeURIComponent(path.endsWith("/") ? `${path}index.html` : path)}`,
+        );
+
+        if (!file.startsWith(out + sep)) {
+            response.writeHead(404);
+            response.end();
+
+            return;
+        }
 
         try {
             const body = readFileSync(file);
@@ -47,7 +58,7 @@ function serve() {
         }
     });
 
-    return new Promise((resolve) => server.listen(0, () => resolve(server)));
+    return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
 }
 
 /** Plays the story once and returns the metrics page's markup and every icon path drawn outside it. */
@@ -186,7 +197,7 @@ try {
     });
 
     const server = await serve();
-    const { metrics, paths } = await record(`http://localhost:${server.address().port}/`);
+    const { metrics, paths } = await record(`http://127.0.0.1:${server.address().port}/`);
 
     server.close();
 

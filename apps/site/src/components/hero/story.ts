@@ -21,12 +21,17 @@ const typing = 85;
 
 function wait(stage: Stage, ms: number) {
     return new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, ms);
-
-        stage.signal.addEventListener("abort", () => {
+        const abort = () => {
             clearTimeout(timer);
             reject(stage.signal.reason);
-        });
+        };
+
+        const timer = setTimeout(() => {
+            stage.signal.removeEventListener("abort", abort);
+            resolve();
+        }, ms);
+
+        stage.signal.addEventListener("abort", abort, { once: true });
     });
 }
 
@@ -203,6 +208,14 @@ function setUp(chapter: Chapter) {
 }
 
 /** Plays the story from `chapter` on, looping, until `stage.signal` aborts. */
+/** Shows where `chapter` starts and holds still there, for visitors who ask for reduced motion. */
+export function show(stage: Stage, chapter: Chapter, onChapter: (chapter: Chapter) => void) {
+    setUp(chapter);
+    onChapter(chapter);
+    stage.navigate({ node: null, deployment: null, add: null, tab: null });
+    stage.visit("canvas");
+}
+
 export async function play(stage: Stage, from: Chapter, onChapter: (chapter: Chapter) => void) {
     let index = chapters.indexOf(from);
 

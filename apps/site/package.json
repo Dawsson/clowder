@@ -7,7 +7,7 @@
         "build": "astro build",
         "dev": "astro dev",
         "preview": "astro preview",
-        "types:check": "astro sync && tsc --noEmit && pnpm -w exec tsc --noEmit -p apps/site/src/components/hero",
+        "types:check": "astro sync && tsc --noEmit && pnpm --dir ../web exec svelte-check --workspace \"$PWD/src/components/hero\" --tsconfig \"$PWD/src/components/hero/tsconfig.json\" --threshold error",
         "capture:hero": "node scripts/capture-hero.mjs",
         "astro": "astro",
         "lint": "vp lint"

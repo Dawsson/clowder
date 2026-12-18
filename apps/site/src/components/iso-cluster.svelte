@@ -4,6 +4,7 @@
     // some containers hop over from the busy machines to it.
 
     type Point = [number, number, number];
+
     type Phase = "before" | "join" | "after";
 
     const cos30 = Math.cos(Math.PI / 6);
@@ -57,10 +58,15 @@
     }
 
     const tile = 96;
+
     const gap = 16;
+
     const thickness = 10;
+
     const block = 30;
+
     const blockHeight = 16;
+
     const inset = 6;
 
     const machines = [
@@ -120,6 +126,7 @@
     ];
 
     let phase = $state<Phase>("before");
+
     const joined = $derived(phase !== "before");
 
     $effect(() => {

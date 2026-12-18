@@ -52,8 +52,9 @@
     const user = { name: "Ada Lovelace", email: "ada@example.com" };
 </script>
 
-<div class="hero-frame overflow-hidden" bind:clientWidth={frameWidth}>
+<div class="hero-frame relative" bind:clientWidth={frameWidth}>
     <div
+        class="overflow-hidden"
         style:width="{width * scale}px"
         style:height="{height * scale}px"
     >
@@ -100,9 +101,10 @@
                     </NuqsCustomAdapter>
                 </IconContext>
             </div>
-            {@render overlay?.()}
         </div>
     </div>
+    <!-- Outside the scaled picture, so its controls stay full size on a phone. -->
+    {@render overlay?.()}
 </div>
 
 <style>

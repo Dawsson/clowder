@@ -1,7 +1,7 @@
 import type { AppRouterClient } from "@clowder/api/routers/index";
 import { ORPCError } from "@orpc/client";
 import { observability } from "./metrics-api";
-import { scriptFor, type ScriptLine } from "./scripts";
+import { containerNames, machine, scriptFor, type ScriptLine } from "./scripts";
 
 // The hero's API: one project on one cluster, kept in memory. The dashboard's own components call
 // it exactly as they call the real one (the palette creates, the apply bar deploys, panels stream
@@ -165,7 +165,11 @@ function changed() {
 }
 
 /** Empties the project, for the story's next loop. */
+// Bumped by reset(), so a create still pending from the chapter before can't land in the next one.
+let generation = 0;
+
 export function reset() {
+    generation++;
     resources.clear();
     runs.clear();
     changed();
@@ -422,8 +426,13 @@ async function* changes<T>(next: () => T | undefined, signal?: AbortSignal) {
             yield value;
 
             await new Promise<void>((resolve) => {
-                wake = resolve;
-                signal?.addEventListener("abort", () => resolve(), { once: true });
+                const done = () => {
+                    signal?.removeEventListener("abort", done);
+                    resolve();
+                };
+
+                wake = done;
+                signal?.addEventListener("abort", done, { once: true });
             });
         }
     } finally {
@@ -480,10 +489,31 @@ const handlers: Handlers<AppRouterClient> = {
         listGroups: () => [],
         getProjectContainers: () => ({}),
         listTemplates: () => templates,
-        getContainers: () => [],
+        getContainers: (input) => {
+            const resource = resources.get(input.resourceId);
+            const run = resource?.deploymentId ? runs.get(resource.deploymentId) : undefined;
+
+            if (!resource || run?.deployment.status !== "ready") return [];
+
+            return containerNames(resource.name, resource.replicas).map((name) => ({
+                machineId: machine,
+                machineName: machine,
+                container: {
+                    Id: name,
+                    Name: `/${name}`,
+                    Config: { Image: resource.image },
+                    State: { Status: "running", Health: { Status: "healthy" } },
+                },
+            }));
+        },
         getImageSizes: () => ({}),
         createResource: async (input) => {
+            const started = generation;
+
             await pause(150);
+
+            if (started !== generation)
+                throw new ORPCError("CONFLICT", { message: "The demo moved on." });
 
             const item = create(input.name);
 

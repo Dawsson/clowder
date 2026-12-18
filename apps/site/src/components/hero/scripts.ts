@@ -6,13 +6,14 @@ import type { Resource } from "./backend";
 
 export type ScriptLine = { at: number; text: string; event?: string };
 
-const machine = "fsn1";
+export const machine = "fsn1";
+
+/** The containers a deployment of `replicas` replicas of `name` runs. */
+export const containerNames = (name: string, replicas: number) =>
+    Array.from({ length: replicas }, (_, index) => `${name}-${["k0qa", "m3xe", "t7pb"][index]}`);
 
 function rollout(name: string, image: string, from: number, replicas: number): ScriptLine[] {
-    const containers = Array.from(
-        { length: replicas },
-        (_, index) => `${name}-${["k0qa", "m3xe", "t7pb"][index]}`,
-    );
+    const containers = containerNames(name, replicas);
 
     return [
         { at: from, text: `Deployment plan: ${replicas} operation(s).`, event: "plan" },
@@ -122,7 +123,10 @@ const pace = 0.5;
 
 /** The lines a deployment of `resource` streams, from queued to deployed. */
 export function scriptFor(resource: Resource): ScriptLine[] {
-    return lines(resource).map((line) => ({ ...line, at: line.at * pace }));
+    // tick() walks the script by position, so it has to be in time order.
+    return lines(resource)
+        .map((line) => ({ ...line, at: line.at * pace }))
+        .sort((a, b) => a.at - b.at);
 }
 
 function lines(resource: Resource): ScriptLine[] {

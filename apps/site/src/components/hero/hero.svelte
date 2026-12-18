@@ -9,7 +9,7 @@
     import { visit } from "./app-state.svelte";
     import { places } from "./backend";
     import Dashboard from "./dashboard.svelte";
-    import { chapters, play, type Chapter } from "./story";
+    import { chapters, play, show, type Chapter } from "./story";
     import { navigate } from "./url.svelte";
 
     // The landing page's hero: the real dashboard, played like a person would use it. The tabs
@@ -31,7 +31,15 @@
 
     let current = $state<Chapter>("Deploy");
 
-    let start = $state<Chapter>("Deploy");
+    // Reduced motion holds a still chapter, starting on the one with the most to see.
+    const still = matchMedia(
+        "(prefers-reduced-motion: reduce)",
+    ).matches;
+
+    let start = $state<Chapter>(still ? "Grow" : "Deploy");
+
+    // Bumped by every chapter click, so clicking the chapter already playing starts it again.
+    let request = $state(0);
 
     // How long each chapter plays, for the active tab's progress bar: measured on the first loop,
     // then what the chapter last took.
@@ -61,23 +69,26 @@
     $effect(() => {
         if (!root) return;
 
+        void request;
+
         const controller = new AbortController();
         const from = start;
 
+        const stage = {
+            root,
+            navigate,
+            visit,
+            signal: controller.signal,
+        };
+
+        if (still) {
+            untrack(() => show(stage, from, begin));
+
+            return;
+        }
+
         // Untracked: the story reads and writes the dashboard's state, which must not restart it.
-        untrack(
-            () =>
-                void play(
-                    {
-                        root,
-                        navigate,
-                        visit,
-                        signal: controller.signal,
-                    },
-                    from,
-                    begin,
-                ),
-        );
+        untrack(() => void play(stage, from, begin));
 
         return () => controller.abort();
     });
@@ -93,7 +104,7 @@
 <Dashboard bind:root>
     {#snippet overlay()}
         <div
-            class="absolute bottom-5 left-1/2 z-50 flex -translate-x-1/2 gap-1 rounded-xl border bg-popover p-1 text-sm shadow-lg/5"
+            class="absolute bottom-5 left-1/2 z-50 flex -translate-x-1/2 gap-1 max-sm:static max-sm:mx-auto max-sm:mt-3 max-sm:w-fit max-sm:translate-x-0 rounded-xl border bg-popover p-1 text-sm shadow-lg/5"
             role="group"
             aria-label="Story chapters"
         >
@@ -107,11 +118,12 @@
                         // A chapter cut short says nothing about its length.
                         startedAt = 0;
                         start = chapter;
+                        request += 1;
                     }}
                 >
                     <Icon class="size-4" aria-hidden="true" />
-                    {chapter}
-                    {#if current === chapter}
+                    <span class="max-sm:sr-only">{chapter}</span>
+                    {#if current === chapter && !still}
                         {#key run}
                             <span
                                 class="progress absolute inset-x-0 bottom-0 h-0.5 origin-left bg-primary"

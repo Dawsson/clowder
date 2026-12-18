@@ -1074,6 +1074,13 @@
 <!-- Capture runs before focused widgets like the metric charts, which swallow Escape. -->
 <svelte:window
     onkeydowncapture={(event) => {
+        // An inert canvas (the landing page's hero) answers only scripted keys, never a visitor's.
+        if (
+            event.isTrusted &&
+            panel.canvasElement?.closest("[inert]")
+        )
+            return;
+
         const typing =
             event.target instanceof HTMLElement &&
             event.target.closest(

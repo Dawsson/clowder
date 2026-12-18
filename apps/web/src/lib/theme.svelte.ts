@@ -33,7 +33,7 @@ export function setTheme(value: Theme) {
 // Swatch colors match the `[data-accent]` blocks in app.css. Lime has no block: it is the default.
 export const accents = [
     { value: "lime", label: "Lime", color: "oklch(0.86 0.2 128)" },
-    { value: "teal", label: "Teal", color: "oklch(0.7 0.12 180)" },
+    { value: "teal", label: "Teal", color: "oklch(0.9134 0.502 206.38)" },
     { value: "sky", label: "Sky", color: "oklch(0.68 0.14 240)" },
     { value: "violet", label: "Violet", color: "oklch(0.52 0.19 305)" },
     { value: "pink", label: "Pink", color: "oklch(0.7 0.18 350)" },

@@ -64,6 +64,16 @@ export default defineConfig({
         plugins: [
             tailwindcss(),
             {
+                // The hero renders the web app's route pages, whose <svelte:head> would retitle the landing page.
+                name: "hero-no-head",
+                enforce: "pre",
+                transform(code, id) {
+                    if (!id.includes("/apps/web/src/routes/") || !id.endsWith(".svelte")) return;
+
+                    return code.replace(/<svelte:head>[\s\S]*?<\/svelte:head>/g, "");
+                },
+            },
+            {
                 // Each Phosphor icon ships all six weights; the hero and feature cards keep only the icon weights they
                 // draw (src/components/hero/icons.json), so every other icon renders an empty svg.
                 name: "hero-icons",
