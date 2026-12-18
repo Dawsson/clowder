@@ -34,11 +34,20 @@ data:
         [[region_engine]]
         [region_engine.mito]
         global_write_buffer_size = "256MB"
-        page_cache_size = "256MB"
+        page_cache_size = "128MB"
         sst_meta_cache_size = "64MB"
         vector_cache_size = "64MB"
         selector_result_cache_size = "64MB"
         range_result_cache_size = "64MB"
+        prefilter_result_cache_size = "32MB"
+
+        [region_engine.mito.index]
+        content_cache_size = "64MB"
+        result_cache_size = "32MB"
+
+        # "auto" lets building one index take 1/16 of the host's RAM before it spills to disk.
+        [region_engine.mito.bloom_filter_index]
+        mem_threshold_on_create = "64MB"
 ---
 apiVersion: v1
 kind: Service
@@ -73,6 +82,9 @@ spec:
                   image: greptime/greptimedb:v1.2.1
                   args: [standalone, start, -c, /etc/greptime/greptimedb.toml]
                   env:
+                      # Return freed memory to the OS; also replaces the image's heap profiling.
+                      - name: MALLOC_CONF
+                        value: "background_thread:true,dirty_decay_ms:1000,narenas:4"
                       - name: GREPTIMEDB_STANDALONE__USER_PROVIDER
                         valueFrom:
                             secretKeyRef: { name: greptime, key: user-provider }
@@ -465,6 +477,9 @@ spec:
                       - --storage.path=/var/lib/alloy/data
                       - /etc/alloy/config.alloy
                   env:
+                      # Collect garbage at 1.5x the live heap instead of 2x.
+                      - name: GOGC
+                        value: "50"
                       - name: NODE_NAME
                         valueFrom:
                             fieldRef: { fieldPath: spec.nodeName }
