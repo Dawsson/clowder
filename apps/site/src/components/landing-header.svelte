@@ -1,12 +1,13 @@
 <script lang="ts">
     import ChevronDown from "phosphor-svelte/lib/CaretDownIcon";
+    import Close from "phosphor-svelte/lib/XIcon";
     import Github from "phosphor-svelte/lib/GithubLogoIcon";
+    import Menu from "phosphor-svelte/lib/ListIcon";
     import Search from "phosphor-svelte/lib/MagnifyingGlassIcon";
     import Moon from "phosphor-svelte/lib/MoonIcon";
     import Sun from "phosphor-svelte/lib/SunIcon";
-    import { slide } from "svelte/transition";
+    import { fade } from "svelte/transition";
     import ClowderLogo from "$lib/components/clowder-logo.svelte";
-    import { useModKey } from "$lib/hooks/use-mod-key.svelte";
     import {
         apiReferenceRoute,
         appName,
@@ -14,23 +15,67 @@
         gitConfig,
     } from "@/lib/shared";
 
-    // The landing page's header, looking like the docs' (Fumadocs' home layout) without React.
+    // The landing page's header. Its bottom edge dissolves into the page in squares once you scroll.
+
+    const github = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
+
+    const quickstart = `${docsRoute}/quickstart`;
 
     const links = [
-        { text: "Docs", url: docsRoute },
-        { text: "API reference", url: apiReferenceRoute },
+        { text: "Templates", url: `${docsRoute}/deploy/templates` },
+        { text: "API", url: apiReferenceRoute },
+        { text: "Changelog", url: `${github}/releases` },
+    ];
+
+    const guides = [
+        {
+            text: "Deploy",
+            detail: "Git, images, Compose and templates",
+            url: `${docsRoute}/deploy/images`,
+        },
+        {
+            text: "Clusters",
+            detail: "Uncloud or Kubernetes",
+            url: `${docsRoute}/clusters/create`,
+        },
+        {
+            text: "Self-hosting",
+            detail: "Install, back up and upgrade",
+            url: `${docsRoute}/self-hosting/install`,
+        },
+        {
+            text: "Infrastructure as code",
+            detail: "Manage projects with Alchemy",
+            url: `${docsRoute}/iac/alchemy`,
+        },
+        {
+            text: "Connections",
+            detail: "Git servers and S3 providers",
+            url: `${docsRoute}/connections/git`,
+        },
+        {
+            text: "Organization",
+            detail: "Members, SSO and API keys",
+            url: `${docsRoute}/organization/members`,
+        },
     ];
 
     const iconButton =
-        "inline-flex items-center justify-center rounded-md p-1.5 transition-colors hover:bg-accent hover:text-accent-foreground [&_svg]:size-5";
+        "inline-flex items-center justify-center rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground [&_svg]:size-5";
 
-    const modKey = useModKey();
+    const navLink =
+        "inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground";
+
+    const primary =
+        "inline-flex items-center justify-center rounded-lg bg-primary font-medium text-primary-foreground hover:bg-primary/90";
 
     const loadSearch = () => import("./landing-search.svelte");
 
-    let header = $state<HTMLElement>();
+    let scrollY = $state(0);
 
-    let menuOpen = $state(false);
+    let docsOpen = $state(false);
+
+    let menu = $state<HTMLDialogElement>();
 
     let searchOpen = $state(false);
 
@@ -38,6 +83,7 @@
     let searchUsed = $state(false);
 
     function openSearch() {
+        menu?.close();
         searchUsed = true;
         searchOpen = true;
     }
@@ -58,7 +104,10 @@
 </script>
 
 <svelte:window
+    bind:scrollY
     onkeydown={(event) => {
+        if (event.key === "Escape") docsOpen = false;
+
         if (
             (event.ctrlKey || event.metaKey) &&
             event.key.toLowerCase() === "k"
@@ -69,154 +118,237 @@
             else openSearch();
         }
     }}
-    onclick={({ target }) => {
-        if (target instanceof Node && !header?.contains(target))
-            menuOpen = false;
+/>
+
+<!-- The phone menu would keep the page inert behind it once the window is wide enough to hide it. -->
+<svelte:document
+    {@attach () => {
+        const wide = matchMedia("(min-width: 48rem)");
+        const close = () => menu?.close();
+
+        wide.addEventListener("change", close);
+
+        return () => wide.removeEventListener("change", close);
     }}
 />
 
-{#snippet github()}
+{#snippet brand()}
     <a
-        href="https://github.com/{gitConfig.user}/{gitConfig.repo}"
-        target="_blank"
-        rel="noreferrer noopener"
-        aria-label="GitHub"
-        class={iconButton}
+        href="/"
+        class="inline-flex items-center gap-2.5 font-semibold"
     >
-        <Github weight="fill" aria-hidden="true" />
+        <ClowderLogo class="size-6 text-primary" />
+        {appName}
     </a>
 {/snippet}
 
-{#snippet themeSwitch()}
+{#snippet searchButton()}
+    <button
+        type="button"
+        aria-label="Search"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K"
+        class={iconButton}
+        onpointerenter={loadSearch}
+        onfocus={loadSearch}
+        onclick={openSearch}
+    >
+        <Search weight="bold" aria-hidden="true" />
+    </button>
+{/snippet}
+
+{#snippet themeButton()}
     <button
         type="button"
         aria-label="Toggle theme"
-        class="inline-flex items-center rounded-full border p-1 *:size-6.5 *:rounded-full *:p-1.5"
+        class={iconButton}
         onclick={toggleTheme}
     >
-        <Sun
-            weight="fill"
-            class="text-muted-foreground not-dark:bg-accent not-dark:text-accent-foreground"
-            aria-hidden="true"
-        />
+        <Sun weight="bold" class="dark:hidden" aria-hidden="true" />
         <Moon
-            weight="fill"
-            class="text-muted-foreground dark:bg-accent dark:text-accent-foreground"
+            weight="bold"
+            class="not-dark:hidden"
             aria-hidden="true"
         />
     </button>
 {/snippet}
 
-<header bind:this={header} class="sticky top-0 z-40 h-14">
-    <nav
+<header class="sticky top-0 z-40 bg-background">
+    <dither-field
+        pattern="edge"
         class={[
-            "border-b bg-background/80 backdrop-blur-lg transition-[box-shadow,border-radius]",
-            menuOpen && "max-lg:rounded-b-2xl max-lg:shadow-lg",
+            "transition-opacity duration-200",
+            scrollY < 8 && "opacity-0",
         ]}
+    ></dither-field>
+    <nav
+        aria-label="Main"
+        class="mx-auto flex h-16 w-full max-w-6xl items-center px-6"
     >
-        <div
-            class="mx-auto flex h-14 w-full max-w-[1400px] items-center px-4"
-        >
-            <a
-                href="/"
-                class="inline-flex items-center gap-2.5 font-semibold"
+        {@render brand()}
+        <ul class="ms-6 flex items-center gap-1 max-md:hidden">
+            <li
+                class="relative"
+                onpointerenter={({ pointerType }) => {
+                    if (pointerType === "mouse") docsOpen = true;
+                }}
+                onpointerleave={() => (docsOpen = false)}
+                onfocusin={() => (docsOpen = true)}
+                onfocusout={({ currentTarget, relatedTarget }) => {
+                    if (
+                        !(relatedTarget instanceof Node) ||
+                        !currentTarget.contains(relatedTarget)
+                    )
+                        docsOpen = false;
+                }}
             >
-                <ClowderLogo class="size-6 text-primary" />
-                {appName}
-            </a>
-            <ul class="flex items-center gap-2 px-6 max-sm:hidden">
-                {#each links as link (link.url)}
-                    <li>
-                        <a
-                            href={link.url}
-                            class="inline-flex p-2 text-sm text-muted-foreground transition-colors hover:text-accent-foreground"
-                        >
-                            {link.text}
-                        </a>
-                    </li>
-                {/each}
-            </ul>
-            <div
-                class="flex flex-1 items-center justify-end gap-1.5 max-lg:hidden"
-            >
-                <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    class="inline-flex w-full max-w-[240px] items-center gap-2 rounded-full border bg-secondary/50 p-1.5 ps-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                    onpointerenter={loadSearch}
-                    onfocus={loadSearch}
-                    onclick={openSearch}
+                <a
+                    href={docsRoute}
+                    aria-expanded={docsOpen}
+                    class={[
+                        navLink,
+                        docsOpen &&
+                            "bg-accent text-accent-foreground",
+                    ]}
                 >
-                    <Search
-                        weight="bold"
-                        class="size-4"
-                        aria-hidden="true"
-                    />
-                    Search
-                    <span class="ms-auto inline-flex gap-0.5">
-                        {#each [modKey.current, "K"] as key (key)}
-                            <kbd
-                                class="rounded-md border bg-background px-1.5"
-                            >
-                                {key}
-                            </kbd>
-                        {/each}
-                    </span>
-                </button>
-                {@render themeSwitch()}
-                {@render github()}
-            </div>
-            <div class="ms-auto -me-1.5 flex items-center lg:hidden">
-                <button
-                    type="button"
-                    aria-label="Search"
-                    aria-haspopup="dialog"
-                    class={iconButton}
-                    onclick={openSearch}
-                >
-                    <Search weight="bold" aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    aria-label="Toggle menu"
-                    aria-expanded={menuOpen}
-                    class={iconButton}
-                    onclick={() => (menuOpen = !menuOpen)}
-                >
+                    Docs
                     <ChevronDown
                         weight="bold"
                         class={[
-                            "transition-transform",
-                            menuOpen && "rotate-180",
+                            "size-3 transition-transform",
+                            docsOpen && "rotate-180",
                         ]}
                         aria-hidden="true"
                     />
-                </button>
-            </div>
-        </div>
-        {#if menuOpen}
-            <div
-                class="flex flex-col p-4 pt-2 sm:flex-row sm:items-center sm:justify-end lg:hidden"
-                transition:slide={{ duration: 200 }}
-            >
-                {#each links as link (link.url)}
-                    <a
-                        href={link.url}
-                        class="py-1.5 transition-colors hover:text-foreground/50 sm:hidden"
+                </a>
+                {#if docsOpen}
+                    <!-- The padding keeps the pointer inside on its way down to the panel. -->
+                    <div
+                        class="absolute top-full left-0 w-[44rem] pt-2"
+                        transition:fade={{ duration: 120 }}
                     >
-                        {link.text}
-                    </a>
-                {/each}
-                <div
-                    class="-ms-1.5 flex items-center justify-between gap-2 max-sm:mt-2"
+                        <div
+                            class="flex gap-2 rounded-2xl border bg-popover p-2 shadow-xl"
+                        >
+                            <a
+                                href={quickstart}
+                                class="relative isolate flex w-52 shrink-0 flex-col justify-end overflow-hidden rounded-xl border bg-background p-4 hover:border-input"
+                            >
+                                <dither-field
+                                    pattern="corner"
+                                ></dither-field>
+                                <span class="text-sm font-medium">
+                                    Quickstart
+                                </span>
+                                <span
+                                    class="text-sm text-foreground/75"
+                                >
+                                    From a fresh server to your first
+                                    deploy
+                                </span>
+                            </a>
+                            <ul class="grid flex-1 grid-cols-2">
+                                {#each guides as guide (guide.url)}
+                                    <li>
+                                        <a
+                                            href={guide.url}
+                                            class="flex h-full flex-col rounded-xl px-3 py-2.5 text-sm transition-colors hover:bg-accent"
+                                        >
+                                            <span class="font-medium">
+                                                {guide.text}
+                                            </span>
+                                            <span
+                                                class="text-muted-foreground"
+                                            >
+                                                {guide.detail}
+                                            </span>
+                                        </a>
+                                    </li>
+                                {/each}
+                            </ul>
+                        </div>
+                    </div>
+                {/if}
+            </li>
+            {#each links as link (link.url)}
+                <li>
+                    <a href={link.url} class={navLink}>{link.text}</a>
+                </li>
+            {/each}
+        </ul>
+        <div class="ms-auto flex items-center gap-1">
+            <div class="contents max-md:hidden">
+                {@render searchButton()}
+                {@render themeButton()}
+                <a
+                    href={github}
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    aria-label="GitHub"
+                    class={iconButton}
                 >
-                    {@render github()}
-                    {@render themeSwitch()}
-                </div>
+                    <Github weight="fill" aria-hidden="true" />
+                </a>
             </div>
-        {/if}
+            <a
+                href={quickstart}
+                class={[primary, "ms-2 h-9 px-4 text-sm"]}
+            >
+                Get started
+            </a>
+            <button
+                type="button"
+                aria-label="Open menu"
+                aria-haspopup="dialog"
+                class={[iconButton, "-me-2 md:hidden"]}
+                onclick={() => menu?.showModal()}
+            >
+                <Menu weight="bold" aria-hidden="true" />
+            </button>
+        </div>
     </nav>
 </header>
+
+<!-- The phone menu, over the whole page. -->
+<dialog
+    bind:this={menu}
+    aria-label="Menu"
+    class="isolate m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden bg-background text-foreground open:flex"
+>
+    <dither-field pattern="menu"></dither-field>
+    <div class="flex h-16 shrink-0 items-center justify-between px-6">
+        {@render brand()}
+        <button
+            type="button"
+            aria-label="Close menu"
+            class={[iconButton, "-me-2"]}
+            onclick={() => menu?.close()}
+        >
+            <Close weight="bold" aria-hidden="true" />
+        </button>
+    </div>
+    <ul class="flex-1 overflow-y-auto px-6 py-4">
+        {#each [{ text: "Docs", url: docsRoute }, ...links, { text: "GitHub", url: github }] as link (link.url)}
+            <li>
+                <a
+                    href={link.url}
+                    class="block py-2 text-3xl font-semibold tracking-tight"
+                >
+                    {link.text}
+                </a>
+            </li>
+        {/each}
+    </ul>
+    <div
+        class="flex shrink-0 gap-2 p-6 [&>button]:size-12 [&>button]:border [&>button]:bg-background [&>button]:hover:bg-background"
+    >
+        <a href={quickstart} class={[primary, "h-12 flex-1"]}>
+            Get started
+        </a>
+        {@render searchButton()}
+        {@render themeButton()}
+    </div>
+</dialog>
 
 {#if searchUsed}
     {#await loadSearch() then { default: LandingSearch }}

@@ -11,7 +11,25 @@ const digits = new Path2D(
 
 const context = document.createElement("canvas").getContext("2d");
 
-const patterns = new Map<string, [columns: number, rows: number, brightness: Brightness]>([
+type Pattern = [columns: number, rows: number, brightness: Brightness, tones?: number[]];
+
+/** Rises from the bottom, higher towards the sides. */
+function rise(columns: number): Pattern {
+    return [
+        columns,
+        30,
+        (x, y) => {
+            const side = clamp(Math.abs(x - (columns - 1) / 2) / (columns * 0.28));
+
+            return (
+                (y / 30) ** 1.7 * (0.5 + 0.65 * side ** 1.5) +
+                0.34 * noise(x / 10, y / 7) * clamp(y / 8)
+            );
+        },
+    ];
+}
+
+const patterns = new Map<string, Pattern>([
     // Behind the hero dashboard: brightest beside it (35 squares from the middle), gone below the
     // copy above it, before the next section and at the sides.
     [
@@ -33,22 +51,12 @@ const patterns = new Map<string, [columns: number, rows: number, brightness: Bri
             },
         ],
     ],
-    // The end of the page: rises from the bottom, higher towards the sides.
-    [
-        "rise",
-        [
-            160,
-            30,
-            (x, y) => {
-                const side = clamp(Math.abs(x - 79.5) / 45);
-
-                return (
-                    (y / 30) ** 1.7 * (0.5 + 0.65 * side ** 1.5) +
-                    0.34 * noise(x / 10, y / 7) * clamp(y / 8)
-                );
-            },
-        ],
-    ],
+    // The end of the page.
+    ["rise", rise(160)],
+    // Behind the phone menu.
+    ["menu", rise(40)],
+    // The header's bottom edge, in the page's color: solid squares, so the page shows between them.
+    ["edge", [160, 4, (x, y) => 0.86 - y * 0.24 + 0.25 * noise(x / 7, 1), [0, 1]]],
     // The 404 page's number.
     [
         "404",
