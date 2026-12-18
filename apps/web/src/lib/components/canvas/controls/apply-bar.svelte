@@ -274,7 +274,10 @@
 
 <!-- Railway's staged-changes bar: what is saved but not live yet, and one button to ship it.
      It lives in the page header, so the resource panel never covers it. -->
-<div class="flex items-center gap-2 text-sm" role="status">
+<div
+    class="flex items-center gap-2 text-sm @max-xl:justify-between"
+    role="status"
+>
     <!-- The count opens the details: what is live next to what Deploy ships. -->
     <Button
         size="sm"

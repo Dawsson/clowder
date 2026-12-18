@@ -271,7 +271,7 @@
                 {#if projectView}
                     <ProjectSwitcher />
                     <span
-                        class="text-muted-foreground"
+                        class="text-muted-foreground select-none"
                         aria-hidden="true"
                     >
                         /
@@ -284,7 +284,11 @@
             {#if headerActions.content || projectView}
                 <!-- Grows to the full width once it wraps onto its own row. -->
                 <div
-                    class="flex max-w-full shrink-0 grow flex-wrap items-center justify-end gap-2"
+                    class={[
+                        "flex max-w-full shrink-0 grow flex-wrap items-center justify-end gap-2",
+                        // Narrow canvas headers lay the actions out themselves, so staged changes get their own row.
+                        projectView && "@max-xl:contents",
+                    ]}
                 >
                     {@render headerActions.content?.()}
                     {#if projectView}
