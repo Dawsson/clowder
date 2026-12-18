@@ -1,30 +1,16 @@
 import type { DocsLayoutProps } from "fumadocs-ui/layouts/docs";
 import type { BaseLayoutProps } from "fumadocs-ui/layouts/shared";
 import { AccentSwitcher } from "@/components/accent-switcher";
-import { ClowderLogo } from "@/components/clowder-logo";
 import { GithubRepo } from "@/components/github-repo";
 import type { RepoStats } from "./shared";
-import { appName, gitConfig } from "./shared";
+import { docsRoute } from "./shared";
 
-export function baseOptions(): BaseLayoutProps {
-    return {
-        nav: {
-            title: (
-                <>
-                    <ClowderLogo className="size-6 text-fd-primary" />
-                    {appName}
-                </>
-            ),
-        },
-        githubUrl: `https://github.com/${gitConfig.user}/${gitConfig.repo}`,
-    };
-}
-
-/** The docs show the repo with its stars and forks instead of a bare GitHub icon. */
+/** The site's header has the logo, search and theme switch, so the docs leave them out. */
 export function docsOptions(repoStats: RepoStats | null): BaseLayoutProps {
     return {
-        ...baseOptions(),
-        githubUrl: undefined,
+        nav: { title: "Docs", url: docsRoute },
+        searchToggle: { enabled: false },
+        themeSwitch: { enabled: false },
         links: [
             {
                 type: "custom",

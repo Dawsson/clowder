@@ -16,7 +16,7 @@
         gitConfig,
     } from "@/lib/shared";
 
-    // The landing page's header. Its bottom edge dissolves into the page in squares once you scroll.
+    // The header of every page. Outside the docs its bottom edge dissolves into the page in squares once you scroll.
 
     const github = `https://github.com/${gitConfig.user}/${gitConfig.repo}`;
 
@@ -80,7 +80,7 @@
         class: "bg-background hover:bg-background sm:size-11 dark:bg-background dark:hover:bg-background",
     });
 
-    const loadSearch = () => import("./landing-search.svelte");
+    const loadSearch = () => import("./site-search.svelte");
 
     let scrollY = $state(0);
 
@@ -99,7 +99,7 @@
         searchOpen = true;
     }
 
-    /** Saved where the docs' theme switch (next-themes) keeps it; Layout.astro applies it on load. */
+    /** Saved where the docs' theme provider (next-themes) keeps it; Layout.astro applies it on load. */
     function toggleTheme() {
         const root = document.documentElement;
 
@@ -111,6 +111,13 @@
         root.classList.add(theme);
         root.style.colorScheme = theme;
         localStorage.setItem("theme", theme);
+        // next-themes only hears of changes from other tabs, and the docs' React side follows it.
+        dispatchEvent(
+            new StorageEvent("storage", {
+                key: "theme",
+                newValue: theme,
+            }),
+        );
     }
 </script>
 
@@ -184,7 +191,7 @@
     </button>
 {/snippet}
 
-<header class="sticky top-0 z-40 bg-background">
+<header id="site-header" class="sticky top-0 z-40 bg-background">
     <dither-field
         pattern="edge"
         class={[
@@ -363,7 +370,7 @@
 </dialog>
 
 {#if searchUsed}
-    {#await loadSearch() then { default: LandingSearch }}
-        <LandingSearch bind:open={searchOpen} />
+    {#await loadSearch() then { default: SiteSearch }}
+        <SiteSearch bind:open={searchOpen} />
     {/await}
 {/if}

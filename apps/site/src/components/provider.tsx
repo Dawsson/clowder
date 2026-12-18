@@ -1,7 +1,6 @@
 import { navigate } from "astro:transitions/client";
 import type { ReactNode } from "react";
 import { RootProvider } from "fumadocs-ui/provider/astro";
-import SearchDialog from "@/components/search";
 
 export interface ProviderProps {
     /** `Astro.url.pathname` */
@@ -17,7 +16,8 @@ export function Provider({ pathname, params, children }: ProviderProps) {
             pathname={pathname}
             params={params}
             navigate={navigate}
-            search={{ SearchDialog }}
+            // The site's header has the search (site-search.svelte).
+            search={{ enabled: false }}
             theme={{ defaultTheme: "dark" }}
         >
             {children}

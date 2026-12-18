@@ -9,7 +9,7 @@ import PlugsConnected from 'phosphor-svelte/lib/PlugsConnectedIcon';
 import { Button } from '$lib/components/ui/button';
 import Layout from '@/layouts/Layout.astro';
 import '@/styles/landing.css';
-import LandingHeader from '@/components/landing-header.svelte';
+import SiteHeader from '@/components/site-header.svelte';
 import AlchemyIcon from '@/components/alchemy-icon.astro';
 import KubernetesIcon from '@/components/kubernetes-icon.astro';
 import SiteFooter from '@/components/site-footer.astro';
@@ -44,7 +44,7 @@ const steps = [
   description="A self-hosted PaaS built on Uncloud. Deploy Compose services, databases, S3 buckets and more from one dashboard."
   image="/og/image.webp"
 >
-  <LandingHeader client:load />
+  <SiteHeader client:load />
   <div class="overflow-x-clip">
   <main class="mx-auto flex w-full max-w-6xl flex-col px-6">
     <section class="pt-16 pb-20 lg:pt-24">
