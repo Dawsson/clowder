@@ -10,6 +10,7 @@
         SidebarHeader,
         SidebarMenu,
         SidebarMenuItem,
+        SidebarRail,
         SidebarSeparator,
     } from "$lib/components/ui/sidebar";
     import { useSidebar } from "$lib/components/ui/sidebar/context.svelte";
@@ -79,4 +80,5 @@
             <SidebarMenuItem><UserMenu {user} /></SidebarMenuItem>
         </SidebarMenu>
     </SidebarFooter>
+    <SidebarRail />
 </Sidebar>

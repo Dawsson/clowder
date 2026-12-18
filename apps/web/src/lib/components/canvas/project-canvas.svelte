@@ -91,6 +91,7 @@
     import CanvasConfigPanel from "./panel/canvas-config-panel.svelte";
     import CanvasPanel from "./panel/canvas-panel.svelte";
     import CanvasVolumePanel from "./panel/canvas-volume-panel.svelte";
+    import PanelResizeHandle from "./panel/panel-resize-handle.svelte";
     import { PanelSize } from "./panel/panel-size.svelte";
 
     let {
@@ -655,7 +656,10 @@
             null,
     );
 
-    const panel = new PanelSize(() => select(null));
+    const panel = new PanelSize(
+        () => selectedResource !== undefined,
+        () => select(null),
+    );
 
     function contains(frame: Rect, point: { x: number; y: number }) {
         return (
@@ -1093,6 +1097,14 @@
         )
             return;
 
+        // Mid-drag, Escape only puts the panel's edge back.
+        if (event.key === "Escape" && panel.held) {
+            event.preventDefault();
+            panel.cancel();
+
+            return;
+        }
+
         const typing =
             event.target instanceof HTMLElement &&
             event.target.closest(
@@ -1134,6 +1146,7 @@
     class="project-canvas relative size-full"
     bind:this={panel.canvasElement}
     bind:clientWidth={panel.canvasWidth}
+    style:--panel-shift="{panel.width - panel.edge}px"
 >
     <!-- Phones get a plain list; the width is unknown until mounted, so the first render is the canvas. -->
     {#if panel.canvasWidth > 0 && panel.narrow}
@@ -1300,7 +1313,7 @@
     <div
         class="pointer-events-none absolute inset-y-0 left-0 z-30"
         class:hidden={panel.narrow && selectedResource}
-        style:right="{selectedResource ? panel.width : 0}px"
+        style:right="{selectedResource ? panel.edge : 0}px"
     >
         {#if moveNotice}
             <div
@@ -1395,28 +1408,7 @@
     {/if}
 
     {#if selectedResource && !panel.narrow}
-        <!-- Like the sidebar rail: drag the panel's left edge to resize it, to the far left to fill the canvas, past the minimum to close it. -->
-        <!-- Centred on the edge so the pill sits on the border instead of inside the panel's frame. -->
-        <div
-            class={[
-                "group absolute bottom-0 z-30 w-3 cursor-col-resize touch-none transition-[top] duration-300",
-                panel.full ? "top-0" : "top-6",
-            ]}
-            style:right="{Math.min(panel.width, panel.canvasWidth) -
-                6}px"
-            aria-hidden="true"
-            onpointerdown={panel.startResize}
-            onpointermove={panel.resize}
-            onpointerup={panel.endResize}
-            onlostpointercapture={panel.endResize}
-        >
-            <div
-                class={[
-                    "absolute top-1/2 left-1/2 h-12 w-1 -translate-1/2 rounded-full bg-border transition-[height,background-color] group-hover:h-16 group-hover:bg-muted-foreground",
-                    panel.resizing && "h-16 bg-muted-foreground",
-                ]}
-            ></div>
-        </div>
+        <PanelResizeHandle {panel} />
     {/if}
 </div>
 

@@ -24,7 +24,7 @@
         onclick={() => void open.set(true)}
     >
         <Search aria-hidden="true" />
-        <span class="truncate group-data-[collapsible=icon]:hidden">
+        <span class="group-data-[collapsible=icon]:hidden">
             Search
         </span>
         <KbdGroup

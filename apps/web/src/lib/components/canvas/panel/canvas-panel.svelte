@@ -273,7 +273,7 @@
 <!-- Railway's panel: flush right and bottom, 24px below the canvas top, only the top-left corner rounded. -->
 <aside
     class={[
-        "absolute bottom-0 z-10 flex flex-col overflow-hidden border-border bg-background shadow-md/10 transition-[top] duration-300",
+        "absolute bottom-0 z-10 flex translate-x-(--panel-shift) flex-col overflow-hidden border-border bg-background shadow-md/10 transition-[top] duration-300",
         full
             ? stacked
                 ? "top-6"
@@ -466,7 +466,7 @@
     <!-- Sits higher and 24px narrower than the resource panel, which drops down behind it so its left and top edges stay visible, like Railway. -->
     <aside
         class={[
-            "absolute bottom-0 z-20 flex flex-col overflow-hidden border-border bg-card shadow-xl/15 transition-[top] duration-300",
+            "absolute bottom-0 z-20 flex translate-x-(--panel-shift) flex-col overflow-hidden border-border bg-card shadow-xl/15 transition-[top] duration-300",
             full ? "top-0" : "top-6",
             edge,
             // The resource panel is a frame whose surround marks its edge; this card needs a border.

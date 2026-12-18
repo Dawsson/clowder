@@ -24,7 +24,8 @@ export function readPanelWidth(): PanelWidth | undefined {
     return width > 0 ? width : undefined;
 }
 
-export function savePanelWidth(width: PanelWidth) {
-    const value = width === "full" ? width : Math.round(width);
-    document.cookie = `canvas_panel_width=${value}; path=/; max-age=31536000; samesite=lax`;
+/** Remembers the width, or forgets it when there is none. */
+export function savePanelWidth(width: PanelWidth | undefined) {
+    const maxAge = width === undefined ? 0 : 31536000;
+    document.cookie = `canvas_panel_width=${width ?? ""}; path=/; max-age=${maxAge}; samesite=lax`;
 }

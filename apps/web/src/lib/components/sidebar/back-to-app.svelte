@@ -31,14 +31,10 @@
                         class="size-8 shrink-0 rounded-lg text-primary"
                     />
                     <span
-                        class="grid min-w-0 flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden"
+                        class="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden"
                     >
-                        <span class="truncate font-semibold">
-                            Back to app
-                        </span>
-                        <span class="truncate text-xs">
-                            {subtitle}
-                        </span>
+                        <span class="font-semibold">Back to app</span>
+                        <span class="text-xs">{subtitle}</span>
                     </span>
                 </a>
             {/snippet}

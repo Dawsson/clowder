@@ -18,6 +18,8 @@ const capture = process.env.HERO_CAPTURE === "1";
 
 export default defineConfig({
     site: "https://clowder.run",
+    // The capture script saves only linked stylesheets, and Astro inlines small ones by default.
+    build: { inlineStylesheets: capture ? "never" : "auto" },
     integrations: [
         // The landing page's feature cards render the web app's own Svelte components (apps/web/src/lib).
         svelte(),

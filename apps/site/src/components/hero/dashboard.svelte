@@ -66,14 +66,18 @@
 
 <style>
     /* The shell sizes itself to the viewport; here the viewport is the frame. */
-    .hero-dashboard :global(.rsb-shell),
-    .hero-dashboard :global(.h-dvh) {
+    .hero-dashboard {
+        contain: layout;
+    }
+
+    .hero-dashboard :global(.h-dvh),
+    .hero-dashboard :global([data-slot="sidebar-container"]) {
         height: 100%;
         min-height: 0;
     }
 
     /* Nothing to resize in a dashboard the story drives. */
-    .hero-dashboard :global(.rsb-handle) {
+    .hero-dashboard :global([role="separator"][tabindex]) {
         display: none;
     }
 
