@@ -7,11 +7,6 @@
         Alert,
         AlertDescription,
     } from "$lib/components/ui/alert";
-    import {
-        Avatar,
-        AvatarFallback,
-        AvatarImage,
-    } from "$lib/components/ui/avatar";
     import { Button } from "$lib/components/ui/button";
     import {
         Select,
@@ -23,9 +18,6 @@
     import { Skeleton } from "$lib/components/ui/skeleton";
     import { ago } from "$lib/format";
     import {
-        changedTargets,
-        describeTargets,
-        groupActivity,
         resourceColor,
         type ActivityEvent,
     } from "$lib/projects/activity";
@@ -172,12 +164,27 @@
         })),
     ]);
 
-    const items = $derived(
-        groupActivity(
-            activity.data?.pages.flatMap(({ events }) => events) ??
-                [],
-        ),
+    const events = $derived(
+        activity.data?.pages.flatMap((page) => page.events) ?? [],
     );
+
+    /** Loads the next page shortly before the button scrolls into view. */
+    function loadOnScroll(node: HTMLElement) {
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (
+                    entry?.isIntersecting &&
+                    !activity.isFetchingNextPage
+                )
+                    void activity.fetchNextPage();
+            },
+            { root: node.parentElement, rootMargin: "400px" },
+        );
+
+        observer.observe(node);
+
+        return () => observer.disconnect();
+    }
 
     /** The resource's card on the canvas. A floating panel would cover it, so only a docked one stays open. */
     function openHref(id: string) {
@@ -340,7 +347,7 @@
                     </div>
                 </div>
             </Skeleton>
-        {:else if activity.isSuccess && items.length === 0}
+        {:else if activity.isSuccess && events.length === 0}
             <p
                 class="py-12 text-center text-sm text-muted-foreground"
             >
@@ -350,152 +357,67 @@
             </p>
         {:else}
             <ul class="space-y-1">
-                {#each items as item (item.type === "event" ? item.event.id : `changes-${item.events.at(-1)?.id}`)}
-                    {#if item.type === "changes"}
-                        {@const newest = item.events[0]!}
-                        <li
-                            class="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-4 rounded-lg border bg-card px-2 py-4"
-                        >
-                            <GitCommit
-                                class="size-5 text-muted-foreground"
-                                aria-hidden="true"
-                            />
-                            <div class="min-w-0 space-y-2">
-                                <p class="text-sm">
-                                    <span class="font-semibold">
-                                        {item.events.length} changes
-                                    </span>
-                                    across {describeTargets(
-                                        item.events,
-                                    )}
-                                </p>
-                                <div
-                                    class="flex flex-wrap items-center gap-1.5"
+                {#each events as event (event.id)}
+                    {@const shown = look(event)}
+                    {@const Icon = shown.icon}
+                    <li
+                        class="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-4 px-2 py-4"
+                    >
+                        <Icon
+                            class={[
+                                "size-5",
+                                shown.tone,
+                                event.status === "running" &&
+                                    "animate-spin motion-reduce:animate-none",
+                            ]}
+                            aria-hidden="true"
+                        />
+                        <div class="min-w-0 space-y-1">
+                            {#if event.target.open && event.target.id}
+                                <a
+                                    href={openHref(event.target.id)}
+                                    class="flex w-fit max-w-full items-center gap-2 text-sm font-semibold hover:underline"
                                 >
-                                    {#each changedTargets(item.events) as target (target.id)}
-                                        {#if target.open}
-                                            <a
-                                                href={openHref(
-                                                    target.id ?? "",
-                                                )}
-                                                class="block"
-                                                title={target.name}
-                                                aria-label={`Open ${target.name}`}
-                                            >
-                                                {@render dot(
-                                                    target.id ?? "",
-                                                )}
-                                            </a>
-                                        {:else}
-                                            <!-- Environments, groups and removed resources have no card to open. -->
-                                            <span
-                                                class="max-w-full truncate text-xs text-muted-foreground"
-                                            >
-                                                {target.name}
-                                            </span>
-                                        {/if}
-                                    {/each}
-                                </div>
-                                <p
-                                    class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
-                                >
-                                    <Avatar class="size-4">
-                                        {#if newest.actor?.image}
-                                            <AvatarImage
-                                                src={newest.actor
-                                                    .image}
-                                                alt=""
-                                            />
-                                        {/if}
-                                        <AvatarFallback
-                                            class="text-[0.5rem]"
-                                        >
-                                            {(
-                                                newest.actor?.name ??
-                                                "A"
-                                            )
-                                                .slice(0, 1)
-                                                .toUpperCase()}
-                                        </AvatarFallback>
-                                    </Avatar>
+                                    {@render dot(event.target.id)}
                                     <span class="truncate">
-                                        {@render actorName(newest)}
-                                    </span>
-                                    &middot;
-                                    <span class="shrink-0">
-                                        {@render when(newest)}
-                                    </span>
-                                </p>
-                            </div>
-                        </li>
-                    {:else}
-                        {@const event = item.event}
-                        {@const shown = look(event)}
-                        {@const Icon = shown.icon}
-                        <li
-                            class="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-4 px-2 py-4"
-                        >
-                            <Icon
-                                class={[
-                                    "size-5",
-                                    shown.tone,
-                                    event.status === "running" &&
-                                        "animate-spin motion-reduce:animate-none",
-                                ]}
-                                aria-hidden="true"
-                            />
-                            <div class="min-w-0 space-y-1">
-                                {#if event.target.open && event.target.id}
-                                    <a
-                                        href={openHref(
-                                            event.target.id,
-                                        )}
-                                        class="flex w-fit max-w-full items-center gap-2 text-sm font-semibold hover:underline"
-                                    >
-                                        {@render dot(event.target.id)}
-                                        <span class="truncate">
-                                            {event.target.name}
-                                        </span>
-                                    </a>
-                                {:else}
-                                    <p
-                                        class="truncate text-sm font-semibold"
-                                    >
                                         {event.target.name}
-                                    </p>
+                                    </span>
+                                </a>
+                            {:else}
+                                <p
+                                    class="truncate text-sm font-semibold"
+                                >
+                                    {event.target.name}
+                                </p>
+                            {/if}
+                            <p class={["text-sm", shown.textTone]}>
+                                {shown.label}
+                            </p>
+                            <p
+                                class="truncate text-xs text-muted-foreground"
+                            >
+                                {#if event.actor}
+                                    {@render actorName(event)}
+                                    &middot;
                                 {/if}
-                                <p
-                                    class={[
-                                        "text-sm",
-                                        shown.textTone,
-                                    ]}
-                                >
-                                    {shown.label}
-                                </p>
-                                <p
-                                    class="truncate text-xs text-muted-foreground"
-                                >
-                                    {#if event.actor}
-                                        {@render actorName(event)}
-                                        &middot;
-                                    {/if}
-                                    {@render when(event)}
-                                </p>
-                            </div>
-                        </li>
-                    {/if}
+                                {@render when(event)}
+                            </p>
+                        </div>
+                    </li>
                 {/each}
             </ul>
             {#if activity.hasNextPage}
-                <Button
-                    variant="outline"
-                    size="sm"
-                    class="mt-3 w-full"
-                    loading={activity.isFetchingNextPage}
-                    onclick={() => activity.fetchNextPage()}
-                >
-                    Load older
-                </Button>
+                <div class="mt-3" {@attach loadOnScroll}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        class="w-full"
+                        loading={activity.isFetchingNextPage}
+                        onclick={() => activity.fetchNextPage()}
+                    >
+                        Load older
+                    </Button>
+                </div>
             {/if}
         {/if}
     </div>
