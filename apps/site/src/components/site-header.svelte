@@ -3,6 +3,7 @@
     import Close from "phosphor-svelte/lib/XIcon";
     import Github from "phosphor-svelte/lib/GithubLogoIcon";
     import Menu from "phosphor-svelte/lib/ListIcon";
+    import ArrowUpRight from "phosphor-svelte/lib/ArrowUpRightIcon";
     import Search from "phosphor-svelte/lib/MagnifyingGlassIcon";
     import Moon from "phosphor-svelte/lib/MoonIcon";
     import Sun from "phosphor-svelte/lib/SunIcon";
@@ -79,6 +80,13 @@
         size: "icon-xl",
         class: "bg-background hover:bg-background sm:size-11 dark:bg-background dark:hover:bg-background",
     });
+
+    const isExternal = (url: string) => url.startsWith("https://");
+
+    const newTab = (url: string) =>
+        isExternal(url)
+            ? { target: "_blank", rel: "noreferrer noopener" }
+            : {};
 
     const loadSearch = () => import("./site-search.svelte");
 
@@ -158,6 +166,17 @@
         <ClowderLogo class="size-6 text-primary" />
         {appName}
     </a>
+{/snippet}
+
+{#snippet externalIcon(url: string, className: string)}
+    {#if isExternal(url)}
+        <ArrowUpRight
+            weight="bold"
+            class={className}
+            aria-hidden="true"
+        />
+        <span class="sr-only">(opens in a new tab)</span>
+    {/if}
 {/snippet}
 
 {#snippet searchButton(className: string)}
@@ -287,7 +306,14 @@
             </li>
             {#each links as link (link.url)}
                 <li>
-                    <a href={link.url} class={navLink}>{link.text}</a>
+                    <a
+                        href={link.url}
+                        class={navLink}
+                        {...newTab(link.url)}
+                    >
+                        {link.text}
+                        {@render externalIcon(link.url, "size-3")}
+                    </a>
                 </li>
             {/each}
         </ul>
@@ -347,9 +373,11 @@
             <li>
                 <a
                     href={link.url}
-                    class="block py-2 text-3xl font-semibold tracking-tight"
+                    class="flex items-center gap-2 py-2 text-3xl font-semibold tracking-tight"
+                    {...newTab(link.url)}
                 >
                     {link.text}
+                    {@render externalIcon(link.url, "size-5")}
                 </a>
             </li>
         {/each}
