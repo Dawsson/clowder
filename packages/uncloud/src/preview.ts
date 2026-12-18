@@ -23,6 +23,8 @@ export function previewCompose(compose: string) {
 
     if (!isMap(services)) return compose;
 
+    // Every hostname's first part, less the resource's prefix: a service's first port has its name.
+    const taken = new Set(services.items.map(({ key }) => String(key)));
     let changed = false;
 
     for (const { key, value: service } of services.items) {
@@ -46,9 +48,17 @@ export function previewCompose(compose: string) {
 
         // Named in full rather than left to Uncloud, so `<SERVICE>_PUBLIC_DOMAIN` has a value and
         // ports after the first don't share its hostname.
-        const entries = [...published].map(
-            (port, index) => `${name}${index ? `-p${index + 1}` : ""}.\${CLOWDER_DOMAIN}:${port}`,
-        );
+        const entries = [...published].map((port, index) => {
+            let number = index + 1;
+
+            while (index && taken.has(`${String(key.value)}-p${number}`)) number++;
+
+            const suffix = index ? `-p${number}` : "";
+
+            taken.add(`${String(key.value)}${suffix}`);
+
+            return `${name}${suffix}.\${CLOWDER_DOMAIN}:${port}`;
+        });
 
         service.set("x-ports", doc.createNode(entries));
         changed = true;

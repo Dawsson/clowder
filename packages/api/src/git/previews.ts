@@ -304,8 +304,9 @@ async function createPreview(
             source.environmentId,
         );
 
-        // A copy whose pinned volume names were dropped loses its Git source, which protects the
-        // original's file from commits; its builds and config files still need one here.
+        // A copy whose pinned volume names were dropped loses its Git source, which its builds and
+        // config files need here. It gets the file as written along with it, so a deploy has
+        // nothing to commit to the original's branch; `previewCompose` drops the names.
         const parents = await tx
             .select()
             .from(resources)
@@ -321,6 +322,7 @@ async function createPreview(
             await tx
                 .update(resources)
                 .set({
+                    draftSpec: parent.draftSpec ?? parent.spec,
                     gitConnectionId: parent.gitConnectionId,
                     gitSource: gitSource && { ...gitSource, autoDeploy: false },
                     draftConfigFiles: parent.draftConfigFiles,

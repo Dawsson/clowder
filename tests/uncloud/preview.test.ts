@@ -86,6 +86,23 @@ volumes:
         });
     });
 
+    it("never gives a port the hostname of another service", () => {
+        const { services } = parse(
+            previewCompose(
+                "services:\n  web: { x-ports: [a.com:80/https, b.com:81/https, c.com:82/https] }\n  web-p2: { x-ports: [d.com:80/https] }\n",
+            ),
+        );
+
+        expect(services.web["x-ports"]).toEqual([
+            "${WEB_SERVICE_NAME}.${CLOWDER_DOMAIN}:80/https",
+            "${WEB_SERVICE_NAME}-p3.${CLOWDER_DOMAIN}:81/https",
+            "${WEB_SERVICE_NAME}-p4.${CLOWDER_DOMAIN}:82/https",
+        ]);
+        expect(services["web-p2"]["x-ports"]).toEqual([
+            "${WEB_P2_SERVICE_NAME}.${CLOWDER_DOMAIN}:80/https",
+        ]);
+    });
+
     it("keeps ports written as any Variable expression", () => {
         for (const port of ["$PORT", "${PORT:?}", "${PORT:?set it}", "${PORT:-${OTHER:-80}}"])
             expect(

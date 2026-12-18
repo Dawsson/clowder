@@ -246,7 +246,7 @@ describe("pull request previews (PostgreSQL)", () => {
         ]);
     });
 
-    it("keeps the repository of a copy whose pinned volume it had to rename", async () => {
+    it("keeps the repository and file of a copy that pins a volume", async () => {
         const [web] = await db.select().from(resources).where(eq(resources.id, webId));
 
         await db.insert(resources).values({
@@ -274,8 +274,9 @@ describe("pull request previews (PostgreSQL)", () => {
 
         const other = copies.find((copy) => copy.name === "other");
 
-        expect(other?.draftSpec).not.toContain("production-d");
+        // As written, so deploying it has no change to commit to the original's branch.
         expect(other).toMatchObject({
+            draftSpec: expect.stringContaining("production-d"),
             gitConnectionId: connectionId,
             gitSource: { repositoryUrl: "https://github.com/acme/other.git", autoDeploy: false },
         });
