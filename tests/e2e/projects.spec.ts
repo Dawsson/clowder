@@ -416,9 +416,7 @@ test.describe("as a member", () => {
     });
 });
 
-test("the Activity panel shows deployments and groups changes beside the canvas", async ({
-    page,
-}) => {
+test("the Activity panel lists deployments and changes beside the canvas", async ({ page }) => {
     const { id: projectId, clusterId } = await project(page);
 
     const create = async (name: string) => {
@@ -457,11 +455,11 @@ test("the Activity panel shows deployments and groups changes beside the canvas"
 
     const panel = page.getByRole("complementary", { name: "Activity" });
     const entries = panel.getByRole("listitem");
-    await expect(panel).toContainText("2 changes across 2 resources");
+    await expect(panel.getByText("Updated resource", { exact: true })).toHaveCount(2);
     await expect(panel).toContainText("Created resource");
     await expect(panel).toContainText("Deployment successful");
     await expect(panel).toContainText("Deployment failed");
-    await expect(entries).toHaveCount(6);
+    await expect(entries).toHaveCount(7);
 
     await panel.getByRole("combobox", { name: "Filter by activity" }).click();
     await page.getByRole("option", { name: "Deployments" }).click();
@@ -475,12 +473,25 @@ test("the Activity panel shows deployments and groups changes beside the canvas"
     await panel.getByRole("button", { name: "Close activity" }).click();
     await expect(panel).toHaveCount(0);
 
+    await sql(
+        `INSERT INTO deployments (id, job_id, cluster_id, resource_id, name, status, created_at, updated_at, finished_at)
+         SELECT gen_random_uuid(), gen_random_uuid()::text, $1::uuid, $2::uuid, 'DeployResource', 'ready', at, at, at
+         FROM (SELECT now() - interval '3 days' - n * interval '1 minute' AS at FROM generate_series(1, 40) AS n) AS past`,
+        [clusterId, api.id],
+    );
+
     // Without the room it floats, so the canvas keeps its graph, and opening a resource closes it.
     await page.setViewportSize({ width: 1280, height: 720 });
     await page.goto(`/projects/${projectId}/canvas?activity=true`);
     await expect(entries.first()).toBeVisible();
     await expect(page.locator(".svelte-flow")).toBeVisible();
-    await panel.getByRole("link", { name: "worker", exact: true }).click();
+
+    // Scrolling down loads the older ones.
+    await expect(entries).toHaveCount(30);
+    await entries.last().scrollIntoViewIfNeeded();
+    await expect(entries).toHaveCount(47);
+
+    await panel.getByRole("link", { name: "worker", exact: true }).first().click();
     await expect(page.getByRole("complementary", { name: "worker details" })).toBeVisible();
     await expect(panel).toHaveCount(0);
 
