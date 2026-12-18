@@ -23,6 +23,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { parseEnv } from "node:util";
 import * as v from "valibot";
 import YAML from "yaml";
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { cancellableStream } from "../../stream";
 
@@ -171,6 +172,7 @@ export const deploymentsRouter = {
         }),
 
     cancelDeployment: organizationProcedure
+        .meta(audit("deployment.cancel", "deployment"))
         .input(v.object({ deploymentId: v.pipe(v.string(), v.uuid()) }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const deployment = await getDeploymentWithLogs(db, input.deploymentId);
@@ -223,6 +225,7 @@ export const deploymentsRouter = {
         }),
 
     deleteDeployment: organizationProcedure
+        .meta(audit("deployment.delete", "deployment"))
         .input(v.object({ deploymentId: v.pipe(v.string(), v.uuid()) }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [deployment] = await db

@@ -14,6 +14,7 @@ import {
 } from "@clowder/kubernetes/databases";
 import { environmentNamespace } from "@clowder/kubernetes/manifests";
 import { manifestServices } from "@clowder/kubernetes/services";
+import { audit } from "../../audit";
 import {
     clusterMiddleware,
     organizationProcedure,
@@ -194,6 +195,7 @@ async function kubernetesConnection(
 export const resourceConnectionRouter = {
     /** Opens a PostgreSQL database to clients outside the cluster in its draft. */
     enableExternalConnection: organizationProcedure
+        .meta(audit("resource.expose", "resource"))
         .input(connectionInput)
         .use(resourceMiddleware)
         .use(clusterMiddleware)

@@ -16,6 +16,8 @@ import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 import { referencedResourceIds } from "@clowder/workflows/references";
+import { activityRouter } from "./activity";
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { resourceEnv } from "@clowder/uncloud/compose";
 import { composeServices, templateMatcher } from "../../project-graph";
@@ -189,6 +191,8 @@ export const projectsRouter = {
                   }
                 : { ...project, canvasLayout, clusterName, isInternal: false };
         }),
+
+    ...activityRouter,
 
     setFavorite: organizationProcedure
         .input(v.object({ projectId: v.pipe(v.string(), v.uuid()), favorite: v.boolean() }))
@@ -376,6 +380,7 @@ export const projectsRouter = {
     ),
 
     createProject: organizationProcedure
+        .meta(audit("project.create", "project"))
         .input(
             v.object({
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
@@ -432,6 +437,7 @@ export const projectsRouter = {
         }),
 
     updateProject: organizationProcedure
+        .meta(audit("project.update", "project", ["name"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -512,6 +518,7 @@ export const projectsRouter = {
     // through their own flow, so their provider keys are revoked. Volume cards refuse it, unless
     // `deleteVolumes` deletes them and their data too, once the services that used them are gone.
     deleteProject: organizationProcedure
+        .meta(audit("project.delete", "project", ["deleteVolumes"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),

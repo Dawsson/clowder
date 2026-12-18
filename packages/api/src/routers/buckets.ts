@@ -17,6 +17,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { organizationProcedure } from "..";
 import { environmentIdInput, projectEnvironment } from "../environments";
 
@@ -100,6 +101,7 @@ async function request(
 
 export const bucketsRouter = {
     create: organizationProcedure
+        .meta(audit("bucket.create", "bucket"))
         .input(
             v.object({
                 projectId: id,
@@ -215,6 +217,7 @@ export const bucketsRouter = {
         }),
     // Separate from `get` so secrets are only fetched when someone asks to see them.
     credentials: organizationProcedure
+        .meta(audit("bucket.reveal_credentials", "bucket"))
         .input(v.object(resourceInput))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const row = await getBucket(db, organizationId, input.projectId, input.resourceId);
@@ -223,6 +226,7 @@ export const bucketsRouter = {
         }),
     // The provider is updated first, so a failed save never claims a limit it does not enforce.
     setQuota: organizationProcedure
+        .meta(audit("bucket.set_quota", "bucket", ["quota"]))
         .input(
             v.object({
                 ...resourceInput,
@@ -252,6 +256,7 @@ export const bucketsRouter = {
             return { quota: input.quota };
         }),
     retry: organizationProcedure
+        .meta(audit("bucket.retry", "bucket"))
         .input(v.object(resourceInput))
         .handler(async ({ context: { db, organizationId }, input }) =>
             request(
@@ -262,6 +267,7 @@ export const bucketsRouter = {
             ),
         ),
     remove: organizationProcedure
+        .meta(audit("bucket.delete", "bucket"))
         .input(v.object(resourceInput))
         .handler(async ({ context: { db, organizationId }, input }) =>
             request(

@@ -12,6 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { capabilityMissing, organizationProcedure, uncloudClient } from "../..";
 import { moveComposeEnvironment } from "@clowder/uncloud/compose-ports";
 import {
@@ -30,6 +31,7 @@ import { environmentIdInput, projectEnvironment } from "../../environments";
 
 export const resourceCreateRouter = {
     createResource: organizationProcedure
+        .meta(audit("resource.create", "resource", ["type"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),

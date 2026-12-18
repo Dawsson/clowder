@@ -6,6 +6,7 @@ import { oidcProviders } from "@clowder/db/schema/index";
 import { and, arrayOverlaps, asc, eq, ne, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { organizationProcedure } from "..";
 
 const text = (max: number) => v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(max));
@@ -104,6 +105,13 @@ export const oidcRouter = {
     })),
     // Creates the provider, or updates it when the id exists. Never returns the client secret.
     save: instanceAdminProcedure
+        .meta(
+            audit("oidc_provider.save", "oidc_provider", [
+                "enabled",
+                "allowPasswordLogin",
+                "linkAccounts",
+            ]),
+        )
         .input(input)
         .handler(async ({ context: { db, organizationId }, input, signal }) => {
             const domains = [...new Set(input.domains)].sort();
@@ -175,6 +183,7 @@ export const oidcRouter = {
             });
         }),
     remove: instanceAdminProcedure
+        .meta(audit("oidc_provider.delete", "oidc_provider"))
         .input(v.object({ id: v.pipe(v.string(), v.uuid()) }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [removed] = await db

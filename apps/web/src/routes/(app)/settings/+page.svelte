@@ -1,5 +1,6 @@
 <script lang="ts">
     import OrganizationApiKeys from "$lib/components/settings/organization-api-keys.svelte";
+    import OrganizationAuditLog from "$lib/components/settings/organization-audit-log.svelte";
     import OrganizationDanger from "$lib/components/settings/organization-danger.svelte";
     import OrganizationGeneral from "$lib/components/settings/organization-general.svelte";
     import OrganizationMembers from "$lib/components/settings/organization-members.svelte";
@@ -12,10 +13,10 @@
     import SessionSettings from "$lib/components/settings/session-settings.svelte";
     import {
         activeSection,
-        isOwner,
         sectionParser,
         settingsGroups,
     } from "$lib/components/settings/settings-sections";
+    import { isOwner } from "@clowder/db/roles";
     import { useQueryState } from "nuqs-svelte";
 
     let { data } = $props();
@@ -69,6 +70,8 @@
             <OrganizationSso />
         {:else if active === "api-keys"}
             <OrganizationApiKeys {organization} />
+        {:else if active === "audit-log"}
+            <OrganizationAuditLog />
         {:else if active === "danger"}
             <OrganizationDanger {organization} />
         {/if}

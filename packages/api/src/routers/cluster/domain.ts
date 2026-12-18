@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import { UcApiError, unwrap, type UcClient } from "@clowder/uncloud";
 import { isClusterDomain } from "@clowder/uncloud/ingress";
 import * as v from "valibot";
+import { audit } from "../../audit";
 import { organizationProcedure, uncloudMiddleware } from "../..";
 
 const clusterId = v.pipe(v.string(), v.uuid());
@@ -65,6 +66,7 @@ export const domainRouter = {
 
     // Uncloud keeps one domain, so a different one replaces it.
     setDomain: organizationProcedure
+        .meta(audit("cluster.set_domain", "cluster", ["domain"]))
         .input(v.object({ clusterId, domain: domainName, release }))
         .use(uncloudMiddleware)
         .handler(async ({ context: { uc }, input }) => {
@@ -80,6 +82,7 @@ export const domainRouter = {
         }),
 
     clearDomain: organizationProcedure
+        .meta(audit("cluster.clear_domain", "cluster"))
         .input(v.object({ clusterId, release }))
         .use(uncloudMiddleware)
         .handler(async ({ context: { uc }, input }) => {

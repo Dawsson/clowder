@@ -12,6 +12,7 @@ import { queueResourceDeployment } from "@clowder/workflows/runtime";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { composeConfigFiles } from "@clowder/uncloud/compose";
 import { editableResource } from "./access";
@@ -49,6 +50,7 @@ export function deployTarget(
 
 export const resourceDeployRouter = {
     deploy: organizationProcedure
+        .meta(audit("resource.deploy", "resource", ["recreate", "force", "commit"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -304,6 +306,7 @@ export const resourceDeployRouter = {
         }),
     // Railway's "Delete Service" on the canvas: staged like any other change, applied from the bar.
     setPendingDelete: organizationProcedure
+        .meta(audit("resource.set_pending_delete", "resource", ["pendingDelete"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -327,6 +330,7 @@ export const resourceDeployRouter = {
     // machines and on the canvas, as cards. One batch, so resources that reference each other can be
     // deleted together.
     deleteResource: organizationProcedure
+        .meta(audit("resource.delete", "resource"))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),

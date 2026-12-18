@@ -12,6 +12,8 @@ import { organization } from "better-auth/plugins/organization";
 import { joinOidcOrganization } from "@clowder/db/oidc";
 import { listUserOrganizations, organizationHasInfrastructure } from "@clowder/db/organizations";
 
+import { auditPlugin } from "./audit";
+import { CLIENT_IP_HEADER } from "./client-ip";
 import { oidcProviderRowId, oidcPlugin } from "./oidc";
 import { createSessionStorage } from "./session-storage";
 // Lets tsc name the zod types in createAuth's inferred return type (TS2883).
@@ -24,11 +26,7 @@ export type AuthConfig = {
     REDIS_URL?: string;
 };
 
-/**
- * The client address Better Auth rate-limits by. The web server sets it on every request from
- * the connection (or its configured proxy header), replacing anything the client sent.
- */
-export const CLIENT_IP_HEADER = "x-clowder-client-ip";
+export { CLIENT_IP_HEADER };
 
 // Named so tsc emits a reference instead of inlining the plugin's huge type (TS7056).
 interface ApiKeyPlugin extends ReturnType<typeof apiKey> {}
@@ -65,7 +63,12 @@ export function createAuth(env: AuthConfig, database: Database, cookiePlugin?: B
                         const oidcProvider = oidcProviderRowId(ctx?.params?.id);
 
                         const oidcOrganization = oidcProvider
-                            ? await joinOidcOrganization(database, oidcProvider, session.userId)
+                            ? await joinOidcOrganization(
+                                  database,
+                                  oidcProvider,
+                                  session.userId,
+                                  session.ipAddress,
+                              )
                             : undefined;
 
                         const [organization] = await listUserOrganizations(
@@ -141,6 +144,7 @@ export function createAuth(env: AuthConfig, database: Database, cookiePlugin?: B
             }),
             admin(),
             oidcPlugin(database),
+            auditPlugin(database),
             // Org-owned keys, sent as `x-api-key`. Only org owners can manage them by default.
             // SAFETY: ApiKeyPlugin extends apiKey's return type without adding members.
             apiKey({

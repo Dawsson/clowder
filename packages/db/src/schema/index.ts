@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import * as t from "drizzle-orm/pg-core";
+import type { AuditAction, AuditTargetType } from "../audit-actions";
 import { encryptedText } from "../secret-column";
 import { resourceSlug } from "../slug";
 import { organization, user } from "./auth";
@@ -901,5 +902,57 @@ export const oidcProviders = t.pgTable(
     (table) => [
         t.index("oidc_providers_organization_idx").on(table.organizationId),
         t.index("oidc_providers_domains_idx").using("gin", table.domains),
+    ],
+);
+
+/**
+ * Who did what in an organization. Names are snapshots and ids have no foreign keys, so an entry
+ * outlives its actor and target. Inputs are never stored: they carry Variables and credentials.
+ */
+export const auditLogs = t.pgTable(
+    "audit_logs",
+    {
+        id: t.bigserial("id", { mode: "number" }).primaryKey(),
+        organizationId: t
+            .text("organization_id")
+            .notNull()
+            .references(() => organization.id, { onDelete: "cascade" }),
+        actorType: t.text("actor_type").$type<"user" | "api_key">().notNull(),
+        actorId: t.text("actor_id").notNull(),
+        actorName: t.text("actor_name"),
+        actorEmail: t.text("actor_email"),
+        ipAddress: t.text("ip_address"),
+        action: t.text("action").$type<AuditAction>().notNull(),
+        targetType: t.text("target_type").$type<AuditTargetType>().notNull(),
+        targetId: t.text("target_id"),
+        targetName: t.text("target_name"),
+        // Set for what happens in a project, which its Activity panel shows.
+        projectId: t.uuid("project_id"),
+        // Inputs an action lists as safe to keep, like a machine's id or a new role.
+        details: t.jsonb("details").$type<Record<string, string | number | boolean>>(),
+        // Written as "started" before the action runs. One that stays so never reported back: the
+        // server stopped midway, so it may or may not have happened.
+        outcome: t
+            .text("outcome")
+            .$type<"started" | "success" | "failure">()
+            .notNull()
+            .default("started"),
+        errorCode: t.text("error_code"),
+        createdAt: t
+            .timestamp("created_at", { withTimezone: true })
+            .notNull()
+            .$defaultFn(() => new Date()),
+    },
+    (table) => [
+        t.index("audit_logs_organization_idx").on(table.organizationId, table.id),
+        t.index("audit_logs_project_idx").on(table.projectId, table.createdAt.desc()),
+        // What moved or was copied into a project, for its Activity panel. Not partial: Postgres
+        // keeps no usable statistics for a partial one here and scans the table instead.
+        t.index("audit_logs_to_project_idx").on(sql`lower(${table.details}->>'toProjectId')`),
+        t.index("audit_logs_created_at_idx").on(table.createdAt),
+        t.check(
+            "audit_logs_outcome_check",
+            sql`${table.outcome} in ('started', 'success', 'failure')`,
+        ),
     ],
 );

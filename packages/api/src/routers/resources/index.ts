@@ -26,6 +26,7 @@ import { scrapeIntervalOf } from "@clowder/uncloud/scrape-interval";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import {
     clusterMiddleware,
     organizationProcedure,
@@ -171,6 +172,7 @@ export const resourcesRouter = {
     ...resourceCreateRouter,
     ...resourceConnectionRouter,
     updateComposeSpec: organizationProcedure
+        .meta(audit("resource.update_spec", "resource"))
         .input(
             v.object({
                 ...resourceEditInput,
@@ -203,6 +205,7 @@ export const resourcesRouter = {
         ),
 
     updateVariables: organizationProcedure
+        .meta(audit("resource.update_variables", "resource"))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -254,6 +257,7 @@ export const resourcesRouter = {
         }),
 
     updateSettings: organizationProcedure
+        .meta(audit("resource.update_settings", "resource", ["prefixNames"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -310,6 +314,7 @@ export const resourcesRouter = {
 
     /** Picks the builder for the resource's images; null goes back to the cluster's default. */
     setBuilder: organizationProcedure
+        .meta(audit("resource.set_builder", "resource", ["builderId"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -354,6 +359,7 @@ export const resourcesRouter = {
         }),
 
     updateDetails: organizationProcedure
+        .meta(audit("resource.update", "resource", ["name"]))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
@@ -753,6 +759,7 @@ export const resourcesRouter = {
     // starts them again. On Kubernetes, Stop scales its workloads to zero (CronJobs are
     // suspended) and Start restores the deployed replicas; deploys own `replicas`, so they undo it.
     setRunning: organizationProcedure
+        .meta(audit("resource.set_running", "resource", ["running"]))
         .input(
             v.object({
                 clusterId: v.pipe(v.string(), v.uuid()),

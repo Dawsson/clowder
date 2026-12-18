@@ -8,6 +8,7 @@ import { sshKeyPair } from "@clowder/uncloud/ssh-key";
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
+import { audit } from "../../audit";
 import { organizationProcedure, uncloudMiddleware, uncloudOnly } from "../..";
 import { assertNoAttempt, assertReachableHost, serverInput } from "./provisioning";
 
@@ -112,6 +113,7 @@ function removalError(error: Error) {
 export const machinesRouter = {
     // Saves the server to add with a new single-use key; adding it starts once the key is authorized.
     prepareMachine: organizationProcedure
+        .meta(audit("machine.prepare", "cluster", ["host", "name"]))
         .input(v.object({ clusterId, ...serverInput, name: v.optional(machineName) }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             assertReachableHost(input.host);
@@ -184,6 +186,7 @@ export const machinesRouter = {
 
     // Starts or retries adding the pending server. The queued deployment is the outbox.
     addMachine: organizationProcedure
+        .meta(audit("machine.add", "cluster"))
         .input(clusterInput)
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -212,6 +215,7 @@ export const machinesRouter = {
 
     // Forgets the pending server and deletes its key. A server that already joined stays in the cluster.
     discardPendingMachine: organizationProcedure
+        .meta(audit("machine.discard", "cluster"))
         .input(clusterInput)
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -229,6 +233,7 @@ export const machinesRouter = {
 
     // Like `uc machine rm`: removes its containers and resets it when it answers, then drops it from the cluster.
     removeMachine: organizationProcedure
+        .meta(audit("machine.remove", "cluster", ["machineId"]))
         .input(v.object({ clusterId, machineId }))
         .use(uncloudMiddleware)
         .handler(async ({ context: { db, uc }, input }) =>

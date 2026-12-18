@@ -9,8 +9,9 @@ import {
     timingSafeEqual,
 } from "node:crypto";
 import type { Database } from "@clowder/db";
+import { startAudit } from "@clowder/db/audit";
 import { getOrganizationMembership } from "@clowder/db/organizations";
-import { gitConnections, gitOAuthProviders, member } from "@clowder/db/schema/index";
+import { gitConnections, gitOAuthProviders, member, user } from "@clowder/db/schema/index";
 import { and, asc, eq } from "drizzle-orm";
 import * as v from "valibot";
 
@@ -271,6 +272,7 @@ export async function saveGitOAuthConnection(
     db: Database,
     flow: GitOAuthFlow,
     result: Awaited<ReturnType<typeof exchangeGitOAuthCode>>,
+    ipAddress?: string,
 ): Promise<void> {
     const { provider, account, credentials } = result;
     const connectionId = flow.connectionId ?? randomUUID();
@@ -285,6 +287,25 @@ export async function saveGitOAuthConnection(
             .for("share");
 
         if (!membership) throw new GitOAuthError("forbidden");
+
+        const [actor] = await tx.select().from(user).where(eq(user.id, flow.userId)).limit(1);
+
+        // The callback isn't an oRPC call, so it records itself, in this transaction.
+        await startAudit(
+            tx,
+            {
+                organizationId: flow.organizationId,
+                actorType: "user",
+                actorId: flow.userId,
+                actorName: actor?.name,
+                actorEmail: actor?.email,
+                ipAddress,
+                action: flow.connectionId ? "git_connection.update" : "git_connection.create",
+                targetType: "git_connection",
+            },
+            [{ id: connectionId, name: flow.name }],
+            "success",
+        );
 
         const encryptedCredentials = encryptGitCredentials(credentials, {
             organizationId: flow.organizationId,

@@ -3,6 +3,8 @@
     import { projectHref } from "$lib/api/hrefs";
     import { orpc } from "$lib/api/orpc";
     import EditProjectDialog from "$lib/components/projects/edit-project-dialog.svelte";
+    import ProjectActivity from "$lib/components/projects/project-activity.svelte";
+    import { Button } from "$lib/components/ui/button";
     import { Separator } from "$lib/components/ui/separator";
     import {
         SidebarInset,
@@ -16,6 +18,7 @@
     } from "$lib/observability/navigation";
     import { createQuery } from "@tanstack/svelte-query";
     import { parseAsBoolean, useQueryState } from "nuqs-svelte";
+    import Pulse from "phosphor-svelte/lib/PulseIcon";
     import { onMount } from "svelte";
     import BreadcrumbTrail, {
         type Crumb,
@@ -211,6 +214,19 @@
 
     const projectView = $derived(isProjectView(page.route.id));
 
+    let contentWidth = $state(0);
+
+    // The panel, the gap and the 900px under which the canvas turns into its phone list.
+    const dockedActivityWidth = 320 + 8 + 900;
+
+    // Open state lives in the URL, so it survives switching between the project's views.
+    const activityOpen = useQueryState(
+        "activity",
+        parseAsBoolean
+            .withDefault(false)
+            .withOptions({ shallow: true, scroll: false }),
+    );
+
     let sidebarOpen = $state(page.data.sidebarOpen ?? true);
 
     // Starts collapsed to leave the canvas the room; opening it there isn't remembered.
@@ -265,12 +281,35 @@
                     <BreadcrumbTrail {trail} />
                 {/if}
             </div>
-            {#if headerActions.content}
+            {#if headerActions.content || projectView}
                 <!-- Grows to the full width once it wraps onto its own row. -->
                 <div
                     class="flex max-w-full shrink-0 grow flex-wrap items-center justify-end gap-2"
                 >
-                    {@render headerActions.content()}
+                    {@render headerActions.content?.()}
+                    {#if projectView}
+                        <Button
+                            size="icon-sm"
+                            variant={activityOpen.current
+                                ? "secondary"
+                                : "ghost"}
+                            aria-label="Activity"
+                            title="Activity"
+                            aria-pressed={activityOpen.current}
+                            disabled={!ready}
+                            onclick={() =>
+                                void activityOpen.set(
+                                    activityOpen.current
+                                        ? null
+                                        : true,
+                                )}
+                        >
+                            <Pulse
+                                class="size-4"
+                                aria-hidden="true"
+                            />
+                        </Button>
+                    {/if}
                 </div>
             {/if}
         </header>
@@ -279,26 +318,38 @@
             panel. Keyed so every page starts at the top. The end padding leaves room for the 6px
             scrollbar gutter.
         -->
-        {#key page.url.pathname}
-            <div
-                bind:this={scroller}
-                class={[
-                    "relative min-h-0 flex-1 rounded-t-xl border-t bg-background bg-clip-padding shadow-xs/5 md:rounded-xl md:border",
-                    bleed
-                        ? "flex flex-col overflow-hidden"
-                        : "overflow-y-auto ps-4 pe-2.5 pb-4 [scrollbar-gutter:stable]",
-                    fullHeight && "xl:flex xl:flex-col",
-                ]}
-            >
+        <div
+            bind:clientWidth={contentWidth}
+            class="relative flex min-h-0 flex-1 gap-2"
+        >
+            {#key page.url.pathname}
                 <div
-                    class={fullWidth || bleed
-                        ? "contents"
-                        : "mx-auto w-full max-w-312"}
+                    bind:this={scroller}
+                    class={[
+                        "relative min-h-0 min-w-0 flex-1 rounded-t-xl border-t bg-background bg-clip-padding shadow-xs/5 md:rounded-xl md:border",
+                        bleed
+                            ? "flex flex-col overflow-hidden"
+                            : "overflow-y-auto ps-4 pe-2.5 pb-4 [scrollbar-gutter:stable]",
+                        fullHeight && "xl:flex xl:flex-col",
+                    ]}
                 >
-                    {@render children?.()}
+                    <div
+                        class={fullWidth || bleed
+                            ? "contents"
+                            : "mx-auto w-full max-w-312"}
+                    >
+                        {@render children?.()}
+                    </div>
                 </div>
-            </div>
-        {/key}
+            {/key}
+            {#if projectView && projectId && activityOpen.current}
+                <ProjectActivity
+                    {projectId}
+                    docked={contentWidth >= dockedActivityWidth}
+                    onclose={() => void activityOpen.set(null)}
+                />
+            {/if}
+        </div>
     </SidebarInset>
 </SidebarProvider>
 {#if project}

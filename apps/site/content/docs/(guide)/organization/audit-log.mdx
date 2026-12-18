@@ -1,0 +1,39 @@
+---
+title: Audit log
+icon: ClockCounterClockwise
+description: See who changed what in an organization
+---
+
+**Settings → Audit log** lists what people and API keys did in the organization, newest first: who, from which IP address, what, and whether it worked. Filter it by person, key or action. Only owners can see it, and API keys can't read it.
+
+## What it records
+
+- Every change to clusters, machines, projects, environments, resources, buckets, sandboxes, connections, notification channels and sign-in providers, from the dashboard, the [API](/docs/organization/api-keys), [MCP](/docs/mcp) or [Alchemy](/docs/iac/alchemy).
+- Opening a [terminal](/docs/deploy/logs-and-terminal#terminal), and revealing bucket, sandbox or monitoring credentials.
+- Members and invitations, API keys, and the organization's own settings.
+
+It doesn't record sign-ins, SQL run or passwords shown in a database's panel, or what someone types in a terminal. Deployments that a Git push starts show on the resource's [deployments](/docs/deploy/deployments) instead.
+
+Entries never hold the values that were sent, like Variables, Compose files or tokens.
+
+## A project's activity
+
+The pulse button at the top right of a project opens its **Activity** panel: deployments with how they ended, resources created and removed, and what each person changed. Changes someone makes back to back show as one entry. Everyone in the organization can see it, so it leaves out IP addresses, failed attempts, terminals and revealed credentials.
+
+A new version only records changes from then on, but earlier deployments show too.
+
+## Outcomes
+
+Clowder writes an entry before it acts, and refuses the action if it can't. The entry then shows:
+
+- **Nothing extra**: it worked. For a deployment, that means it was queued.
+- **Failed**: it was refused or went wrong, so it may have been partly applied.
+- **No outcome**: it's still running, or Clowder stopped before it finished.
+
+## How long entries stay
+
+Clowder deletes entries after a year. Deleting the organization deletes its log.
+
+## IP addresses
+
+Behind a proxy, Clowder needs to know which header holds the client's address: see [`ADDRESS_HEADER`](/docs/self-hosting/configuration). Without it, every entry shows the proxy's address.

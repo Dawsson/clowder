@@ -1,4 +1,4 @@
 {
     "title": "Organization",
-    "pages": ["members", "api-keys", "notifications", "sso", "admin"]
+    "pages": ["members", "api-keys", "audit-log", "notifications", "sso", "admin"]
 }

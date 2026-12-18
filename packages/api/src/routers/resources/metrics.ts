@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure, resourceMiddleware } from "../..";
 import { databaseExporter } from "../../database-metrics";
 import { databaseExporterEngine, type MetricsEngine } from "../../observability";
@@ -44,6 +45,7 @@ function exportsFrom(
 export const resourceMetricsRouter = {
     /** Adds a draft exporter resource for a PostgreSQL, MySQL or MariaDB resource. */
     addDatabaseMetrics: organizationProcedure
+        .meta(audit("resource.add_metrics", "resource"))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),

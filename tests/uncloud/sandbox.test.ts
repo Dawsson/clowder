@@ -132,15 +132,13 @@ describe("sandbox deployments", () => {
         await db
             .insert(volumes)
             .values({ id: volumeId, clusterId, name: `sandbox-s-${id.slice(0, 8)}-data` });
-        await db
-            .insert(resources)
-            .values({
-                id,
-                name: `s-${id.slice(0, 8)}`,
-                type: "sandbox",
-                projectId,
-                environmentId: projectId,
-            });
+        await db.insert(resources).values({
+            id,
+            name: `s-${id.slice(0, 8)}`,
+            type: "sandbox",
+            projectId,
+            environmentId: projectId,
+        });
         await db.insert(sandboxes).values({
             resourceId: id,
             organizationId,
@@ -485,16 +483,14 @@ describe("sandbox deployments", () => {
             "  moved: {}",
         ].join("\n");
 
-        await db
-            .insert(resources)
-            .values({
-                id,
-                name: "web",
-                type: "compose",
-                projectId,
-                environmentId: projectId,
-                spec,
-            });
+        await db.insert(resources).values({
+            id,
+            name: "web",
+            type: "compose",
+            projectId,
+            environmentId: projectId,
+            spec,
+        });
         await db.insert(deployments).values({
             id,
             jobId: id,
@@ -606,15 +602,13 @@ describe("sandbox deployments", () => {
         await db
             .insert(projects)
             .values({ id: internalProject, name: "Internal", clusterId, isInternal: true });
-        await db
-            .insert(resources)
-            .values({
-                id: caddy,
-                name: "caddy",
-                type: "compose",
-                projectId: internalProject,
-                environmentId: internalProject,
-            });
+        await db.insert(resources).values({
+            id: caddy,
+            name: "caddy",
+            type: "compose",
+            projectId: internalProject,
+            environmentId: internalProject,
+        });
 
         const reserved = await clusterReservedServices(db, clusterId, caddy);
 

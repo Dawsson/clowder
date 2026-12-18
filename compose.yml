@@ -23,6 +23,9 @@ services:
             REDIS_URL: ${REDIS_URL:-redis://clowder-cache.internal:6379}
             APP_USE_INTERNAL_CACHE: ${APP_USE_INTERNAL_CACHE:-false}
             USE_INTERNAL_WORKER: ${USE_INTERNAL_WORKER:-true}
+            # Caddy puts the client's address here, for rate limits and the audit log. Every request
+            # must then carry it, so the healthcheck below sends it too.
+            ADDRESS_HEADER: ${ADDRESS_HEADER:-x-forwarded-for}
         x-pre_deploy:
             command:
                 [
@@ -41,7 +44,7 @@ services:
                     "CMD",
                     "node",
                     "-e",
-                    "fetch('http://localhost:3001/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+                    "fetch('http://localhost:3001/', { headers: { [process.env.ADDRESS_HEADER || 'x-forwarded-for']: Array(Number(process.env.XFF_DEPTH || 1)).fill('127.0.0.1').join(', ') } }).then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
                 ]
             interval: 10s
             timeout: 5s

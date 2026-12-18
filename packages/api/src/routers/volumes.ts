@@ -22,6 +22,7 @@ import { UcApiError, unwrap, type SidecarColumns } from "@clowder/uncloud";
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../audit";
 import { capabilityMissing, organizationProcedure, uncloudClient, uncloudMiddleware } from "..";
 
 const id = v.pipe(v.string(), v.uuid());
@@ -219,6 +220,7 @@ export const volumesRouter = {
     // Deletes a volume card and its data: a Docker volume from every machine that has one by its
     // name, or a PersistentVolumeClaim.
     remove: organizationProcedure
+        .meta(audit("volume.delete", "resource"))
         .input(v.object({ projectId: id, resourceId: id }))
         .handler(({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {

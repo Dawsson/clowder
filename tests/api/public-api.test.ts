@@ -80,11 +80,15 @@ describe("public API v1 (PostgreSQL)", () => {
             "stranger@example.test",
         );
 
-        owner = { db, session: null, apiKey: { id: "owner-key", organizationId } };
+        owner = { db, session: null, apiKey: { id: "owner-key", name: "owner", organizationId } };
         stranger = {
             db,
             session: null,
-            apiKey: { id: "stranger-key", organizationId: strangerOrganizationId },
+            apiKey: {
+                id: "stranger-key",
+                name: "stranger",
+                organizationId: strangerOrganizationId,
+            },
         };
 
         await db.insert(clusters).values({
@@ -237,15 +241,13 @@ describe("public API v1 (PostgreSQL)", () => {
             const card = randomUUID();
 
             // What deleting a resource leaves: a volume card in its project.
-            await db
-                .insert(resources)
-                .values({
-                    id: card,
-                    projectId: project.body.id,
-                    environmentId: project.body.id,
-                    type: "volume",
-                    name: "data",
-                });
+            await db.insert(resources).values({
+                id: card,
+                projectId: project.body.id,
+                environmentId: project.body.id,
+                type: "volume",
+                name: "data",
+            });
             await db.insert(volumes).values({
                 id: randomUUID(),
                 clusterId: sidecarClusterId,
@@ -443,16 +445,14 @@ describe("public API v1 (PostgreSQL)", () => {
         ].join("\n");
 
         await db.insert(projects).values({ id: projectId, clusterId, name: "Kube" });
-        await db
-            .insert(resources)
-            .values({
-                id: resourceId,
-                projectId,
-                environmentId: projectId,
-                name: "api",
-                type: "manifests",
-                draftSpec,
-            });
+        await db.insert(resources).values({
+            id: resourceId,
+            projectId,
+            environmentId: projectId,
+            name: "api",
+            type: "manifests",
+            draftSpec,
+        });
 
         expect((await request(owner, "GET", `/resources/${resourceId}`)).body).toMatchObject({
             builtins: {},

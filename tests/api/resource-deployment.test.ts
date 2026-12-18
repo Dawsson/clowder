@@ -77,17 +77,15 @@ describe("resource deployment API", () => {
         spec: string | null = null,
     ) {
         const id = randomUUID();
-        await db
-            .insert(resources)
-            .values({
-                id,
-                name: "Resource",
-                projectId,
-                environmentId: projectId,
-                draftSpec: draft,
-                spec,
-                settings,
-            });
+        await db.insert(resources).values({
+            id,
+            name: "Resource",
+            projectId,
+            environmentId: projectId,
+            draftSpec: draft,
+            spec,
+            settings,
+        });
 
         return { projectId, resourceId: id };
     }

@@ -16,6 +16,7 @@ import { referenceResourceId, VARIABLE_REFERENCE } from "@clowder/config/variabl
 import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { resourceEnv } from "@clowder/uncloud/compose";
 import { unpinVolumeNames } from "@clowder/uncloud/compose-move";
@@ -351,6 +352,7 @@ export function remapReferences(settings: Resource["settings"], copies: Map<stri
 export const resourceTransferRouter = {
     // On Uncloud its names come from its slug, never its project, so it keeps running as it is.
     moveResource: organizationProcedure
+        .meta(audit("resource.move", "resource", ["toProjectId"]))
         .input(v.object(transferInput))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -406,6 +408,7 @@ export const resourceTransferRouter = {
 
     // Railway's Duplicate, into any project: the configuration as a new draft, never volume data.
     copyResource: organizationProcedure
+        .meta(audit("resource.copy", "resource", ["toProjectId", "name"]))
         .input(v.object({ ...transferInput, name: copyName }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -450,6 +453,7 @@ export const resourceTransferRouter = {
 
     // The group and everything in it, as they are; references between them keep resolving.
     moveGroup: organizationProcedure
+        .meta(audit("group.move", "group", ["toProjectId"]))
         .input(v.object(groupTransferInput))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
@@ -510,6 +514,7 @@ export const resourceTransferRouter = {
 
     // Duplicate for a whole group: a new group of copies that reference each other.
     copyGroup: organizationProcedure
+        .meta(audit("group.copy", "group", ["toProjectId", "name"]))
         .input(v.object({ ...groupTransferInput, name: copyName }))
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {

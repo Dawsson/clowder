@@ -5,6 +5,7 @@ import { clusters, projects, resources } from "@clowder/db/schema/index";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { clusterUc, organizationProcedure, requireAuth, resourceMiddleware } from "../..";
 import { unwrap } from "@clowder/uncloud";
 import { appCompose } from "@clowder/uncloud/build-spec";
@@ -341,6 +342,7 @@ function assertComposeSnapshot(
 
 export const resourceGitRouter = {
     setGitSource: organizationProcedure
+        .meta(audit("resource.set_git_source", "resource", ["branch", "path"]))
         .input(v.object({ ...resourceEditInput, ...gitSourceInput.entries }))
         .use(resourceMiddleware)
         .handler(async ({ context: { db, organizationId, resource }, input }) => {
@@ -367,6 +369,7 @@ export const resourceGitRouter = {
             });
         }),
     pullGitSource: organizationProcedure
+        .meta(audit("resource.pull_git", "resource"))
         .input(v.object(resourceEditInput))
         .use(resourceMiddleware)
         .handler(async ({ context: { db, organizationId, resource }, input }) => {
@@ -425,6 +428,7 @@ export const resourceGitRouter = {
             });
         }),
     detachGitSource: organizationProcedure
+        .meta(audit("resource.detach_git", "resource"))
         .input(v.object(resourceEditInput))
         .use(resourceMiddleware)
         .handler(async ({ context: { db }, input }) =>
@@ -441,6 +445,7 @@ export const resourceGitRouter = {
             }),
         ),
     setGitWatch: organizationProcedure
+        .meta(audit("resource.set_git_watch", "resource", ["autoDeploy"]))
         .input(
             v.object({
                 ...resourceEditInput,
@@ -519,6 +524,7 @@ export const resourceGitRouter = {
             return updated;
         }),
     pushGitSource: organizationProcedure
+        .meta(audit("resource.push_git", "resource"))
         .use(requireAuth)
         .input(
             v.object({

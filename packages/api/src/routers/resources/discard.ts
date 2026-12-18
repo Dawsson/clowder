@@ -9,6 +9,7 @@ import {
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
+import { audit } from "../../audit";
 import { organizationProcedure } from "../..";
 import { composeResourceTypes } from "../../databases";
 import { removeResources } from "../../resources/removal";
@@ -21,6 +22,7 @@ export const resourceDiscardRouter = {
      * span resources (a service moved out of a group changes both).
      */
     discardChanges: organizationProcedure
+        .meta(audit("resource.discard_changes", "resource"))
         .input(
             v.object({
                 projectId: v.pipe(v.string(), v.uuid()),
