@@ -11,6 +11,9 @@
 @source not "../components/hero";
 @source not "../pages/secret.astro";
 
+/* The web app's button, on the 404 page. */
+@source "../../../web/src/lib/components/ui/button";
+
 html {
     scrollbar-gutter: stable;
 }

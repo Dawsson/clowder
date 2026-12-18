@@ -8,6 +8,7 @@
     import Sun from "phosphor-svelte/lib/SunIcon";
     import { fade } from "svelte/transition";
     import ClowderLogo from "$lib/components/clowder-logo.svelte";
+    import { buttonVariants } from "$lib/components/ui/button";
     import {
         apiReferenceRoute,
         appName,
@@ -61,14 +62,23 @@
         },
     ];
 
-    const iconButton =
-        "inline-flex items-center justify-center rounded-lg p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground [&_svg]:size-5";
+    const iconButton = buttonVariants({
+        variant: "ghost",
+        size: "icon-lg",
+        class: "text-muted-foreground",
+    });
 
-    const navLink =
-        "inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground";
+    const navLink = buttonVariants({
+        variant: "ghost",
+        class: "text-muted-foreground",
+    });
 
-    const primary =
-        "inline-flex items-center justify-center rounded-lg bg-primary font-medium text-primary-foreground hover:bg-primary/90";
+    // Solid, since the dither shows through the outline's own background.
+    const menuButton = buttonVariants({
+        variant: "outline",
+        size: "icon-xl",
+        class: "bg-background hover:bg-background sm:size-11 dark:bg-background dark:hover:bg-background",
+    });
 
     const loadSearch = () => import("./landing-search.svelte");
 
@@ -143,13 +153,13 @@
     </a>
 {/snippet}
 
-{#snippet searchButton()}
+{#snippet searchButton(className: string)}
     <button
         type="button"
         aria-label="Search"
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
-        class={iconButton}
+        class={className}
         onpointerenter={loadSearch}
         onfocus={loadSearch}
         onclick={openSearch}
@@ -158,11 +168,11 @@
     </button>
 {/snippet}
 
-{#snippet themeButton()}
+{#snippet themeButton(className: string)}
     <button
         type="button"
         aria-label="Toggle theme"
-        class={iconButton}
+        class={className}
         onclick={toggleTheme}
     >
         <Sun weight="bold" class="dark:hidden" aria-hidden="true" />
@@ -206,11 +216,8 @@
                 <a
                     href={docsRoute}
                     aria-expanded={docsOpen}
-                    class={[
-                        navLink,
-                        docsOpen &&
-                            "bg-accent text-accent-foreground",
-                    ]}
+                    data-pressed={docsOpen ? "" : undefined}
+                    class={navLink}
                 >
                     Docs
                     <ChevronDown
@@ -279,8 +286,8 @@
         </ul>
         <div class="ms-auto flex items-center gap-1">
             <div class="contents max-lg:hidden">
-                {@render searchButton()}
-                {@render themeButton()}
+                {@render searchButton(iconButton)}
+                {@render themeButton(iconButton)}
                 <a
                     href={github}
                     target="_blank"
@@ -293,7 +300,7 @@
             </div>
             <a
                 href={quickstart}
-                class={[primary, "ms-2 h-9 px-4 text-sm"]}
+                class={buttonVariants({ size: "lg", class: "ms-2" })}
             >
                 Get started
             </a>
@@ -340,14 +347,18 @@
             </li>
         {/each}
     </ul>
-    <div
-        class="flex shrink-0 gap-2 p-6 [&>button]:size-12 [&>button]:border [&>button]:bg-background [&>button]:hover:bg-background"
-    >
-        <a href={quickstart} class={[primary, "h-12 flex-1"]}>
+    <div class="flex shrink-0 gap-2 p-6">
+        <a
+            href={quickstart}
+            class={buttonVariants({
+                size: "xl",
+                class: "flex-1 sm:h-11",
+            })}
+        >
             Get started
         </a>
-        {@render searchButton()}
-        {@render themeButton()}
+        {@render searchButton(menuButton)}
+        {@render themeButton(menuButton)}
     </div>
 </dialog>
 
