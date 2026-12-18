@@ -188,8 +188,8 @@ export default defineConfig({
                     replacement: web("node_modules/nuqs-svelte/dist/adapters/custom.js"),
                 },
             ],
-            // One Svelte runtime for the site and the web app's components.
-            dedupe: ["svelte"],
+            // One copy for the site and the web app's components: both packages share state through Svelte context.
+            dedupe: ["svelte", "@tanstack/svelte-query"],
         },
     },
 });
