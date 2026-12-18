@@ -26,13 +26,15 @@
         { x: 109, y: 41, cores: 4, added: -Infinity },
     ];
 
-    /** São Paulo, Johannesburg, Mumbai, Dallas and Stockholm, for the demo and the button. */
+    /** The start's, São Paulo, Johannesburg, Mumbai, Dallas and Tokyo, for the demo and the button. Too far apart for
+        a server to take two, so one is free until the map is full. */
     const places = [
+        ...start,
         { x: 51, y: 50, cores: 8 },
         { x: 80, y: 51, cores: 4 },
         { x: 97, y: 34, cores: 16 },
         { x: 32, y: 28, cores: 8 },
-        { x: 76, y: 13, cores: 4 },
+        { x: 123, y: 26, cores: 4 },
     ];
 
     let servers = $state.raw(start);
@@ -57,31 +59,21 @@
 
     const seconds = () => performance.now() / 1000;
 
+    function serverNear({ x, y }: { x: number; y: number }) {
+        return servers.find(
+            (server) => Math.hypot(server.x - x, server.y - y) < 3.5,
+        );
+    }
+
     function add(place: { x: number; y: number; cores: number }) {
-        if (servers.length < maxServers)
+        if (servers.length < maxServers && !serverNear(place))
             servers = [...servers, { ...place, added: seconds() }];
     }
 
     function addNext() {
-        const free = places.find(
-            (place) =>
-                !servers.some(
-                    (server) =>
-                        Math.hypot(
-                            server.x - place.x,
-                            server.y - place.y,
-                        ) < 3,
-                ),
-        );
+        const free = places.find((place) => !serverNear(place));
 
-        if (free) return add(free);
-
-        const { x, y } = nearestLand(
-            Math.random() * columns,
-            Math.random() * rows,
-        );
-
-        add({ x, y, cores: 4 });
+        if (free) add(free);
     }
 
     /** The square of the map under the pointer. */
@@ -93,12 +85,6 @@
             x: ((event.clientX - left) / width) * columns,
             y: ((event.clientY - top) / height) * rows,
         };
-    }
-
-    function serverNear({ x, y }: { x: number; y: number }) {
-        return servers.find(
-            (server) => Math.hypot(server.x - x, server.y - y) < 3.5,
-        );
     }
 
     function clickMap(map: HTMLElement, event: MouseEvent) {
@@ -427,6 +413,17 @@
         }}
     >
         Start over
+    </Button>
+    <Button
+        variant="outline"
+        disabled={servers.length === 1}
+        onclick={() => {
+            touched = true;
+            servers = servers.slice(0, -1);
+            hovered = undefined;
+        }}
+    >
+        Remove machine
     </Button>
     <Button
         variant="outline"
