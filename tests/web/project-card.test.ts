@@ -91,3 +91,10 @@ it("spells out failed and deploying resources, since the dot is decorative", () 
 it("renders no stray script text", () => {
     expect(card()).not.toContain("const ");
 });
+
+it("draws the moving background only while something deploys", () => {
+    const [failed, ready] = resources;
+
+    expect(card()).not.toContain("<canvas");
+    expect(card({ resources: [failed, { ...ready, status: "running" }] })).toContain("<canvas");
+});

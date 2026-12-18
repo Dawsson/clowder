@@ -1,5 +1,6 @@
 <script lang="ts">
     import ClowderLogo from "$lib/components/clowder-logo.svelte";
+    import Dither from "$lib/components/shared/dither.svelte";
     import type { Snippet } from "svelte";
 
     // The centered single-column layout shared by login, sign-up and first-run setup.
@@ -23,10 +24,11 @@
 
 <main
     class={[
-        "relative mx-auto flex min-h-svh w-full flex-col justify-center gap-8 bg-background p-6 md:p-8",
+        "relative isolate mx-auto flex min-h-svh w-full flex-col justify-center gap-8 bg-background p-6 md:p-8",
         wide ? "max-w-md" : "max-w-sm",
     ]}
 >
+    <Dither pattern="rise" />
     <div
         class="flex flex-col gap-4 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-600"
     >

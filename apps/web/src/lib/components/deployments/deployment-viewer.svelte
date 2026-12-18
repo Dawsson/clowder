@@ -1,4 +1,5 @@
 <script lang="ts">
+    import Dither from "$lib/components/shared/dither.svelte";
     import { jobLabels } from "$lib/deployments/labels";
     import { downloadText } from "$lib/utils";
     import { goto } from "$app/navigation";
@@ -413,6 +414,21 @@
 <div
     class="flex h-[calc(100dvh-7rem)] min-h-120 w-full min-w-0 flex-col pt-3 xl:h-auto xl:min-h-0 xl:flex-1"
 >
+    {#if deployment?.name === "ProvisionCluster" && stream.isActive}
+        <div
+            class="relative isolate mb-3 flex h-32 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border px-6 text-center"
+        >
+            <Dither pattern="live" />
+            <p class="text-lg font-semibold">
+                Setting up your cluster
+            </p>
+            <p
+                class="max-w-full truncate text-sm text-muted-foreground"
+            >
+                {stream.steps.at(-1)?.title ?? "Waiting to start"}
+            </p>
+        </div>
+    {/if}
     <Frame class="min-h-0 min-w-0 flex-1 overflow-hidden">
         <FrameHeader class="shrink-0 gap-2 px-3 py-2">
             <div class="flex flex-wrap items-center gap-2">

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DitherAvatar from "$lib/components/shared/dither-avatar.svelte";
     import { Card, CardPanel } from "$lib/components/ui/card";
     import { invalidateAll } from "$app/navigation";
     import { authClient } from "$lib/api/auth-client";
@@ -86,11 +87,6 @@
     }
 
     const AVATAR_SIZE = 128;
-
-    const initials = $derived(
-        user.name.trim().slice(0, 2).toUpperCase() ||
-            user.email.slice(0, 2).toUpperCase(),
-    );
 
     let fileInput = $state<HTMLInputElement>();
 
@@ -212,8 +208,8 @@
                             src={user.image}
                             alt=""
                         />{/if}
-                    <AvatarFallback class="text-lg">
-                        {initials}
+                    <AvatarFallback class="overflow-hidden">
+                        <DitherAvatar name={user.name} />
                     </AvatarFallback>
                 </Avatar>
                 <div class="min-w-0 space-y-2">

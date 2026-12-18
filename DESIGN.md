@@ -57,7 +57,7 @@ Primary actions are monochrome. Color communicates state:
 - Chart series use `chart-1` through `chart-5`; these have separate light/dark values.
 - Code surfaces use `code`, `code-foreground`, and `code-highlight`.
 
-Do not use chart or status colors as a new brand accent. Avoid decorative gradients and large colored backgrounds.
+Do not use chart or status colors as a new brand accent. Avoid decorative gradients and large colored backgrounds. The one decorative background is `shared/dither.svelte`, very faint: in neutral on auth and invitation screens, framed empty states (`<Empty framed>`) and error pages, and in the accent color, moving, on a project card while it deploys and above the log of a cluster being set up. Organizations and people without a picture get `shared/dither-avatar.svelte`. Never put it behind tables, logs, editors or the canvas.
 
 Preserve the resource page's surface hierarchy: sidebar/canvas, translucent shell header, muted frame surround (`bg-muted/72`), then bordered inner panel (`bg-background`). Editor panels use `bg-code dark:bg-black/20`. These are deliberately different layers; do not flatten everything to `bg-card` or give every nested region another border. Service logos may keep their recognizable colors without becoming an application accent.
 

@@ -22,7 +22,7 @@
 <div
     class="flex min-h-[60svh] w-full items-center justify-center p-6"
 >
-    <Empty>
+    <Empty framed>
         <EmptyHeader>
             <EmptyMedia variant="icon">
                 <TriangleAlert aria-hidden="true" />

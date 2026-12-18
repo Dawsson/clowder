@@ -315,7 +315,7 @@
             </AlertDescription>
         </Alert>
     {:else if fromTemplate && !template}
-        <Empty class="rounded-xl border border-dashed border-border">
+        <Empty framed>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <LayoutTemplate aria-hidden="true" />

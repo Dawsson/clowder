@@ -142,7 +142,7 @@
     content: Snippet,
 )}
     <div
-        class="absolute top-6 left-6 flex h-[600px] w-[600px] origin-top-left scale-[0.58] sm:w-[760px] sm:scale-[0.72] flex-col overflow-hidden rounded-tl-xl border-t border-l bg-background shadow-md/10"
+        class="absolute top-10 left-10 sm:top-14 sm:left-14 flex h-[600px] w-[600px] origin-top-left scale-[0.58] sm:w-[760px] sm:scale-[0.72] flex-col overflow-hidden rounded-tl-xl border-t border-l bg-background shadow-md/10"
         inert
     >
         <Frame class="min-h-0 flex-1 rounded-[inherit]">
@@ -195,7 +195,8 @@
     <article
         class="flex flex-col overflow-hidden rounded-2xl border bg-card"
     >
-        <div class="dots relative h-80 overflow-hidden border-b">
+        <div class="relative isolate h-80 overflow-hidden border-b">
+            <dither-field pattern="corner"></dither-field>
             {@render plate()}
         </div>
         <div class="px-6 pt-5 pb-6">

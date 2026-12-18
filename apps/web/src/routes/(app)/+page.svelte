@@ -500,9 +500,7 @@
                 </AlertAction>
             </Alert>
         {:else if projects.length === 0}
-            <Empty
-                class="rounded-xl border border-dashed border-border bg-background"
-            >
+            <Empty framed class="bg-background">
                 <EmptyHeader>
                     <EmptyMedia variant="icon">
                         <FolderOpen aria-hidden="true" />

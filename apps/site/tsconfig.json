@@ -4,7 +4,8 @@
     "exclude": ["dist", "src/components/hero"],
     "compilerOptions": {
         "paths": {
-            "@/*": ["./src/*"]
+            "@/*": ["./src/*"],
+            "$lib/dither": ["../web/src/lib/dither.ts"]
         }
     }
 }

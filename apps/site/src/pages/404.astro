@@ -1,9 +1,39 @@
 ---
 import Layout from '@/layouts/Layout.astro';
 import '@/styles/global.css';
-import { NotFound } from '@/components/home';
+import { Home } from '@/components/home';
 ---
 
 <Layout title="Not Found">
-  <NotFound client:load pathname={Astro.url.pathname} params={Astro.params} />
+  <Home client:load pathname={Astro.url.pathname} params={Astro.params}>
+    <div class="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-20 text-center">
+      <dither-field pattern="404"></dither-field>
+      <h1 class="text-2xl font-semibold">This page doesn't exist.</h1>
+      <a
+        href="/docs"
+        class="inline-flex h-10 items-center rounded-lg bg-fd-primary px-4 text-sm font-medium text-fd-primary-foreground hover:bg-fd-primary/90"
+      >
+        Back to the docs
+      </a>
+    </div>
+  </Home>
 </Layout>
+
+<script>
+  import "@/components/dither";
+</script>
+
+<style>
+  /* One mask pixel per square, like the landing page's (landing.css). */
+  dither-field {
+    display: block;
+    width: min(100%, 520px);
+    aspect-ratio: 52 / 18;
+    background: var(--color-fd-primary);
+    mask-size: 100% 100%;
+    image-rendering: pixelated;
+  }
+  dither-field:not([style]) {
+    visibility: hidden;
+  }
+</style>

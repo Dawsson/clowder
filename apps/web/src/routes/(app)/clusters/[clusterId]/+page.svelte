@@ -446,7 +446,7 @@
             </Button>
         </div>
     {:else if !cluster}
-        <Empty class="rounded-xl border border-dashed border-border">
+        <Empty framed>
             <EmptyHeader>
                 <EmptyMedia variant="icon">
                     <Server aria-hidden="true" />

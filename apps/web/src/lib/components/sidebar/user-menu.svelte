@@ -1,4 +1,5 @@
 <script lang="ts">
+    import DitherAvatar from "$lib/components/shared/dither-avatar.svelte";
     import { useSidebar } from "$lib/components/ui/sidebar/context.svelte";
     import { onMount } from "svelte";
     import { page } from "$app/state";
@@ -66,11 +67,6 @@
         ready = true;
     });
 
-    const initials = $derived(
-        user.name.trim().slice(0, 2).toUpperCase() ||
-            user.email.slice(0, 2).toUpperCase(),
-    );
-
     async function signOut() {
         if (pending) return;
         pending = true;
@@ -101,8 +97,8 @@
             : "size-8"}
     >
         {#if user.image}<AvatarImage src={user.image} alt="" />{/if}
-        <AvatarFallback class={collapsible ? "rounded-lg" : ""}>
-            {initials}
+        <AvatarFallback class="overflow-hidden rounded-[inherit]">
+            <DitherAvatar name={user.name} />
         </AvatarFallback>
     </Avatar>
     <div
