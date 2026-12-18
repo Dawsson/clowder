@@ -1139,6 +1139,7 @@
                 elementsSelectable
                 elevateNodesOnSelect={false}
                 deleteKey={null}
+                proOptions={{ hideAttribution: true }}
                 fitView={fitOnLoad}
                 fitViewOptions={{ maxZoom: 1, padding: 0.2 }}
                 minZoom={0.5}
@@ -1513,11 +1514,5 @@
             .svelte-flow__edge.is-active .svelte-flow__edge-path
         ) {
         stroke: var(--foreground);
-    }
-
-    /* Svelte Flow asks to keep its attribution without a Pro plan; keep it quiet instead. */
-    .project-canvas :global(.svelte-flow__attribution) {
-        background: transparent;
-        opacity: 0.4;
     }
 </style>

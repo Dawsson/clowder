@@ -1,0 +1,4 @@
+// SvelteKit's `$app/navigation` for the dashboard components the hero renders. The hero is a
+// picture of the app, so nothing it shows navigates the landing page.
+
+export async function goto() {}
