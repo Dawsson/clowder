@@ -1,0 +1,74 @@
+---
+import Check from 'phosphor-svelte/lib/CheckIcon';
+import { Button } from '$lib/components/ui/button';
+import Layout from '@/layouts/Layout.astro';
+import '@/styles/landing.css';
+import LandingHeader from '@/components/landing-header.svelte';
+import { contactEmail, gitConfig } from '@/lib/shared';
+
+const enterprise = [
+  'Everything in self-hosted',
+  'Help installing and migrating',
+  'Support by email, with agreed response times',
+  'A say in what gets built next',
+];
+
+const questions = ['Company:', 'Servers you run today:', 'What you need help with:'].join('\r\n\r\n');
+
+const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Clowder Enterprise')}&body=${encodeURIComponent(questions)}`;
+---
+
+<Layout
+  title="Pricing - Clowder"
+  description="Self-hosted Clowder is free and has every feature. Enterprise adds help and support from us."
+  image="/og/image.webp"
+>
+  <LandingHeader client:load />
+  <main class="mx-auto w-full max-w-6xl px-6 pt-16 pb-24 lg:pt-24">
+    <section class="grid items-center gap-x-20 gap-y-12 md:grid-cols-[21rem_1fr]">
+      <dither-field pattern="free"></dither-field>
+      <div>
+        <h1 class="text-5xl leading-[0.95] font-semibold tracking-[-0.035em] text-balance sm:text-7xl">
+          All of Clowder, for nothing.
+        </h1>
+        <p class="mt-6 max-w-lg text-lg leading-7 text-pretty text-muted-foreground">
+          Self-hosted Clowder is the whole product, open source under Apache 2.0. No seats, no limits and no paid tier
+          hiding features.
+        </p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <Button href="/docs/quickstart" size="lg">Get started</Button>
+          <Button href={`https://github.com/${gitConfig.user}/${gitConfig.repo}`} variant="outline" size="lg">
+            View on GitHub
+          </Button>
+        </div>
+      </div>
+    </section>
+
+    <section
+      class="relative isolate mt-20 grid items-center gap-x-12 gap-y-8 overflow-hidden rounded-2xl border bg-card p-8 lg:mt-28 lg:grid-cols-[1fr_1.2fr_auto]"
+    >
+      <dither-field pattern="corner" class="-scale-100"></dither-field>
+      <div>
+        <h2 class="text-3xl font-semibold tracking-tight">Enterprise</h2>
+        <p class="mt-2 text-muted-foreground">The same Clowder, with us on your side.</p>
+      </div>
+      <ul class="grid gap-2">
+        {enterprise.map((item) => (
+          <li class="flex gap-2.5">
+            <Check class="mt-1 size-4 shrink-0 text-lit" aria-hidden="true" />
+            {item}
+          </li>
+        ))}
+      </ul>
+      <div class="flex flex-col items-start gap-3">
+        <Button href={mailto} size="lg">Contact us</Button>
+        <!-- For people without a mail app, where the button does nothing. -->
+        <a href={mailto} class="rounded-sm bg-card text-sm underline underline-offset-4">{contactEmail}</a>
+      </div>
+    </section>
+  </main>
+</Layout>
+
+<script>
+  import "@/components/dither";
+</script>

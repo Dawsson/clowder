@@ -167,7 +167,17 @@ dither-field[pattern="corner"] {
     inset: 0;
     mask-size: calc(76 * var(--square)) calc(32 * var(--square));
 }
-/* Smaller in the docs menu, so its text stays clear. */
+/* The pricing page's number, in the page's flow. */
+dither-field[pattern="free"] {
+    position: static;
+    display: block;
+    width: min(100%, 21rem);
+    aspect-ratio: 42 / 30;
+    mask-size: 100% 100%;
+}
+
+/* Smaller in the docs menu and on the pricing page, so the text stays clear. */
+section > dither-field[pattern="corner"],
 header dither-field[pattern="corner"] {
     --square: 6px;
 }

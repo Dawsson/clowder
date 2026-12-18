@@ -24,6 +24,7 @@
     const links = [
         { text: "Templates", url: `${docsRoute}/deploy/templates` },
         { text: "API", url: apiReferenceRoute },
+        { text: "Pricing", url: "/pricing" },
         { text: "Changelog", url: `${github}/releases` },
     ];
 
