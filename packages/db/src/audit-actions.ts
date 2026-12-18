@@ -49,6 +49,7 @@ export const auditActions = {
     "environment.create": "Created environment",
     "environment.rename": "Renamed environment",
     "environment.sync": "Synced environment",
+    "environment.set_previews": "Changed pull request previews",
     "environment.delete": "Deleted environment",
     "git_connection.create": "Created Git connection",
     "git_connection.update": "Updated Git connection",

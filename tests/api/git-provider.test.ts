@@ -114,10 +114,13 @@ afterAll(() => {
 });
 
 import {
+    commentOnGitPullRequest,
     ensureGitWebhook,
     getGitAccount,
     gitCloneUsername,
     gitProviderRequest,
+    isGitPullRequestOver,
+    listGitPullRequests,
     listGitRepositories,
     readGitWebhook,
     validateGitServerUrl,
@@ -165,12 +168,17 @@ afterEach(() => {
 describe("Git server validation", () => {
     it("exports exactly the agreed runtime API", async () => {
         expect(Object.keys(await import("../../packages/api/src/git/provider")).sort()).toEqual([
+            "commentOnGitPullRequest",
             "ensureGitWebhook",
             "getGitAccount",
             "gitCloneUsername",
             "gitProviderFetch",
             "gitProviderRequest",
+            "isGitPullRequestOver",
+            "listGitPullRequestFiles",
+            "listGitPullRequests",
             "listGitRepositories",
+            "previewLabel",
             "readGitWebhook",
             "validateGitServerUrl",
         ]);
@@ -805,11 +813,126 @@ describe("Push webhooks", () => {
         ]);
     });
 
+    it("adds pull request events to a hook that only listens for pushes", async () => {
+        network.reply = () => ({
+            data:
+                network.calls.at(-1)?.options.method === "PATCH"
+                    ? { id: 1, config: { url: hookUrl }, events: [], active: true }
+                    : [{ id: 1, config: { url: hookUrl }, events: ["push"], active: true }],
+        });
+        await ensureGitWebhook(github, "https://github.com/team/repo.git", hookUrl, "secret", true);
+
+        const update = network.calls.at(-1)!;
+        expect(update.url.pathname).toBe("/repos/team/repo/hooks/1");
+        expect(update.options.method).toBe("PATCH");
+        const { events } = JSON.parse(String(update.body));
+        expect(events).toEqual(expect.arrayContaining(["push", "pull_request"]));
+    });
+
     it("rejects a repository on another server", async () => {
         await expect(
             ensureGitWebhook(github, "https://evil.example/team/repo.git", hookUrl, "secret"),
         ).rejects.toMatchObject({ code: "BAD_REQUEST" });
         expect(network.calls).toEqual([]);
+    });
+});
+
+describe("Pull requests", () => {
+    const url = "https://github.com/team/repo.git";
+
+    const pull = (number: number, labels: string[], headRepo: string | null) => ({
+        number,
+        title: "Change",
+        state: "open",
+        html_url: `https://github.com/team/repo/pull/${number}`,
+        labels: labels.map((name) => ({ name })),
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-02T00:00:00Z",
+        head: {
+            ref: "feature",
+            sha: "1".repeat(40),
+            repo: headRepo && {
+                id: 1,
+                name: "repo",
+                full_name: headRepo,
+                owner: { login: headRepo.split("/")[0], id: 1 },
+            },
+        },
+        base: { ref: "main", sha: "0".repeat(40) },
+    });
+
+    it("lists labelled ones from the repository itself, never from a fork", async () => {
+        network.reply = () => ({
+            data: [
+                pull(1, ["Preview"], "team/repo"),
+                pull(2, [], "team/repo"),
+                pull(3, ["preview"], "mallory/repo"),
+                // The fork was deleted.
+                pull(4, ["preview"], null),
+            ],
+        });
+
+        expect(await listGitPullRequests(github, url)).toEqual([
+            { number: "1", base: "main", branch: "feature", updatedAt: new Date("2026-01-02") },
+        ]);
+    });
+
+    it("asks for the branches of one a Forgejo list leaves them out of", async () => {
+        const server = "https://git.example.com/forge";
+
+        network.reply = ({ pathname }) => {
+            const full = pull(1, ["preview"], "team/repo");
+            const { head: _head, base: _base, ...listed } = full;
+
+            if (pathname.endsWith("/pulls/1")) return { data: full };
+
+            return pathname.endsWith("/issues")
+                ? { data: [{ ...listed, pull_request: {} }] }
+                : { data: { statuses: [] } };
+        };
+
+        expect(await listGitPullRequests(forgejo, `${server}/team/repo.git`)).toEqual([
+            { number: "1", base: "main", branch: "feature", updatedAt: new Date("2026-01-02") },
+        ]);
+    });
+
+    it("is over once closed or unlabelled, and unknown when the forge fails", async () => {
+        const check = (data: Reply["data"], status = 200) => {
+            // It reads the commit's checks too.
+            network.reply = ({ pathname }) =>
+                pathname.endsWith("/pulls/1")
+                    ? { data, status }
+                    : { data: { check_runs: [], statuses: [] } };
+
+            return isGitPullRequestOver(github, url, "1");
+        };
+
+        const labelled = pull(1, ["preview"], "team/repo");
+
+        expect(await check(labelled)).toBe(false);
+        expect(await check({ ...labelled, state: "closed" })).toBe(true);
+        expect(await check({ ...labelled, labels: [] })).toBe(true);
+        await expect(check({ message: "Not Found" }, 404)).rejects.toThrow();
+    });
+
+    it("edits its earlier comment instead of posting another", async () => {
+        // In order: list, post, list, edit.
+        network.reply = () => {
+            const posted = network.calls[1]?.body;
+            const body = posted && JSON.parse(String(posted)).body;
+            const comment = { id: 7, body, user: { login: "bot", id: 1 } };
+
+            return { data: [[], comment, [comment], comment][network.calls.length] };
+        };
+
+        await commentOnGitPullRequest(github, url, "1", "key", "first");
+        await commentOnGitPullRequest(github, url, "1", "key", "second");
+
+        const writes = network.calls.flatMap(({ options }) =>
+            options.method === "GET" ? [] : [options.method],
+        );
+
+        expect(writes).toEqual(["POST", "PATCH"]);
     });
 });
 

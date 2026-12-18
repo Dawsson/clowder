@@ -23,6 +23,7 @@ import {
     gitCloneUsername,
     listGitRepositories,
     validateGitServerUrl,
+    type AccountInput,
     type GitProvider,
     type GitDiscoveredRepository,
 } from "../../git/provider";
@@ -329,6 +330,25 @@ export async function getBoundGitRepository(
     return { url: validateGitUrl(repositoryUrl), branch: validateGitBranch(branch), credentials };
 }
 
+/** The account to call a connection's forge with, or null when it has no API or token. */
+export async function getGitForgeAccount(
+    db: Database,
+    organizationId: string,
+    connectionId: string,
+): Promise<AccountInput | null> {
+    const { connection, credentials } = await db.transaction((tx) =>
+        accountConnection(tx, organizationId, connectionId),
+    );
+
+    return connection.provider === "generic" || !credentials.password
+        ? null
+        : {
+              provider: connection.provider,
+              serverUrl: connection.serverUrl,
+              token: credentials.password,
+          };
+}
+
 // Best effort, so pushes deploy right away: without APP_URL, a public Clowder, or a token allowed to
 // manage hooks, the minutely poll still picks pushes up.
 export async function registerGitWebhook(
@@ -336,23 +356,19 @@ export async function registerGitWebhook(
     organizationId: string,
     connectionId: string,
     repositoryUrl: string,
+    pullRequests = false,
 ) {
     try {
-        const { connection, credentials } = await db.transaction((tx) =>
-            accountConnection(tx, organizationId, connectionId),
-        );
+        const account = await getGitForgeAccount(db, organizationId, connectionId);
 
-        if (connection.provider === "generic" || !credentials.password) return;
+        if (!account) return;
 
         await ensureGitWebhook(
-            {
-                provider: connection.provider,
-                serverUrl: connection.serverUrl,
-                token: credentials.password,
-            },
+            account,
             repositoryUrl,
             gitWebhookUrl(connectionId),
             gitWebhookSecret(connectionId),
+            pullRequests,
         );
     } catch (error) {
         console.warn(`Registering the Git webhook for ${repositoryUrl} failed:`, error);

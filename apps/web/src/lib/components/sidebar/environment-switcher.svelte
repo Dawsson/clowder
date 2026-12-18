@@ -17,6 +17,7 @@
     } from "$lib/components/ui/menu";
     import { toastManager } from "$lib/components/ui/toast";
     import ArrowsClockwise from "phosphor-svelte/lib/ArrowsClockwiseIcon";
+    import GitPullRequest from "phosphor-svelte/lib/GitPullRequestIcon";
     import Check from "phosphor-svelte/lib/CheckIcon";
     import ChevronDown from "phosphor-svelte/lib/CaretDownIcon";
     import PencilSimple from "phosphor-svelte/lib/PencilSimpleIcon";
@@ -28,6 +29,7 @@
     } from "@tanstack/svelte-query";
     import { watch } from "runed";
     import EnvironmentDialog from "./environment-dialog.svelte";
+    import PreviewsDialog from "./previews-dialog.svelte";
 
     const projectId = $derived(page.params.projectId ?? "");
 
@@ -64,6 +66,8 @@
     let dialogOpen = $state(false);
 
     let renaming = $state(false);
+
+    let previewsOpen = $state(false);
 
     let deleteOpen = $state(false);
 
@@ -150,8 +154,17 @@
             <Plus aria-hidden="true" />
             New environment
         </MenuItem>
+        <MenuItem
+            onclick={() => {
+                open = false;
+                previewsOpen = true;
+            }}
+        >
+            <GitPullRequest aria-hidden="true" />
+            Pull request previews
+        </MenuItem>
         {#if current && current.id !== projectId}
-            {#if parent}
+            {#if parent && !current.isPreview}
                 <MenuItem
                     disabled={sync.isPending}
                     onclick={() =>
@@ -189,6 +202,8 @@
     {environments}
     renaming={renaming ? current : undefined}
 />
+
+<PreviewsDialog bind:open={previewsOpen} {projectId} {environments} />
 
 {#if current}
     <ConfirmDialog

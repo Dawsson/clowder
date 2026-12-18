@@ -13,6 +13,7 @@ import {
     serviceVariable,
     type VariableReferences,
 } from "@clowder/uncloud/compose";
+import { previewCompose } from "@clowder/uncloud/preview";
 import { formatEnvValue } from "@clowder/config/env-lines";
 import { referenceResourceId, VARIABLE_REFERENCE } from "@clowder/config/variable-reference";
 import { parseManifests, environmentNamespace } from "@clowder/kubernetes/manifests";
@@ -132,13 +133,15 @@ export async function referenceTargets(db: Database, clusterId: string, ids?: st
 }
 
 async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
-    const { rows } = await db.$client.query<ReferenceTarget>(
+    const { rows } = await db.$client.query<ReferenceTarget & { preview: boolean }>(
         `SELECT r.id, r.name, r.slug, r.project_id AS "projectId",
                 r.environment_id AS "environmentId", p.name AS "projectName", r.type, r.settings,
                 coalesce(r.spec, r.draft_spec, '') AS spec,
-                coalesce(r.draft_spec, r.spec, '') AS "draftSpec"
+                coalesce(r.draft_spec, r.spec, '') AS "draftSpec",
+                e.pull_request IS NOT NULL AS preview
          FROM resources r
          JOIN projects p ON p.id = r.project_id
+         JOIN environments e ON e.id = r.environment_id
          WHERE p.cluster_id = $1
            AND p.is_internal IS NOT TRUE
            AND r.type IN ('compose', 'database', 'manifests', 'bucket')
@@ -148,6 +151,13 @@ async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
          ORDER BY p.name, r.created_at`,
         [clusterId, ids ?? null],
     );
+
+    // What a preview runs, so its public domains aren't the ones it was forked with.
+    for (const row of rows)
+        if (row.preview) {
+            row.spec = previewCompose(row.spec);
+            row.draftSpec = previewCompose(row.draftSpec ?? "");
+        }
 
     // Resources without a bucket row match nothing here.
     const buckets = await db

@@ -23,8 +23,10 @@ import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 import YAML from "yaml";
 import { prefixName, resourceComposePrefix } from "@clowder/uncloud/compose";
+import { previewCompose } from "@clowder/uncloud/preview";
 import { referencedResourceIds, referenceEnv } from "@clowder/workflows/references";
 import { removeBuiltImages } from "@clowder/uncloud/build";
+import { isPreview } from "../environment-kind";
 import {
     ownReservedServices,
     reservedServices,
@@ -45,6 +47,8 @@ type Transaction = Pick<
  * deploy only removes what its predecessor's snapshot listed, so an attempt's extras outlive it.
  */
 async function lastDeploy(tx: Transaction, resource: Resource) {
+    const preview = await isPreview(tx, resource.environmentId);
+
     const [snapshot] = await tx
         .select({
             spec: deployments.spec,
@@ -65,7 +69,7 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .orderBy(desc(deployments.finishedAt), desc(deployments.createdAt))
         .limit(1);
 
-    const attempts = await tx
+    const attempted = await tx
         .select({ spec: deployments.spec, prefix: resourceDeploymentInputs.prefix })
         .from(deployments)
         .innerJoin(
@@ -76,7 +80,11 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
             and(
                 eq(deployments.resourceId, resource.id),
                 eq(deployments.name, "DeployResource"),
-                inArray(deployments.status, ["failed", "cancelled"]),
+                // Nothing else outlives a preview, so it takes along what any of its deploys left.
+                inArray(
+                    deployments.status,
+                    preview ? ["failed", "cancelled", "ready"] : ["failed", "cancelled"],
+                ),
                 // Progress starts as Uncloud starts deploying; an attempt stopped before created nothing.
                 gt(deployments.progress, 0),
             ),
@@ -90,14 +98,23 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .limit(1);
 
     // Resources deployed before snapshots were kept still know their last published spec.
+    const spec = snapshot?.spec ?? resource.spec;
+
+    // A preview's volumes are its own, even ones its Compose file pins a name for.
+    const ran = (compose: string | null) =>
+        compose && preview ? previewCompose(compose) : compose;
+
+    const attempts = attempted.map((entry) => ({ ...entry, spec: ran(entry.spec) }));
+
     const deployed = {
-        spec: snapshot?.spec ?? resource.spec,
+        spec: ran(spec),
         prefix: snapshot?.prefix ?? resourceComposePrefix(resource) ?? "",
     };
 
     return {
         ...deployed,
         services: [...new Set([deployed, ...attempts].flatMap(snapshotServices))],
+        volumes: [...new Set([deployed, ...(preview ? attempts : [])].flatMap(ownedVolumes))],
         builtImages: built !== undefined,
     };
 }
@@ -465,7 +482,7 @@ export async function removeResources(
     const kept = keepVolumes
         ? await existingVolumes(
               uc,
-              deployed.flatMap(ownedVolumes).filter((name) => !pinned.has(name)),
+              deployed.flatMap((snapshot) => snapshot.volumes).filter((name) => !pinned.has(name)),
           )
         : new Map<string, string[]>();
 
@@ -505,8 +522,8 @@ export async function removeResources(
 
     await tx.delete(resources).where(inArray(resources.id, ids));
 
-    for (const { resource, ...snapshot } of deployed) {
-        for (const name of ownedVolumes(snapshot)) {
+    for (const { resource, volumes: owned } of deployed) {
+        for (const name of owned) {
             const machines = kept.get(name);
 
             if (!machines) continue;

@@ -22,6 +22,8 @@ import { readComposeConfigFiles } from "../../resources/deployment";
 import { buildProjectGraph, volumeGraph } from "../../project-graph";
 import { readBranchConfigFiles } from "./git";
 import { environmentIdInput } from "../../environments";
+import { isPreview } from "../../environment-kind";
+import { previewCompose } from "@clowder/uncloud/preview";
 
 export const resourceGraphRouter = {
     // Services and same-project references for the project canvas; status comes from
@@ -167,6 +169,10 @@ export const resourceGraphRouter = {
                 )
                 .where(inEnvironment);
 
+            // A preview serves other domains, and names volumes differently, than its Compose says.
+            const preview = await isPreview(db, input.environmentId ?? input.projectId);
+            const shown = (spec: string | null) => (spec && preview ? previewCompose(spec) : spec);
+
             const graph = buildProjectGraph(
                 rows.map(
                     ({
@@ -183,6 +189,8 @@ export const resourceGraphRouter = {
                         ...row
                     }) => ({
                         ...row,
+                        spec: shown(row.spec),
+                        draftSpec: shown(row.draftSpec),
                         branchConfigFiles: branchConfigs.get(row.id),
                         deployed:
                             deployedEnv === null || deployedPrefix === null
@@ -194,7 +202,7 @@ export const resourceGraphRouter = {
                             attemptedPrefix === null
                                 ? null
                                 : {
-                                      spec: attemptedSpec,
+                                      spec: shown(attemptedSpec) ?? attemptedSpec,
                                       env: attemptedEnv,
                                       prefix: attemptedPrefix,
                                       configFiles: attemptedConfigFiles ?? {},
@@ -323,9 +331,13 @@ export const resourceGraphRouter = {
         )
         .use(resourceReadMiddleware)
         .handler(async ({ context: { db, resource } }) => {
-            const compose = resource.draftSpec?.trim() ? resource.draftSpec : resource.spec;
+            const saved = resource.draftSpec?.trim() ? resource.draftSpec : resource.spec;
 
-            if (!compose?.trim()) return [];
+            if (!saved?.trim()) return [];
+
+            const compose = (await isPreview(db, resource.environmentId))
+                ? previewCompose(saved)
+                : saved;
 
             const [project] = await db
                 .select({

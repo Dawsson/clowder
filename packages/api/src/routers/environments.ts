@@ -5,6 +5,8 @@ import {
     clusters,
     deployments,
     environments,
+    gitConnections,
+    type GitProvider,
     projects,
     resourceDeploymentInputs,
     resourceGroups,
@@ -14,13 +16,15 @@ import { keepEnvValues } from "@clowder/kubernetes/copy";
 import { ManifestError } from "@clowder/kubernetes/manifests";
 import { parseEnvLines, setEnvVariable } from "@clowder/config/env-lines";
 import { prefixName, resourceComposePrefix, resourceEnv } from "@clowder/uncloud/compose";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
 import * as v from "valibot";
 
 import { audit } from "../audit";
 import { organizationProcedure } from "..";
 import { composeResourceTypes } from "../databases";
 import { removeAllResources } from "../environments";
+import { registerGitWebhook } from "./connections";
+import { hasClusterDomain } from "./resources/git";
 import { composeServices } from "../project-graph";
 import { assertProjectVisible } from "./resources/access";
 import { copyRow, copySpec, remapReferences } from "./resources/transfer";
@@ -44,6 +48,9 @@ const environmentName = v.pipe(
 // What a fork copies: configuration only. Buckets, sandboxes and volumes hold data of their own.
 const forkedTypes = [...composeResourceTypes, "manifests"];
 
+/** Generic servers have no pull requests, and Bitbucket no labels to allow a preview with. */
+export const withoutPreviews: GitProvider[] = ["generic", "bitbucket"];
+
 async function editableEnvironment(
     db: Executor,
     organizationId: string,
@@ -56,7 +63,9 @@ async function editableEnvironment(
             projectId: environments.projectId,
             name: environments.name,
             parentId: environments.parentId,
+            pullRequest: environments.pullRequest,
             clusterId: projects.clusterId,
+            clusterKind: clusters.kind,
         })
         .from(environments)
         .innerJoin(projects, eq(projects.id, environments.projectId))
@@ -196,7 +205,7 @@ function mergedSettings(child: Resource, parentSettings: Resource["settings"]) {
  * the parent's spec as a draft and its new variables, and ones whose original is gone are staged
  * for deletion. Nothing deploys; the canvas shows it all as staged changes.
  */
-async function pullFromParent(
+export async function pullFromParent(
     tx: Parameters<typeof removeAllResources>[0],
     environment: { id: string; projectId: string; clusterId: string },
     parentId: string,
@@ -381,8 +390,13 @@ export const environmentsRouter = {
                     id: environments.id,
                     name: environments.name,
                     parentId: environments.parentId,
+                    // Deploys a pull request, and goes away with it.
+                    isPreview: sql<boolean>`${environments.pullRequest} is not null`,
+                    // Pull requests get a fork of this one.
+                    hasPreviews: sql<boolean>`${projects.previewEnvironmentId} is not distinct from ${environments.id}`,
                 })
                 .from(environments)
+                .innerJoin(projects, eq(projects.id, environments.projectId))
                 .where(eq(environments.projectId, input.projectId))
                 .orderBy(
                     sql`${environments.id} <> ${environments.projectId}`,
@@ -468,6 +482,11 @@ export const environmentsRouter = {
                     input.environmentId,
                 );
 
+                if (environment.pullRequest)
+                    throw new ORPCError("BAD_REQUEST", {
+                        message: "A preview follows its pull request, so it doesn't sync.",
+                    });
+
                 if (!environment.parentId)
                     throw new ORPCError("BAD_REQUEST", {
                         message:
@@ -479,6 +498,76 @@ export const environmentsRouter = {
                 return { id: environment.id };
             }),
         ),
+
+    // Null turns them off: open previews stay until their pull requests close.
+    setPreviewEnvironment: organizationProcedure
+        .meta(audit("environment.set_previews", "environment"))
+        .input(v.object({ projectId: uuid, environmentId: v.nullable(uuid) }))
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            const { projectId, environmentId } = input;
+
+            const environment = await editableEnvironment(
+                db,
+                organizationId,
+                projectId,
+                environmentId ?? projectId,
+            );
+
+            if (!environmentId) {
+                await db
+                    .update(projects)
+                    .set({ previewEnvironmentId: null, previewsEnabledAt: null })
+                    .where(eq(projects.id, projectId));
+
+                return { environmentId };
+            }
+
+            if (environment.pullRequest)
+                throw new ORPCError("BAD_REQUEST", {
+                    message: "A preview can't have previews of its own.",
+                });
+
+            if (environment.clusterKind !== "uncloud")
+                throw new ORPCError("PRECONDITION_FAILED", {
+                    message: "Pull request previews only run on Uncloud clusters.",
+                });
+
+            const repositories = await db
+                .selectDistinct({
+                    connectionId: gitConnections.id,
+                    url: sql<string>`${resources.gitSource}->>'repositoryUrl'`,
+                })
+                .from(resources)
+                .innerJoin(gitConnections, eq(gitConnections.id, resources.gitConnectionId))
+                .where(
+                    and(
+                        eq(resources.environmentId, environmentId),
+                        notInArray(gitConnections.provider, withoutPreviews),
+                    ),
+                );
+
+            if (!repositories.length)
+                throw new ORPCError("BAD_REQUEST", {
+                    message: `"${environment.name}" has no resource from a Git connection with labelled pull requests. Add one first.`,
+                });
+
+            if (!(await hasClusterDomain(db, projectId)))
+                throw new ORPCError("PRECONDITION_FAILED", {
+                    message:
+                        "Previews are served under the cluster's domain, and Clowder found none. Reserve one on the cluster page first.",
+                });
+
+            await db
+                .update(projects)
+                .set({ previewEnvironmentId: environmentId, previewsEnabledAt: new Date() })
+                .where(eq(projects.id, projectId));
+
+            // Never throws, and saving should not wait on the provider.
+            for (const { connectionId, url } of repositories)
+                void registerGitWebhook(db, organizationId, connectionId, url, true);
+
+            return { environmentId };
+        }),
 
     // Like deleting a project: its resources leave the cluster first. Production stays.
     deleteEnvironment: organizationProcedure

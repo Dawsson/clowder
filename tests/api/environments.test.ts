@@ -104,7 +104,15 @@ describe("environments API (PostgreSQL)", () => {
 
     it("gives every project a production environment with its id", async () => {
         expect(await call(environmentsRouter.listEnvironments, { projectId }, { context })).toEqual(
-            [{ id: projectId, name: "production", parentId: null }],
+            [
+                {
+                    id: projectId,
+                    name: "production",
+                    parentId: null,
+                    isPreview: false,
+                    hasPreviews: false,
+                },
+            ],
         );
     });
 

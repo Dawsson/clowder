@@ -170,6 +170,13 @@ export const projects = t.pgTable(
             .$defaultFn(() => new Date()),
         isInternal: t.boolean("is_internal").default(false),
         canvasLayout: t.jsonb("canvas_layout").$type<CanvasLayout>(),
+        // The environment every pull request gets a fork of; null when previews are off.
+        previewEnvironmentId: t
+            .uuid("preview_environment_id")
+            .references((): t.AnyPgColumn => environments.id, { onDelete: "set null" }),
+        // Pull requests without activity since then get no preview, so turning previews on
+        // doesn't deploy every one that already has the label.
+        previewsEnabledAt: t.timestamp("previews_enabled_at", { withTimezone: true }),
         updatedAt: t
             .timestamp("updated_at", { withTimezone: true })
             .notNull()
@@ -178,6 +185,15 @@ export const projects = t.pgTable(
     },
     (table) => [t.index("projects_cluster_idx").on(table.clusterId)],
 );
+
+/** The pull request a preview environment deploys. */
+export type EnvironmentPullRequest = {
+    connectionId: string;
+    repositoryUrl: string;
+    number: string;
+    /** The last comment Clowder posted on it, so an unchanged one isn't sent again. */
+    comment?: string;
+};
 
 // A project's resources are split into environments. The default one (`production`) has its
 // project's id, so its Kubernetes namespace stays `clowder-<project id>`. A trigger on `projects`
@@ -195,6 +211,8 @@ export const environments = t.pgTable(
         parentId: t.uuid("parent_id").references((): t.AnyPgColumn => environments.id, {
             onDelete: "set null",
         }),
+        // Set on a preview, which is deleted once its pull request closes.
+        pullRequest: t.jsonb("pull_request").$type<EnvironmentPullRequest>(),
         createdAt: t
             .timestamp("created_at", { withTimezone: true })
             .notNull()
@@ -468,6 +486,8 @@ export type DeploymentMetadata = {
     };
     /** Each service's image with Variables and references resolved, saved by the worker. */
     images?: Record<string, string>;
+    /** Where its `x-ports` are served over HTTP, saved by the worker. */
+    urls?: string[];
     /** Config files shipped as overrides instead of Git versions, by `configs.*.file`. */
     configOverrides?: string[];
 };

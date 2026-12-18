@@ -12,6 +12,7 @@ import { queueResourceDeployment } from "@clowder/workflows/runtime";
 import { and, eq, sql } from "drizzle-orm";
 
 import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
+import { syncPreviews } from "./previews";
 import {
     deploymentSource,
     insertResourceDeployment,
@@ -75,6 +76,9 @@ export async function watchGitSources(db: Database, signal: AbortSignal, connect
             console.error("Watching Git failed:", error);
         }
     }
+
+    // Last and on a budget: a Git host that hangs must not hold up pushes.
+    await syncPreviews(db, signal, connectionId);
 }
 
 async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "poll") {

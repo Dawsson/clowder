@@ -789,7 +789,7 @@ function inlineEnvFiles(doc: YAML.Document, variables: Record<string, string>) {
 }
 
 /** A map's entries as Compose reads them: `<<` merges resolved, under the map's own keys. */
-function mergedEntries(doc: YAML.Document, map: YAMLMap) {
+export function mergedEntries(doc: YAML.Document, map: YAMLMap) {
     const entries = new Map<string, Node | null>();
     const merges: Node[] = [];
 
@@ -812,6 +812,45 @@ function mergedEntries(doc: YAML.Document, map: YAMLMap) {
         }
 
     return entries;
+}
+
+/**
+ * Writes out every alias and `<<` merge, so edits to one part of the file never reach another
+ * and nothing hides behind an anchor. Scalars keep how they were written. False, with the document
+ * as it was, when it has an alias that leads nowhere, to itself, or to far too much.
+ */
+export function expandAliases(doc: YAML.Document) {
+    try {
+        // Fails on all three, before any of it is written out.
+        JSON.stringify(doc.toJS({ maxAliasCount: 100 }));
+    } catch {
+        return false;
+    }
+
+    YAML.visit(doc, {
+        Alias: (_, alias) => {
+            const copy = alias.resolve(doc)?.clone();
+
+            return isNode(copy) ? copy : undefined;
+        },
+    });
+
+    YAML.visit(doc, {
+        Node(_, node) {
+            if (!isAlias(node)) node.anchor = undefined;
+
+            if (!isMap(node) || !node.has("<<")) return;
+
+            const merged = new YAMLMap<Node, Node | null>();
+
+            for (const [key, value] of mergedEntries(doc, node))
+                merged.set(doc.createNode(key), value);
+
+            return merged;
+        },
+    });
+
+    return true;
 }
 
 /** A plain copy of `node`: no anchors, nested aliases resolved. */
@@ -843,7 +882,7 @@ function detachAliases(doc: YAML.Document, node: Node) {
     });
 }
 
-function resolvedNode(doc: YAML.Document, node: Node | null | undefined) {
+export function resolvedNode(doc: YAML.Document, node: Node | null | undefined) {
     return isAlias(node) ? node.resolve(doc) : (node ?? undefined);
 }
 

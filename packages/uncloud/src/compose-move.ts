@@ -2,6 +2,7 @@ import { parseEnv } from "node:util";
 import {
     CADDY_UPSTREAMS_SERVICE,
     composeConfigFiles,
+    expandAliases,
     loadsResourceEnv,
     rewriteComposeHostname,
     serviceVariable,
@@ -863,12 +864,16 @@ function rewriteUsedEnv(envText: string, keys: Set<string>, rewrite: (text: stri
  */
 export function unpinVolumeNames(compose: string) {
     const doc = YAML.parseDocument(compose);
+
+    if (doc.errors.length || !expandAliases(doc)) return compose;
+
     const volumes = doc.get("volumes", true);
 
-    if (doc.errors.length || !isMap(volumes)) return compose;
+    if (!isMap(volumes)) return compose;
 
+    // `external` may also be a variable, or a map with the name.
     const pinned = volumes.items.flatMap(({ value }) =>
-        isMap(value) && value.has("name") && value.get("external") !== true ? [value] : [],
+        isMap(value) && value.has("name") && !value.get("external") ? [value] : [],
     );
 
     for (const volume of pinned) volume.delete("name");
