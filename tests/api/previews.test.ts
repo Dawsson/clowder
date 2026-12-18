@@ -20,6 +20,7 @@ import type { Context } from "../../packages/api/src/context";
 import * as git from "../../packages/api/src/git";
 import * as provider from "../../packages/api/src/git/provider";
 import { previewComment, syncPreviews } from "../../packages/api/src/git/previews";
+import { watchGitSources } from "../../packages/api/src/git/watch";
 import { encryptGitCredentials } from "../../packages/api/src/git/secrets";
 import { environmentsRouter } from "../../packages/api/src/routers/environments";
 import * as runtime from "@clowder/workflows/runtime";
@@ -68,6 +69,7 @@ describe("pull request previews (PostgreSQL)", () => {
     const over = vi.spyOn(provider, "isGitPullRequestOver");
     const comment = vi.spyOn(provider, "commentOnGitPullRequest");
     const read = vi.spyOn(git, "readGitSources");
+    const head = vi.spyOn(git, "readGitHead");
     const queue = vi.spyOn(runtime, "queueResourceDeployment");
     const cancel = vi.spyOn(runtime, "cancelDeploymentJob");
 
@@ -168,9 +170,12 @@ describe("pull request previews (PostgreSQL)", () => {
             },
         ]);
 
-        pulls.mockReset().mockResolvedValue([pull]);
+        pulls
+            .mockReset()
+            .mockImplementation(async (_account, url) => (url === repositoryUrl ? [pull] : []));
         files.mockReset().mockResolvedValue(["web/src/index.ts"]);
         over.mockReset().mockResolvedValue(false);
+        head.mockReset().mockResolvedValue("b".repeat(40));
         comment.mockReset().mockResolvedValue();
         queue.mockReset().mockResolvedValue();
         cancel.mockReset().mockResolvedValue();
@@ -211,6 +216,34 @@ describe("pull request previews (PostgreSQL)", () => {
         // Nothing about production moved.
         const [web] = await db.select().from(resources).where(eq(resources.id, webId));
         expect(web).toMatchObject({ draftSpec: compose("main"), gitSource: { branch: "main" } });
+    });
+
+    it("waits for a Compose file the branch doesn't have, and deploys it once it's back", async () => {
+        const found = read.getMockImplementation()!;
+
+        read.mockResolvedValue([new Error("Git file not found")]);
+        await sync();
+
+        const [preview] = await previews();
+
+        const deployed = async () =>
+            (
+                await db
+                    .select({ name: resources.name, spec: deployments.spec })
+                    .from(deployments)
+                    .innerJoin(resources, eq(resources.id, deployments.resourceId))
+                    .where(eq(resources.environmentId, preview!.id))
+            ).toSorted((a, b) => a.name.localeCompare(b.name));
+
+        expect(await deployed()).toMatchObject([{ name: "db" }]);
+
+        read.mockImplementation(found);
+        await watchGitSources(db, new AbortController().signal);
+
+        expect(await deployed()).toMatchObject([
+            { name: "db" },
+            { name: "web", spec: compose("feature") },
+        ]);
     });
 
     it("keeps the repository of a copy whose pinned volume it had to rename", async () => {

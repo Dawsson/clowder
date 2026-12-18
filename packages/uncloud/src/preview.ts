@@ -4,7 +4,7 @@ import { unpinVolumeNames } from "./compose-move";
 
 // The container port and protocol of an HTTP `x-ports` entry, after any hostname:
 // `app.example.com:8080/https`, `${HOST:-a.com}:${PORT:-80}` or `8080`.
-const HTTP_PORT = /(?:^|:)((?:\d+|\$\w+|\$\{\w+(?::?-\d+)?\})(?:\/https?)?)$/u;
+const HTTP_PORT = /(?:^|:)((?:\d+|\$\w+|\$\{\w+(?:[^{}]|\$\{[^{}]*\})*\})(?:\/https?)?)$/u;
 
 /**
  * What a pull request's preview runs of a Compose file: everything that would collide with the

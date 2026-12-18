@@ -59,9 +59,9 @@ A preview can't clash with the environment it copies, so it runs the Compose fil
 - Variables are copied as they are. For an app that needs its own URL, use [`${<SERVICE>_PUBLIC_DOMAIN}`](/docs/deploy/configs) instead of writing the domain out.
 
 <Callout type="warn">
-    External volumes, bind mounts and [buckets](/docs/deploy/buckets) aren't copied. A preview that uses
-    one reads and writes the same data as the original. Copy an environment like `staging` if that
-    matters.
+    External volumes, bind mounts and [buckets](/docs/deploy/buckets) aren't copied. A preview that
+    uses one reads and writes the same data as the original. Copy an environment like `staging` if
+    that matters.
 </Callout>
 
 Deleting a preview whose pull request is still open creates it again from scratch. Turning previews off keeps the existing ones until their pull requests close or lose the label. Buckets and sandboxes added to a preview have to be deleted by hand before it can go.

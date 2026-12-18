@@ -86,6 +86,17 @@ volumes:
         });
     });
 
+    it("keeps ports written as any Variable expression", () => {
+        for (const port of ["$PORT", "${PORT:?}", "${PORT:?set it}", "${PORT:-${OTHER:-80}}"])
+            expect(
+                parse(
+                    previewCompose(
+                        `services: { web: { x-ports: ['${"${HOST:-a.com}"}:${port}/https'] } }`,
+                    ),
+                ).services.web["x-ports"],
+            ).toEqual([`\${WEB_SERVICE_NAME}.\${CLOWDER_DOMAIN}:${port}/https`]);
+    });
+
     it("leaves files with impossible aliases to whoever deploys them", () => {
         for (const compose of ["services:\n  a: &a { b: *a }\n", "services: { a: *gone }\n"])
             expect(previewCompose(compose)).toBe(compose);

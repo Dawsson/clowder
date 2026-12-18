@@ -340,8 +340,20 @@ async function createPreview(
                 .update(resources)
                 .set(
                     file instanceof Error
-                        ? // The pull request removes or breaks its file, so there is nothing to run.
-                          { pendingDelete: true }
+                        ? // The branch doesn't have its file, so there is nothing to run. Without a
+                          // revision the watcher keeps looking, and deploys it if it comes back.
+                          {
+                              gitConnectionId: connectionId,
+                              gitSource: {
+                                  ...gitSource,
+                                  branch: repo.branch,
+                                  revision: "",
+                                  message: "",
+                                  blob: "",
+                                  tree: "",
+                                  autoDeploy: true,
+                              },
+                          }
                         : {
                               // An app source's Compose file is Clowder's, not the branch's.
                               ...(!gitSource.app && {
@@ -384,6 +396,8 @@ async function deployNewResources(
                 eq(resources.environmentId, preview.id),
                 inArray(resources.type, composeResourceTypes),
                 eq(resources.pendingDelete, false),
+                // Not in the branch; see `createPreview`.
+                sql`${resources.gitSource}->>'revision' is distinct from ''`,
                 notExists(
                     db
                         .select({ id: deployments.id })
