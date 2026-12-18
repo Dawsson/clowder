@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ConnectionField from "$lib/components/clusters/connection-field.svelte";
     import BucketIcon from "$lib/components/shared/bucket-icon.svelte";
     import WrapText from "$lib/components/shared/wrap-text-icon.svelte";
     import { Badge } from "$lib/components/ui/badge";
@@ -119,6 +120,13 @@
         ["storefront-7f3a.clowder.run", "Port 3000"],
     ];
 
+    const sandboxDetails = [
+        ["Image", "debian:stable-slim"],
+        ["Cluster", "production"],
+        ["Machine", "Any"],
+        ["Runtime", "kata"],
+    ] as const;
+
     const noop = () => {};
 
     const terminalLines = [
@@ -191,11 +199,20 @@
     href: string,
     plate: Snippet,
     copy: string,
+    wide = false,
 )}
     <article
-        class="flex flex-col overflow-hidden rounded-2xl border bg-card"
+        class={[
+            "flex flex-col overflow-hidden rounded-2xl border bg-card",
+            wide && "lg:col-span-2 lg:flex-row lg:items-center",
+        ]}
     >
-        <div class="relative isolate h-80 overflow-hidden border-b">
+        <div
+            class={[
+                "relative isolate h-80 overflow-hidden border-b",
+                wide && "lg:w-1/2 lg:border-r lg:border-b-0",
+            ]}
+        >
             <dither-field pattern="corner"></dither-field>
             {@render plate()}
         </div>
@@ -499,6 +516,38 @@
     </div>
 {/snippet}
 
+<!-- settings-sandbox.svelte: the SSH command, then what the sandbox runs on. -->
+{#snippet sandboxSettings()}
+    <div class="space-y-8">
+        <div>
+            <SettingsTitle
+                text="SSH"
+                description="Log in with the key or password you chose."
+            />
+            <div class="mt-4">
+                <ConnectionField
+                    label="Command"
+                    value="ssh -p 30412 root@192.0.2.10"
+                />
+            </div>
+        </div>
+        <dl class="divide-y rounded-md border text-sm">
+            {#each sandboxDetails as [term, value] (term)}
+                <div
+                    class="flex items-center justify-between gap-4 px-4 py-3"
+                >
+                    <dt class="shrink-0 text-muted-foreground">
+                        {term}
+                    </dt>
+                    <dd class="min-w-0 truncate font-mono">
+                        {value}
+                    </dd>
+                </div>
+            {/each}
+        </dl>
+    </div>
+{/snippet}
+
 <!-- canvas-resource-logs.svelte and canvas-log-table.svelte: the filter row, then the table. -->
 {#snippet logTable()}
     <div class="flex h-full min-h-0 flex-col">
@@ -653,6 +702,17 @@
     )}
 {/snippet}
 
+{#snippet sandboxPlate()}
+    {@render panel(
+        "agent-box",
+        false,
+        ["Deployments", "Terminal", "Settings"],
+        "Settings",
+        "padded",
+        sandboxSettings,
+    )}
+{/snippet}
+
 <!-- The web app's root layout icon defaults (apps/web/src/routes/+layout.svelte). -->
 <IconContext
     values={{ weight: "bold", size: 24, "aria-hidden": "true" }}
@@ -693,6 +753,13 @@
             "/docs/deploy/buckets",
             bucketPlate,
             "Run RustFS on your cluster or connect Cloudflare R2 or any S3 provider. Each bucket gets its own key.",
+        )}
+        {@render card(
+            "Sandboxes you can SSH into.",
+            "/docs/deploy/sandboxes",
+            sandboxPlate,
+            "Start a Debian or Ubuntu container for experiments, dev environments or AI agents, and log in as root with your own key. For more isolation, run it in a microVM with a runtime such as Kata Containers.",
+            true,
         )}
     </div>
 </IconContext>
