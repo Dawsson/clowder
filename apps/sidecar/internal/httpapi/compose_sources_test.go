@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
@@ -96,6 +97,9 @@ configs: {conf: {content: "a: $$b"}}
 }
 
 func TestClowderInternalComposeFilesPassSourceCheck(t *testing.T) {
+	if _, err := os.Stat("../../../../internal"); errors.Is(err, os.ErrNotExist) {
+		t.Skip("outside the repository checkout (sidecar image build context)")
+	}
 	for _, name := range []string{"caddy", "monitoring", "sidecar"} {
 		content, err := os.ReadFile("../../../../internal/" + name + "/compose.yaml")
 		require.NoError(t, err)
