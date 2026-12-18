@@ -220,6 +220,7 @@ flex-col
 flex-row
 flex-row-reverse
 flex-wrap
+focus-visible:outline-hidden
 focus-visible:outline-none
 focus-visible:ring-2
 focus-visible:ring-inset
@@ -232,6 +233,7 @@ font-mono
 font-normal
 font-sans
 font-semibold
+forced-colors:bg-[CanvasText]!
 gap-1
 gap-1.5
 gap-2

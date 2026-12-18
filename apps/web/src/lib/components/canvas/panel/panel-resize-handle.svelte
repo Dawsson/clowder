@@ -1,9 +1,16 @@
 <!-- The divider on the details panel's left edge: drag it to resize the panel, to the far left to fill the canvas, past the minimum to close it. -->
 <script lang="ts">
     import type { PanelSize } from "./panel-size.svelte";
-    import { minPanelWidth } from "./panel-width";
 
     let { panel }: { panel: PanelSize } = $props();
+
+    const valueText = $derived.by(() => {
+        if (panel.edge === 0) return "Closed";
+
+        return panel.full
+            ? "Full width"
+            : `${Math.round(panel.edge)} pixels`;
+    });
 
     // The panel can go away mid-drag, when its resource is deleted or the window gets narrow.
     $effect(() => panel.cancel);
@@ -19,14 +26,12 @@
     tabindex="0"
     aria-orientation="vertical"
     aria-label="Resize details panel"
-    aria-valuemin={minPanelWidth}
+    aria-valuemin={0}
     aria-valuemax={panel.canvasWidth}
-    aria-valuenow={Math.round(panel.width)}
-    aria-valuetext={panel.full
-        ? "Full width"
-        : `${Math.round(panel.width)} pixels`}
+    aria-valuenow={Math.round(panel.edge)}
+    aria-valuetext={valueText}
     class={[
-        "group absolute bottom-0 z-30 w-3 translate-x-1/2 touch-pan-y outline-none select-none pointer-coarse:w-6",
+        "group absolute bottom-0 z-30 w-3 translate-x-1/2 touch-pan-y select-none focus-visible:outline-hidden pointer-coarse:w-6",
         panel.full ? "top-0" : "top-6",
     ]}
     style:right="{Math.min(panel.edge, panel.canvasWidth - 6)}px"
@@ -44,7 +49,7 @@
     ></div>
     <div
         class={[
-            "absolute left-1/2 h-8 -translate-1/2 rounded-full transition-[opacity,scale,width,background-color] duration-100 ease-out group-hover:scale-y-100 group-hover:opacity-100 group-hover:delay-60 group-focus-visible:scale-y-100 group-focus-visible:bg-foreground group-focus-visible:opacity-100 motion-reduce:scale-y-100 pointer-coarse:scale-y-100 pointer-coarse:opacity-100",
+            "absolute left-1/2 h-8 -translate-1/2 rounded-full transition-[opacity,scale,width,background-color] duration-100 ease-out forced-colors:bg-[CanvasText]! group-hover:scale-y-100 group-hover:opacity-100 group-hover:delay-60 group-focus-visible:scale-y-100 group-focus-visible:bg-foreground group-focus-visible:opacity-100 motion-reduce:scale-y-100 pointer-coarse:scale-y-100 pointer-coarse:opacity-100",
             panel.held
                 ? "scale-y-100 opacity-100"
                 : "scale-y-50 opacity-0",

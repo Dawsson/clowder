@@ -51,6 +51,8 @@ test("the details panel's divider resizes, cancels, fills the canvas and closes 
     await grab();
     await page.mouse.move(right - 200, 400);
     await expect.poll(left).toBeGreaterThanOrEqual(Math.round(right));
+    await expect(divider).toHaveAttribute("aria-valuetext", "Closed");
+    await expect(divider).toHaveAttribute("aria-valuenow", "0");
     await page.mouse.move(right - 600, 400);
     await expect.poll(left).toBeLessThan(right - 590);
     await page.mouse.up();
