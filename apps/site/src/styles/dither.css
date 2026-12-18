@@ -14,7 +14,7 @@ dither-field:not([style]) {
 }
 
 /* Across the whole window, past the page's column; the element around it clips the rest. */
-dither-field:is([pattern="hero"], [pattern="rise"]) {
+dither-field:is([pattern="hero"], [pattern="rise"], [pattern="climb"]) {
     left: 50%;
     width: calc(160 * var(--square));
     mask-size: 100% 100%;
@@ -25,6 +25,12 @@ dither-field:is([pattern="hero"], [pattern="rise"]) {
 dither-field[pattern="rise"] {
     bottom: 0;
     height: calc(20 * var(--square));
+}
+
+/* The footer and as much again above it (global.css). */
+dither-field[pattern="climb"] {
+    bottom: 0;
+    height: calc(40 * var(--square));
 }
 
 /* The header dissolving into the page under it. */

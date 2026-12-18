@@ -36,6 +36,27 @@ function rise(columns: number, rows: number): Pattern {
     ];
 }
 
+/** The end of a docs page: the footer's "rise", climbing 20 squares out of it on the right, under the table of contents. */
+function climb(): Pattern {
+    const [columns, rows, footer] = rise(160, 20);
+
+    return [
+        columns,
+        rows * 2,
+        (x, y) => {
+            const right = clamp((x - 98) / 12);
+            const height = clamp(y / 20 + 0.4 * noise(x / 7, 5) - 0.05);
+
+            const glow =
+                (0.36 * height ** 1.6 + 0.35 * noise(x / 8, y / 7) * clamp(height * 3 - 0.5)) *
+                right *
+                clamp((rows * 2 - y) / 16);
+
+            return Math.max(glow, y < rows ? 0 : footer(x, y - rows));
+        },
+    ];
+}
+
 const patterns = new Map<string, Pattern>([
     // Behind the hero dashboard, whose top is at row 18: brightest beside it (35 squares from the
     // middle), gone before the next section and at the sides. Its ragged top climbs next to the copy
@@ -63,6 +84,7 @@ const patterns = new Map<string, Pattern>([
     ],
     // The end of the page.
     ["rise", rise(160, 20)],
+    ["climb", climb()],
     // Behind the phone menu.
     ["menu", rise(40, 30)],
     // The header's bottom edge, in the page's color: solid squares, so the page shows between them.
