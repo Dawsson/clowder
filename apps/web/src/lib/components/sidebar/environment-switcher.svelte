@@ -115,12 +115,13 @@
     }
 </script>
 
+<!-- Keeps its width up to half the row; the project name truncates first. -->
 <Menu bind:open>
     <MenuTrigger
         class={buttonVariants({
             variant: "ghost",
             size: "sm",
-            class: "min-w-0 gap-1.5 font-medium text-muted-foreground data-popup-open:bg-accent",
+            class: "max-w-1/2 gap-1.5 font-medium text-muted-foreground data-popup-open:bg-accent",
         })}
         aria-label="Switch environment"
     >

@@ -52,7 +52,7 @@
         class={buttonVariants({
             variant: "ghost",
             size: "sm",
-            class: "-ms-2 min-w-0 gap-1.5 font-medium data-popup-open:bg-accent",
+            class: "-ms-2 min-w-0 shrink gap-1.5 font-medium data-popup-open:bg-accent",
         })}
         aria-label="Switch project"
     >

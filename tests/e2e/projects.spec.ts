@@ -134,6 +134,41 @@ test.describe("resources", () => {
         await expect(page.getByText("1 change", { exact: true })).toBeVisible();
     });
 
+    test("staged changes leave a phone's header readable", async ({ page }) => {
+        await page.setViewportSize({ width: 360, height: 740 });
+        const { id: projectId } = await project(page);
+        await rpc(page, "resources/createResource", {
+            projectId,
+            name: unique("api"),
+            type: "compose",
+            compose: nginx,
+        });
+        await page.goto(`/projects/${projectId}/canvas`);
+
+        const changes = page.getByRole("button", { name: "1 change", exact: true });
+        await expect(changes).toBeVisible();
+
+        const box = async (name: string) =>
+            (await page
+                .locator("header")
+                .getByRole("button", { name, exact: true })
+                .boundingBox())!;
+
+        const environment = await box("Switch environment");
+        const activity = await box("Activity");
+        const deploy = await box("Deploy");
+        const add = await box("Add");
+        expect(environment.x + environment.width).toBeLessThanOrEqual(activity.x);
+        expect(deploy.y).toBeGreaterThanOrEqual(activity.y + activity.height);
+        expect(add.y).toBe(deploy.y);
+        expect(deploy.x + deploy.width).toBeLessThanOrEqual(add.x);
+        expect(add.x + add.width).toBeLessThanOrEqual(360);
+
+        // The environment's name shows in full; the project's is the one to truncate.
+        const name = page.getByRole("button", { name: "Switch environment" }).locator("span");
+        expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    });
+
     test("invalid Compose is saved but cannot be deployed", async ({ page }) => {
         const { id: projectId } = await project(page);
 

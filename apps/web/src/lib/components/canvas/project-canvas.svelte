@@ -1054,11 +1054,17 @@
 </script>
 
 {#snippet headerActions()}
-    <div class="flex items-center gap-2">
+    <!-- Phones give staged changes and Add a row of their own, leaving the names the first one. -->
+    <div
+        class={[
+            "flex items-center gap-2",
+            changes.length && "@max-xl:order-last @max-xl:basis-full",
+        ]}
+    >
         {#if changes.length}
-            <!-- Centered in the header on wide screens; narrow ones keep it inline. -->
+            <!-- Centered in the header on wide screens, inline on narrower ones. -->
             <div
-                class="border-e pe-2 @3xl:absolute @3xl:left-1/2 @3xl:-translate-x-1/2 @3xl:border-none @3xl:pe-0"
+                class="border-e pe-2 @max-xl:grow @3xl:absolute @3xl:left-1/2 @3xl:-translate-x-1/2 @3xl:border-none @3xl:pe-0"
             >
                 <ApplyBar {projectId} {changes} />
             </div>
