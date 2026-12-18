@@ -1,6 +1,7 @@
 ---
 import BellRinging from 'phosphor-svelte/lib/BellRingingIcon';
 import ClockCounterClockwise from 'phosphor-svelte/lib/ClockCounterClockwiseIcon';
+import Cube from 'phosphor-svelte/lib/CubeIcon';
 import GitFork from 'phosphor-svelte/lib/GitForkIcon';
 import IdentificationCard from 'phosphor-svelte/lib/IdentificationCardIcon';
 import Key from 'phosphor-svelte/lib/KeyIcon';
@@ -22,6 +23,7 @@ import InstallCommand from '@/components/install-command.svelte';
 // and its docs page.
 const included = [
   ['Also in the box: ', KubernetesIcon, 'Kubernetes', 'clusters/kubernetes'],
+  [', SSH-ready ', Cube, 'sandboxes', 'deploy/sandboxes'],
   [', ', IdentificationCard, 'single sign-on', 'organization/sso'],
   [', an ', ClockCounterClockwise, 'audit log', 'organization/audit-log'],
   [', ', Key, 'API keys', 'organization/api-keys'],
@@ -41,7 +43,7 @@ const steps = [
 
 <Layout
   title="Clowder - Self-hosted PaaS"
-  description="A self-hosted PaaS built on Uncloud. Deploy Compose services, databases, S3 buckets and more from one dashboard."
+  description="A self-hosted PaaS built on Uncloud. Deploy Compose services, databases, sandboxes, S3 buckets and more from one dashboard."
   image="/og/image.webp"
 >
   <SiteHeader client:load />
@@ -54,8 +56,8 @@ const steps = [
         </h1>
         <div>
           <p class="max-w-md text-lg leading-7 text-pretty text-fd-muted-foreground">
-            Lay out services, databases and buckets on a canvas, connect them, and press deploy. Clowder runs them on
-            your machines, not ours.
+            Lay out services, databases, sandboxes and buckets on a canvas, connect them, and press deploy. Clowder runs
+            them on your machines, not ours.
           </p>
           <div class="mt-6 flex flex-wrap gap-3">
             <Button href="/docs/quickstart" size="lg">Get started</Button>
