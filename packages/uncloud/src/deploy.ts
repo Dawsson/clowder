@@ -10,6 +10,7 @@ import {
     formatComposeFile,
     inlineComposeConfigs,
     interpolateCompose,
+    prefixName,
     type ResourceIdentity,
     type VariableReferences,
 } from "./compose";
@@ -17,6 +18,7 @@ import { buildImages, pruneBuiltImages, type CheckoutSource } from "./build";
 import { composeDatabaseService } from "./database-engines";
 import { deployCompose, environmentCredentials } from "./deploy-compose";
 import { hasSidecar, ucClient, unwrap } from "./index";
+import { parseIngressCompose } from "./ingress";
 import { bounded } from "./initialize-cluster";
 import { clusterReservedServices, deployedServiceNames, staleServices } from "./stale-services";
 
@@ -153,11 +155,22 @@ export async function deployToUncloud(
 
     const images = composeImages(spec);
 
+    const urls = parseIngressCompose(spec).entries.flatMap((entry) => {
+        if (entry.kind !== "http") return [];
+
+        // Uncloud serves a port without a hostname at `<service>.<cluster domain>`.
+        const host =
+            entry.hostname ??
+            (domain && `${prefixName(entry.service, input.prefix ?? undefined)}.${domain}`);
+
+        return host ? [`${entry.protocol}://${host}`] : [];
+    });
+
     // History shows what shipped; Variables and referenced resources may change later.
     await db.$client.query(
-        `UPDATE deployments SET metadata = coalesce(metadata, '{}'::jsonb) || jsonb_build_object('images', $2::jsonb)
+        `UPDATE deployments SET metadata = coalesce(metadata, '{}'::jsonb) || $2::jsonb
          WHERE id = $1`,
-        [attempt.deploymentId, JSON.stringify(images)],
+        [attempt.deploymentId, JSON.stringify({ images, urls })],
     );
 
     const compose = formatComposeFile(

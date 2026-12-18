@@ -789,7 +789,7 @@ function inlineEnvFiles(doc: YAML.Document, variables: Record<string, string>) {
 }
 
 /** A map's entries as Compose reads them: `<<` merges resolved, under the map's own keys. */
-function mergedEntries(doc: YAML.Document, map: YAMLMap) {
+export function mergedEntries(doc: YAML.Document, map: YAMLMap) {
     const entries = new Map<string, Node | null>();
     const merges: Node[] = [];
 
@@ -843,7 +843,7 @@ function detachAliases(doc: YAML.Document, node: Node) {
     });
 }
 
-function resolvedNode(doc: YAML.Document, node: Node | null | undefined) {
+export function resolvedNode(doc: YAML.Document, node: Node | null | undefined) {
     return isAlias(node) ? node.resolve(doc) : (node ?? undefined);
 }
 

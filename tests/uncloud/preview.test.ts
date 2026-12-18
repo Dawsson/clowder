@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vite-plus/test";
+import { parse } from "yaml";
+import { composeVariables } from "@clowder/uncloud/compose";
+import { previewCompose } from "@clowder/uncloud/preview";
+
+describe("previewCompose", () => {
+    it("drops what would collide with the original environment", () => {
+        const compose = `x-base: &base
+  x-caddy: |
+    shop.example.com { reverse_proxy {{upstreams 80}} }
+services:
+  web:
+    <<: *base
+    image: web
+    x-ports: ["5432:5432@host", "shop.example.com:8080/https", "www.example.com:9000/https"]
+  api:
+    image: api
+    ports: ["3000:3000"]
+    x-ports: ["\${HOST:-a.com}:\${PORT:-80}/http"]
+volumes:
+  data: { name: production-data }
+  shared: { name: nas, external: true }
+`;
+
+        const preview = previewCompose(compose);
+        const { services, volumes } = parse(preview, { merge: true });
+
+        expect(preview).not.toContain("example.com");
+        expect(services.web["x-ports"]).toEqual([
+            "${WEB_SERVICE_NAME}.${CLOWDER_DOMAIN}:8080/https",
+            "${WEB_SERVICE_NAME}-p2.${CLOWDER_DOMAIN}:9000/https",
+        ]);
+        expect(services.api["x-ports"]).toEqual([
+            "${API_SERVICE_NAME}.${CLOWDER_DOMAIN}:${PORT:-80}/http",
+        ]);
+        expect(services.api).not.toHaveProperty("ports");
+        expect(volumes).toEqual({ data: {}, shared: { name: "nas", external: true } });
+        expect(previewCompose(preview)).toBe(preview);
+    });
+
+    it("gives services that share a port list hostnames of their own", () => {
+        const { services } = parse(
+            previewCompose(
+                "x-p: &p [a.com:80/https]\nservices:\n  a:\n    x-ports: *p\n  b:\n    x-ports: *p\n",
+            ),
+        );
+
+        expect(services.a["x-ports"]).toEqual(["${A_SERVICE_NAME}.${CLOWDER_DOMAIN}:80/https"]);
+        expect(services.b["x-ports"]).toEqual(["${B_SERVICE_NAME}.${CLOWDER_DOMAIN}:80/https"]);
+    });
+
+    it("gives the app its preview's public domain", () => {
+        const spec = previewCompose(
+            "services:\n  web:\n    x-ports: [shop.example.com:80/https]\n",
+        );
+
+        expect(composeVariables(spec, "", "web-x1", "c.uncld.dev").WEB_PUBLIC_DOMAIN).toBe(
+            "web-x1-web.c.uncld.dev",
+        );
+    });
+
+    it("leaves other files exactly as written", () => {
+        for (const compose of ["", "services: [", "services:\n  web:   { image: 'web' } # kept\n"])
+            expect(previewCompose(compose)).toBe(compose);
+    });
+});

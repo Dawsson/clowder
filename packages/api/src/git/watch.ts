@@ -12,6 +12,7 @@ import { queueResourceDeployment } from "@clowder/workflows/runtime";
 import { and, eq, sql } from "drizzle-orm";
 
 import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
+import { syncPreviews } from "./previews";
 import {
     deploymentSource,
     insertResourceDeployment,
@@ -33,6 +34,9 @@ type Watched = {
 // head and, when a push changed the watched directory, pulls the Compose file and deploys it.
 // Throwing fails this run only; the next one runs regardless.
 export async function watchGitSources(db: Database, signal: AbortSignal, connectionId?: string) {
+    // First, so a closed pull request's deleted branch isn't checked below.
+    await syncPreviews(db, signal, connectionId);
+
     const watched = await db
         .select({
             resource: resources,

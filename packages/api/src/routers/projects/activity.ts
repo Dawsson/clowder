@@ -37,6 +37,7 @@ const actionKinds: Partial<Record<AuditAction, Exclude<ActivityKind, "deployment
     "volume.delete": "removed",
     "bucket.set_quota": "changed",
     "environment.rename": "changed",
+    "environment.set_previews": "changed",
     "environment.sync": "changed",
     "group.copy": "changed",
     "group.move": "changed",

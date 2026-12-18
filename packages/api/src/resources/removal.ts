@@ -23,8 +23,10 @@ import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 import YAML from "yaml";
 import { prefixName, resourceComposePrefix } from "@clowder/uncloud/compose";
+import { previewCompose } from "@clowder/uncloud/preview";
 import { referencedResourceIds, referenceEnv } from "@clowder/workflows/references";
 import { removeBuiltImages } from "@clowder/uncloud/build";
+import { isPreview } from "../environment-kind";
 import {
     ownReservedServices,
     reservedServices,
@@ -90,8 +92,11 @@ async function lastDeploy(tx: Transaction, resource: Resource) {
         .limit(1);
 
     // Resources deployed before snapshots were kept still know their last published spec.
+    const spec = snapshot?.spec ?? resource.spec;
+
     const deployed = {
-        spec: snapshot?.spec ?? resource.spec,
+        // A preview's volumes are its own, even ones its Compose file pins a name for.
+        spec: spec && (await isPreview(tx, resource.environmentId)) ? previewCompose(spec) : spec,
         prefix: snapshot?.prefix ?? resourceComposePrefix(resource) ?? "",
     };
 

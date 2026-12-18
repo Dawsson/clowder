@@ -7,6 +7,7 @@ import { ORPCError } from "@orpc/server";
 import { Predicate } from "effect";
 import {
     bitbucket,
+    type EventKind,
     forgejo,
     type ForgeEvent,
     type ForgeProvider,
@@ -18,8 +19,10 @@ import {
     pushin,
     repoRef,
     repoSlug,
+    type ThreadRef,
     upstream,
 } from "forges";
+import { upsertComment } from "forges/helpers";
 
 import { pinnedAddress, validateGitBranch, validateGitUrl } from "./index";
 import { type GitForge, type GitProvider, gitProviders } from "./providers";
@@ -38,7 +41,7 @@ export type JsonValue =
     | JsonValue[]
     | { [key: string]: JsonValue };
 
-type AccountInput = {
+export type AccountInput = {
     provider: GitForge;
     serverUrl: string;
     token: string;
@@ -182,7 +185,7 @@ export async function gitProviderFetch(input: string, init: RequestInit = {}): P
         parsed.protocol !== "https:" ||
         parsed.username ||
         parsed.password ||
-        !["GET", "HEAD", "POST"].includes(method)
+        !["GET", "HEAD", "POST", "PATCH", "PUT"].includes(method)
     )
         invalid();
 
@@ -191,7 +194,7 @@ export async function gitProviderFetch(input: string, init: RequestInit = {}): P
             ? undefined
             : Buffer.from(await new Response(init.body).arrayBuffer());
 
-    if (body && (method !== "POST" || body.length > 64 * 1024)) invalid();
+    if (body && (["GET", "HEAD"].includes(method) || body.length > 64 * 1024)) invalid();
     const headers = requestHeaders(init.headers);
 
     if (body) headers["content-length"] = String(body.length);
@@ -515,16 +518,8 @@ export async function listGitRepositories(input: AccountInput): Promise<{
     });
 }
 
-/** Adds a push webhook to the repository unless one already points at `hookUrl`. */
-export async function ensureGitWebhook(
-    input: AccountInput,
-    repositoryUrl: string,
-    hookUrl: string,
-    secret: string,
-): Promise<void> {
-    const provider = forge(input);
-
-    if (!provider.can("webhooks.create")) return;
+/** The forge's name for a repository of its own; a URL on another server is refused. */
+function repositoryRef(provider: ForgeProvider, input: AccountInput, repositoryUrl: string) {
     const server = new URL(validateGitServerUrl(input.serverUrl, input.provider));
     const prefix = `${server.pathname.replace(/\/$/u, "")}/`;
     const repository = new URL(validateGitUrl(repositoryUrl));
@@ -536,16 +531,162 @@ export async function ensureGitWebhook(
         !repositoryName(name)
     )
         invalid();
-    const ref = repoRef(provider, name);
+
+    return repoRef(provider, name);
+}
+
+/** Who may label a pull request is up to the forge: only people with access to the repository. */
+export const previewLabel = "preview";
+
+export type GitPullRequest = {
+    number: string;
+    /** The branch it merges into. */
+    base: string;
+    branch: string;
+    updatedAt: Date | undefined;
+};
+
+/**
+ * The repository's open pull requests someone put the `preview` label on, from its own branches;
+ * ones from forks are left out.
+ */
+export async function listGitPullRequests(
+    input: AccountInput,
+    repositoryUrl: string,
+): Promise<GitPullRequest[]> {
+    const provider = forge(input);
+    const repo = repositoryRef(provider, input, repositoryUrl);
+    const slug = repoSlug(repo).toLowerCase();
+    const pulls: GitPullRequest[] = [];
+
+    return forgeCall(async () => {
+        // Small pages: each pull request carries its whole repository, twice, on GitHub.
+        for await (const { ref, branches, labels, updatedAt, createdAt } of provider.threads.list(
+            repo,
+            {
+                kind: "pull_request",
+                state: "open",
+                perPage: 30,
+            },
+        )) {
+            if (!labels.some(({ name }) => name.toLowerCase() === previewLabel)) continue;
+
+            const head = branches?.head;
+
+            // Anyone can open one from a fork, and a preview runs its code with the project's
+            // Variables. A forge that doesn't say where the branch lives counts as a fork.
+            if (!ref.number || !head?.repo || repoSlug(head.repo).toLowerCase() !== slug) continue;
+
+            pulls.push({
+                number: ref.number,
+                base: branches!.base.ref,
+                branch: head.ref,
+                updatedAt: updatedAt ?? createdAt,
+            });
+        }
+
+        return pulls;
+    });
+}
+
+function pullRequestRef(
+    provider: ForgeProvider,
+    input: AccountInput,
+    repositoryUrl: string,
+    number: string,
+): ThreadRef {
+    const repo = repositoryRef(provider, input, repositoryUrl);
+
+    return { forge: repo.forge, instance: repo.instance, repo, kind: "pull_request", number };
+}
+
+/** The paths a pull request changes, with both ends of a rename. */
+export async function listGitPullRequestFiles(
+    input: AccountInput,
+    repositoryUrl: string,
+    number: string,
+): Promise<string[]> {
+    const provider = forge(input);
+    const ref = pullRequestRef(provider, input, repositoryUrl, number);
+    const paths: string[] = [];
+
+    return forgeCall(async () => {
+        for await (const { path, previousPath } of provider.threads.files(ref, { perPage: 30 })) {
+            paths.push(path);
+
+            if (previousPath) paths.push(previousPath);
+        }
+
+        return paths;
+    });
+}
+
+/**
+ * Whether a pull request was merged, closed or had its `preview` label removed; a failed lookup
+ * throws rather than answer.
+ */
+export async function isGitPullRequestOver(
+    input: AccountInput,
+    repositoryUrl: string,
+    number: string,
+): Promise<boolean> {
+    const provider = forge(input);
+    const ref = pullRequestRef(provider, input, repositoryUrl, number);
+    const { state, labels } = await forgeCall(() => provider.threads.get(ref));
+
+    return (
+        state === "closed" ||
+        state === "merged" ||
+        !labels.some(({ name }) => name.toLowerCase() === previewLabel)
+    );
+}
+
+/** Posts a comment on a pull request, or replaces the one posted with the same `key`. */
+export async function commentOnGitPullRequest(
+    input: AccountInput,
+    repositoryUrl: string,
+    number: string,
+    key: string,
+    body: string,
+): Promise<void> {
+    const provider = forge(input);
+    const ref = pullRequestRef(provider, input, repositoryUrl, number);
+
+    await forgeCall(() => upsertComment(provider, ref, { key, body }));
+}
+
+/**
+ * Adds a webhook for pushes to the repository, and with `pullRequests` for those too, unless one
+ * already points at `hookUrl`; one that only listens for pushes then gets both.
+ */
+export async function ensureGitWebhook(
+    input: AccountInput,
+    repositoryUrl: string,
+    hookUrl: string,
+    secret: string,
+    pullRequests = false,
+): Promise<void> {
+    const provider = forge(input);
+
+    if (!provider.can("webhooks.create")) return;
+    const ref = repositoryRef(provider, input, repositoryUrl);
+    const events: EventKind[] = pullRequests ? ["push", "state_change", "label"] : ["push"];
 
     await forgeCall(async () => {
-        // shortcut: an existing hook is not checked, so a rotated APP_SECRET leaves it failing;
-        // update it if secret rotation becomes common.
-        for await (const hook of provider.webhooks.list(ref)) if (hook.url === hookUrl) return;
+        // shortcut: an existing hook's secret is not checked, so a rotated APP_SECRET leaves it
+        // failing; update it if secret rotation becomes common.
+        for await (const hook of provider.webhooks.list(ref)) {
+            if (hook.url !== hookUrl) continue;
+
+            if (events.some((event) => !hook.events.includes(event)))
+                await provider.webhooks.update(hook.ref, { events });
+
+            return;
+        }
 
         await provider.webhooks.create(ref, {
             url: hookUrl,
-            events: ["push"],
+            events,
             secret,
             contentType: "json",
             active: true,

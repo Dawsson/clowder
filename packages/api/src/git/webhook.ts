@@ -30,7 +30,7 @@ export function gitWebhookUrl(connectionId: string): string {
 }
 
 /**
- * A push webhook from any forge. The payload is only a signed nudge: it queues a check of the
+ * A push or pull request webhook from any forge. The payload is only a signed nudge: it queues a check of the
  * connection's resources, which reads Git itself, so nothing in the body is trusted.
  */
 export async function receiveGitWebhook(
@@ -62,7 +62,12 @@ export async function receiveGitWebhook(
                       headers,
                       body,
                   )
-              )?.some((event) => event.kind === "push");
+              )?.some(
+                  (event) =>
+                      event.kind === "push" ||
+                      (["state_change", "label"].includes(event.kind) &&
+                          event.thread?.kind === "pull_request"),
+              );
 
     if (push === undefined) return { status: 401, message: "Invalid webhook signature." };
 

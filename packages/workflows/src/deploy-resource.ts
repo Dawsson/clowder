@@ -14,6 +14,7 @@ import {
 } from "@clowder/uncloud/compose";
 import type { CheckoutSource } from "@clowder/uncloud/build";
 import { deployToUncloud } from "@clowder/uncloud/deploy";
+import { previewCompose } from "@clowder/uncloud/preview";
 import { dropClaimCards, keepClaims } from "@clowder/db/volumes";
 import { kubernetesClient } from "@clowder/kubernetes/client";
 import { deployToKubernetes } from "@clowder/kubernetes/deploy";
@@ -121,22 +122,30 @@ export async function deployResource(
             });
 
             if (!input || !cluster || !deployment.spec) throw new Error(RESOURCE_FAILURE_MESSAGE);
-            const deployedSpec = deployment.spec;
+            const savedSpec = deployment.spec;
             const resourceId = deployment.resourceId;
             signal.throwIfAborted();
 
             const {
                 rows: [identity],
             } = await db.$client.query<
-                ResourceIdentity & { environmentId: string; groupId: string | null }
+                ResourceIdentity & {
+                    environmentId: string;
+                    groupId: string | null;
+                    preview: boolean;
+                }
             >(
                 `SELECT r.id AS "resourceId", r.name AS "resourceName",
                         p.id AS "projectId", p.name AS "projectName",
-                        r.environment_id AS "environmentId", r.group_id AS "groupId"
+                        r.environment_id AS "environmentId", r.group_id AS "groupId",
+                        e.pull_request IS NOT NULL AS preview
                  FROM resources r JOIN projects p ON p.id = r.project_id
+                 JOIN environments e ON e.id = r.environment_id
                  WHERE r.id = $1`,
                 [resourceId],
             );
+
+            const deployedSpec = identity?.preview ? previewCompose(savedSpec) : savedSpec;
 
             const referencedIds = referencedResourceIds(input.env);
 
@@ -294,7 +303,7 @@ export async function deployResource(
                 INSERT INTO deployment_logs (deployment_id, text, metadata, created_at)
                 SELECT $1, 'Resource deployment is ready.', '{"level":"info","event":"ready"}'::jsonb, now()
                 FROM published`,
-                [deploymentId, deployedSpec, engine ?? null],
+                [deploymentId, savedSpec, engine ?? null],
             );
         } finally {
             try {

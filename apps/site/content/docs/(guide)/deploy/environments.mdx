@@ -38,6 +38,36 @@ Variables the fork already has keep their values; only new ones are added. Nothi
 
 Changes only go from the parent to the fork.
 
+## Preview pull requests
+
+Clowder can give a pull request its own copy of an environment, with its own database and URLs, and delete it once the pull request is merged or closed. Previews run on Uncloud clusters with a [reserved domain](/docs/clusters/domains), for repositories from a [Git connection](/docs/connections/git) other than Bitbucket or a generic Git server.
+
+Open the environment menu, choose **Pull request previews**, and pick the environment to copy. Then add the label `preview` to a pull request that changes one of its resources, meaning the Compose file or anything in the watch directory:
+
+- Clowder forks that environment as `<repository>-pr-<number>` and deploys all of it. The resources that deploy from the repository and the branch the pull request targets run its branch instead.
+- Later pushes that change a resource's watch directory deploy it again.
+- A comment on the pull request lists each resource with its state and URL, and is kept up to date. The connection's token has to be allowed to comment on pull requests.
+
+The label is how you allow a preview: the Git host only lets people with access to the repository add one, and removing it deletes the preview. Pull requests labelled before you turned previews on get one with their next activity.
+
+Pull requests from a fork of the repository never get a preview, even with the label, since their code would run with your Variables. Neither do ones that change none of the environment's resources, or that target a branch it doesn't deploy from.
+
+A preview can't clash with the environment it copies, so it runs the Compose file with a few changes:
+
+- Each HTTP port is served at its own hostname under the cluster's domain. Custom domains, host ports and `x-caddy` are left out.
+- Volumes start empty, even ones with a fixed `name`.
+- Variables are copied as they are. For an app that needs its own URL, use [`${<SERVICE>_PUBLIC_DOMAIN}`](/docs/deploy/configs) instead of writing the domain out.
+
+<Callout type="warn">
+    External volumes, bind mounts and [buckets](/docs/deploy/buckets) aren't copied. A preview that uses
+    one reads and writes the same data as the original. Copy an environment like `staging` if that
+    matters.
+</Callout>
+
+Deleting a preview whose pull request is still open creates it again from scratch. Turning previews off keeps the existing ones until their pull requests close or lose the label. Buckets and sandboxes added to a preview have to be deleted by hand before it can go.
+
+Without a webhook, Clowder checks for pull requests every minute, and comments can trail a deployment by as much.
+
 ## Rename or delete one
 
 Both are in the same menu. Deleting an environment removes its services from the cluster and keeps its volumes. Delete its buckets and sandboxes first. `production` can't be renamed or deleted there; delete the project instead.

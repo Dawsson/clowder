@@ -201,7 +201,7 @@ export function validateCompose(spec: string) {
 }
 
 /** Whether the project's cluster has reserved a domain; false when its sidecar doesn't answer. */
-async function hasClusterDomain(db: Database, projectId: string) {
+export async function hasClusterDomain(db: Database, projectId: string) {
     const [cluster] = await db
         .select({
             sidecarUrl: clusters.sidecarUrl,

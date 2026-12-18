@@ -7,6 +7,7 @@ import { cancelDeployment, getDeploymentWithLogs, watchDeployment } from "@clowd
 import {
     clusters,
     deployments,
+    environments,
     projects,
     resourceDeploymentInputs,
     resources,
@@ -72,6 +73,7 @@ describe("resource deployment worker", () => {
     let running: string[] = [];
     const removed: string[] = [];
     let failingRemoval: string | null = null;
+    let clusterDomain: string | null = null;
     let requestBody = "";
     let authorization: string | undefined;
     let received = Promise.withResolvers<void>();
@@ -91,8 +93,15 @@ describe("resource deployment worker", () => {
             return;
         }
 
-        // Every deploy asks for the domain the built-ins carry; this cluster has none.
+        // Every deploy asks for the domain the built-ins carry; this cluster usually has none.
         if (request.method === "GET" && request.url === "/api/v1/cluster/domain") {
+            if (clusterDomain) {
+                response.writeHead(200, { "Content-Type": "application/json" });
+                response.end(JSON.stringify({ domain: clusterDomain }));
+
+                return;
+            }
+
             response.writeHead(404, { "Content-Type": "application/json" });
             response.end(JSON.stringify({ error: "no domain" }));
 
@@ -407,6 +416,55 @@ describe("resource deployment worker", () => {
         expect(compose.configs).toEqual({
             "project-resource-nginx": { content: "proxy_set_header Host $$host;\n" },
         });
+    });
+
+    it("deploys a preview on its own hostname and volume, keeping its Compose as written", async () => {
+        const id = randomUUID();
+
+        const written = `services:\n  web:\n    image: nginx\n    volumes: [data:/data]\n    environment:\n      HOST: \${WEB_PUBLIC_DOMAIN}\n      PASSWORD: ${secret}\n    x-ports: [shop.example.com:80/https, 5432:5432@host]\nvolumes:\n  data:\n    name: production-data\n`;
+
+        await db.insert(deployments).values({
+            id,
+            jobId: id,
+            clusterId,
+            resourceId,
+            name: "DeployResource",
+            spec: written,
+        });
+        await db
+            .insert(resourceDeploymentInputs)
+            .values({ deploymentId: id, prefix: "project-resource" });
+
+        const pullRequest = {
+            connectionId: randomUUID(),
+            repositoryUrl: "https://git.example.com/acme/shop.git",
+            number: "12",
+        };
+
+        await db.update(environments).set({ pullRequest }).where(eq(environments.id, projectId));
+        clusterDomain = "c.uncld.dev";
+
+        try {
+            await queueResourceDeployment(id);
+            expect((await terminal(id)).status).toBe("ready");
+        } finally {
+            clusterDomain = null;
+            await db.update(environments).set({ pullRequest: null });
+        }
+
+        const compose = parse(Buffer.from(JSON.parse(requestBody).compose, "base64").toString());
+        const web = compose.services["project-resource-web"];
+        const host = "project-resource-web.c.uncld.dev";
+
+        expect(web["x-ports"]).toEqual([`${host}:80/https`]);
+        expect(web.environment).toMatchObject({ HOST: host });
+        expect(compose.volumes["project-resource-data"]).not.toHaveProperty("name");
+
+        const [deployment] = await db.select().from(deployments).where(eq(deployments.id, id));
+        expect(deployment?.metadata?.urls).toEqual([`https://${host}`]);
+
+        const [resource] = await db.select().from(resources).where(eq(resources.id, resourceId));
+        expect(resource?.spec).toBe(written);
     });
 
     it("recovers a queued snapshot through the existing idempotent outbox sweep", async () => {
