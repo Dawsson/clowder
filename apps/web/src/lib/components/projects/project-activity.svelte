@@ -369,20 +369,31 @@
                                         item.events,
                                     )}
                                 </p>
-                                <div class="flex flex-wrap gap-1.5">
-                                    {#each changedTargets(item.events).filter((target) => target.open) as target (target.id)}
-                                        <a
-                                            href={openHref(
-                                                target.id ?? "",
-                                            )}
-                                            class="block"
-                                            title={target.name}
-                                            aria-label={`Open ${target.name}`}
-                                        >
-                                            {@render dot(
-                                                target.id ?? "",
-                                            )}
-                                        </a>
+                                <div
+                                    class="flex flex-wrap items-center gap-1.5"
+                                >
+                                    {#each changedTargets(item.events) as target (target.id)}
+                                        {#if target.open}
+                                            <a
+                                                href={openHref(
+                                                    target.id ?? "",
+                                                )}
+                                                class="block"
+                                                title={target.name}
+                                                aria-label={`Open ${target.name}`}
+                                            >
+                                                {@render dot(
+                                                    target.id ?? "",
+                                                )}
+                                            </a>
+                                        {:else}
+                                            <!-- Environments, groups and removed resources have no card to open. -->
+                                            <span
+                                                class="max-w-full truncate text-xs text-muted-foreground"
+                                            >
+                                                {target.name}
+                                            </span>
+                                        {/if}
                                     {/each}
                                 </div>
                                 <p

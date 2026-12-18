@@ -54,7 +54,7 @@ const MAX_TARGETS = 1000;
 
 const text = v.pipe(v.string(), v.transform(auditText));
 
-const uuid = v.pipe(v.string(), v.uuid());
+const uuid = v.pipe(v.string(), v.uuid(), v.toLowerCase());
 
 const detail = v.union([text, v.number(), v.boolean()]);
 
@@ -73,6 +73,26 @@ function readFields<T>(value: T): Fields {
     const parsed = v.safeParse(fields, value);
 
     return parsed.success ? parsed.output : {};
+}
+
+const declaration = v.object({
+    entries: v.optional(v.record(v.string(), v.any()), {}),
+    options: v.optional(v.array(v.any()), []),
+});
+
+/**
+ * The fields a procedure's input declares. Its handler never sees any other, so neither may the
+ * audit log: an extra `resourceId` would point the entry at something the call didn't touch.
+ */
+export function declaredFields(schemas: AnyProcedure["~orpc"]["inputSchemas"]): string[] {
+    return (schemas ?? []).flatMap((schema) => {
+        const parsed = v.safeParse(declaration, schema);
+
+        if (!parsed.success) return [];
+
+        // A union or variant declares what any of its options does.
+        return [...Object.keys(parsed.output.entries), ...declaredFields(parsed.output.options)];
+    });
 }
 
 function read(value: Fields[string], schema: typeof text | typeof uuid) {
@@ -143,7 +163,12 @@ export async function runAudited<TOutput, TResult extends { output: TOutput }, T
     if (!meta) return run();
 
     const { db } = context;
-    const input = readFields(rawInput);
+    const raw = readFields(rawInput);
+
+    const input: Fields = Object.fromEntries(
+        declaredFields(procedure["~orpc"].inputSchemas).map((key) => [key, raw[key]]),
+    );
+
     const targets = await readTargets(db, organizationId, meta.target, input);
 
     const ids = await startAudit(

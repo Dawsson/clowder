@@ -6,7 +6,7 @@ import {
     user,
     type DeploymentStatus,
 } from "@clowder/db/schema/index";
-import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import * as v from "valibot";
 
 import { organizationProcedure } from "../..";
@@ -132,7 +132,11 @@ export const activityRouter = {
                           .from(auditLogs)
                           .where(
                               and(
-                                  eq(auditLogs.projectId, input.projectId),
+                                  // A move or copy belongs to the project it arrives in too.
+                                  or(
+                                      eq(auditLogs.projectId, input.projectId),
+                                      sql`lower(${auditLogs.details}->>'toProjectId') = lower(${input.projectId})`,
+                                  ),
                                   // Others can fail at guessing this project's id.
                                   eq(auditLogs.organizationId, organizationId),
                                   eq(auditLogs.outcome, "success"),

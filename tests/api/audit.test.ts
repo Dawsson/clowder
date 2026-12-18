@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { call, ORPCError, walkProcedureContractsSync } from "@orpc/server";
+import { call, ORPCError, walkProcedureContractsSync, type AnyProcedure } from "@orpc/server";
 import { createDb } from "@clowder/db";
 import { deleteExpiredAuditLogs } from "@clowder/db/audit";
 import { listUserOrganizations } from "@clowder/db/organizations";
@@ -12,7 +12,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vite-plus
 import * as v from "valibot";
 
 import { createAuth, CLIENT_IP_HEADER } from "../../packages/auth/src";
-import { getAuditMeta } from "../../packages/api/src/audit";
+import { declaredFields, getAuditMeta } from "../../packages/api/src/audit";
 import type { Context } from "../../packages/api/src/context";
 import { appRouter } from "../../packages/api/src/routers";
 import { dropTestDatabase } from "../database";
@@ -77,10 +77,11 @@ describe("audit tags", () => {
             return;
         }
 
-        const inputs = JSON.stringify(procedure["~orpc"].inputSchemas);
+        // SAFETY: the app router holds procedures, not bare contracts.
+        const inputs = declaredFields((procedure as AnyProcedure)["~orpc"].inputSchemas);
 
         for (const key of meta.details)
-            if (!inputs.includes(`"${key}":`)) unknownDetails.push(`${name}: ${key}`);
+            if (!inputs.includes(key)) unknownDetails.push(`${name}: ${key}`);
     });
 
     it("covers every procedure that changes something", () => {
@@ -396,6 +397,62 @@ describe("audit log (PostgreSQL)", () => {
         expect((await entries()).slice(1)).toMatchObject([
             { action: "resource.open_terminal", outcome: "failure" },
         ]);
+    });
+
+    it("only reads fields the procedure declares", async () => {
+        const { projectId } = await seedProject(owner.organizationId, "batch");
+        const [discarded, untouched] = [randomUUID(), randomUUID()];
+
+        await db.insert(resources).values(
+            [discarded, untouched].map((id) => ({
+                id,
+                projectId,
+                environmentId: projectId,
+                name: id === discarded ? "discarded" : "untouched",
+                spec: "services: {}",
+            })),
+        );
+
+        const input = { projectId, resourceIds: [discarded], resourceId: untouched };
+
+        await call(appRouter.resources.discardChanges, input, { context: owner.context });
+
+        expect(await entries()).toMatchObject([{ targetId: discarded, targetName: "discarded" }]);
+    });
+
+    it("shows a move in both projects", async () => {
+        const { projectId, clusterId } = await seedProject(owner.organizationId, "from");
+        const toProjectId = randomUUID();
+        const resourceId = randomUUID();
+        await db.insert(projects).values({ id: toProjectId, name: "to", clusterId });
+
+        await db.insert(resources).values({
+            id: resourceId,
+            projectId,
+            environmentId: projectId,
+            name: "mover",
+            draftSpec: "services:\n  web:\n    image: nginx\n",
+        });
+
+        await call(
+            appRouter.resources.moveResource,
+            { projectId, resourceId, toProjectId },
+            { context: owner.context },
+        );
+
+        for (const [id, open] of [
+            [projectId, false],
+            [toProjectId, true],
+        ] as const)
+            expect(
+                (
+                    await call(
+                        appRouter.projects.listActivity,
+                        { projectId: id },
+                        { context: owner.context },
+                    )
+                ).events,
+            ).toMatchObject([{ action: "resource.move", target: { name: "mover", open } }]);
     });
 
     it("survives strings Postgres can't store", async () => {
