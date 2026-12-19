@@ -51,8 +51,11 @@ export const environmentOf = (owner: { projectId: string; environmentId?: string
 
 type InNamespace = { namespace?: string | null };
 
-/** The namespace picked for it, or null. State from before the provider had them lacks the field. */
-export const namespaceOf = ({ namespace }: InNamespace) => namespace ?? null;
+/**
+ * The namespace picked for it, or null. State from before the provider had them lacks the field.
+ * Trimmed, like the API does before saving it.
+ */
+export const namespaceOf = ({ namespace }: InNamespace) => namespace?.trim() ?? null;
 
 /**
  * Fails, and removes what was `created`, when it isn't in the namespace asked for: a Clowder from

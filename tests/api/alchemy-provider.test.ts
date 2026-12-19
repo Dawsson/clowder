@@ -723,7 +723,7 @@ plainTest(
 
         const check = (created: { namespace?: string | null }) =>
             Effect.runPromise(
-                requireNamespace({ namespace: "prod" }, created, Effect.sync(remove)).pipe(
+                requireNamespace({ namespace: "prod\n" }, created, Effect.sync(remove)).pipe(
                     Effect.match({ onSuccess: () => "kept", onFailure: ({ message }) => message }),
                 ),
             );
