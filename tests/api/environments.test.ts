@@ -108,6 +108,7 @@ describe("environments API (PostgreSQL)", () => {
                 {
                     id: projectId,
                     name: "production",
+                    namespace: null,
                     parentId: null,
                     isPreview: false,
                     hasPreviews: false,
