@@ -235,7 +235,7 @@
                     <Label for="name" class="sr-only">
                         Full name
                     </Label>
-                    <InputGroup>
+                    <InputGroup class="backdrop-blur-md">
                         <InputGroupInput
                             id="name"
                             name="name"
@@ -255,7 +255,7 @@
             {/if}
             <Field>
                 <Label for="email" class="sr-only">Email</Label>
-                <InputGroup>
+                <InputGroup class="backdrop-blur-md">
                     <InputGroupInput
                         id="email"
                         name="email"
@@ -275,7 +275,7 @@
                     <Label for="password" class="sr-only">
                         Password
                     </Label>
-                    <InputGroup>
+                    <InputGroup class="backdrop-blur-md">
                         <InputGroupInput
                             id="password"
                             name="password"

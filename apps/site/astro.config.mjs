@@ -3,7 +3,7 @@ import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
 import fumadocs from "@fumadocs/astro";
 import svelte from "@astrojs/svelte";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 /** A path inside the web app, whose Svelte components the landing page's hero renders. */
@@ -13,13 +13,66 @@ const web = (/** @type {string} */ path) =>
 /** A path inside this site. */
 const site = (/** @type {string} */ path) => fileURLToPath(new URL(path, import.meta.url));
 
+/** Reads width and height from a local WebP or PNG in public/ so docs images never cause CLS. */
+function imageDimensions(/** @type {string} */ url) {
+    if (!url.startsWith("/")) return null;
+
+    const file = site(`public${url}`);
+
+    if (!existsSync(file)) return null;
+
+    const buf = readFileSync(file);
+
+    // PNG: 8-byte signature + IHDR chunk (width at 16, height at 20).
+    if (
+        buf.length >= 24 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47
+    )
+        return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+
+    // WebP: RIFF....WEBP followed by VP8X, VP8L, or VP8.
+    if (
+        buf.length >= 30 &&
+        buf.toString("ascii", 0, 4) === "RIFF" &&
+        buf.toString("ascii", 8, 12) === "WEBP"
+    ) {
+        const chunk = buf.toString("ascii", 12, 16);
+
+        if (chunk === "VP8X")
+            return {
+                width: 1 + buf.readUIntLE(24, 3),
+                height: 1 + buf.readUIntLE(27, 3),
+            };
+
+        if (chunk === "VP8L") {
+            const bits = buf.readUInt32LE(21);
+
+            return {
+                width: 1 + (bits & 0x3fff),
+                height: 1 + ((bits >> 14) & 0x3fff),
+            };
+        }
+
+        if (chunk === "VP8 ")
+            return {
+                width: buf.readUInt16LE(26) & 0x3fff,
+                height: buf.readUInt16LE(28) & 0x3fff,
+            };
+    }
+
+    return null;
+}
+
 /** Set by scripts/capture-hero.mjs: adds the page where the live dashboard plays the hero's story, to record it. */
 const capture = process.env.HERO_CAPTURE === "1";
 
 export default defineConfig({
     site: "https://clowder.run",
-    // The capture script saves only linked stylesheets, and Astro inlines small ones by default.
-    build: { inlineStylesheets: capture ? "never" : "auto" },
+    // The capture script saves only linked stylesheets; in production, inline CSS avoids render-blocking requests.
+    build: { inlineStylesheets: capture ? "never" : "always" },
     integrations: [
         // The landing page's feature cards render the web app's own Svelte components (apps/web/src/lib).
         svelte(),
@@ -57,14 +110,36 @@ export default defineConfig({
                     // never applies, so turn each into `<ImageZoom>`, which the island renders.
                     name: "image-zoom",
                     image(node, ctx) {
+                        const dims = imageDimensions(node.url);
+
+                        /** @type {{ type: "mdxJsxAttribute"; name: string; value: string }[]} */
+                        const attributes = [
+                            { type: "mdxJsxAttribute", name: "src", value: node.url },
+                            { type: "mdxJsxAttribute", name: "alt", value: node.alt ?? "" },
+                            { type: "mdxJsxAttribute", name: "loading", value: "lazy" },
+                            { type: "mdxJsxAttribute", name: "decoding", value: "async" },
+                        ];
+
+                        if (dims) {
+                            attributes.push(
+                                {
+                                    type: "mdxJsxAttribute",
+                                    name: "width",
+                                    value: String(dims.width),
+                                },
+                                {
+                                    type: "mdxJsxAttribute",
+                                    name: "height",
+                                    value: String(dims.height),
+                                },
+                            );
+                        }
+
                         ctx.replaceNode(node, {
                             type: "mdxJsxTextElement",
                             name: "ImageZoom",
                             children: [],
-                            attributes: [
-                                { type: "mdxJsxAttribute", name: "src", value: node.url },
-                                { type: "mdxJsxAttribute", name: "alt", value: node.alt ?? "" },
-                            ],
+                            attributes,
                         });
                     },
                 },
