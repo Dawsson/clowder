@@ -34,6 +34,7 @@ async function checkKubernetesClusters(db: Database, signal: AbortSignal, cluste
             const { distribution, capabilities, failed, missing } = await checkCluster(
                 kubernetesClient(credentials),
                 AbortSignal.any([signal, AbortSignal.timeout(CLUSTER_CHECK_TIMEOUT_MS)]),
+                credentials.namespaces,
             );
 
             await setKubernetesClusterCheck(db, id, distribution, capabilities, failed, missing);

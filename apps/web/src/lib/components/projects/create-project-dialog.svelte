@@ -3,6 +3,7 @@
         Alert,
         AlertDescription,
     } from "$lib/components/ui/alert";
+    import NamespaceField from "$lib/components/clusters/namespace-field.svelte";
     import { Button } from "$lib/components/ui/button";
     import {
         Dialog,
@@ -53,6 +54,8 @@
     let clusterId = $state("");
 
     let namespace = $state("");
+
+    let namespaceReady = $state(false);
 
     const connectClusterHref = $derived(
         `/clusters?dialog=create-cluster&next=${encodeURIComponent(page.url.pathname + page.url.search)}`,
@@ -158,6 +161,7 @@
     const canSubmit = $derived(
         Boolean(draft.projectName.current.trim()) &&
             Boolean(clusterId) &&
+            (!kubernetes || namespaceReady) &&
             !createMutationState.isPending,
     );
 
@@ -309,20 +313,12 @@
                     {/if}
                 </Field>
                 {#if kubernetes}
-                    <Field>
-                        <Label for="project-namespace">
-                            Namespace
-                        </Label>
-                        <Input
-                            id="project-namespace"
-                            bind:value={namespace}
-                            maxlength={63}
-                            pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?"
-                            title="Lowercase letters, digits and dashes"
-                            placeholder="Generated if left empty"
-                            disabled={createMutationState.isPending}
-                        />
-                    </Field>
+                    <NamespaceField
+                        {clusterId}
+                        bind:value={namespace}
+                        bind:ready={namespaceReady}
+                        disabled={createMutationState.isPending}
+                    />
                 {/if}
             </form>
         </DialogPanel>

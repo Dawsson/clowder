@@ -35,11 +35,16 @@ type Access = {
     namespace?: string;
 };
 
-// What Clowder needs to deploy, as checked when a cluster is added. Never add to it: tokens from
-// an older `service-account.yaml` would stop passing. New permissions go in `OPTIONAL_ACCESS`.
-const REQUIRED_ACCESS: Access[] = [
+// Only for a token that isn't limited to some namespaces.
+const CREATE_NAMESPACE_ACCESS: Access[] = [
     { verb: "create", group: "", resource: "namespaces" },
     { verb: "patch", group: "", resource: "namespaces" },
+];
+
+// What Clowder needs to deploy into a namespace, as checked when a cluster is added. Never add to
+// it: tokens from an older `service-account.yaml` would stop passing. New permissions go in
+// `OPTIONAL_ACCESS`.
+const REQUIRED_ACCESS: Access[] = [
     { verb: "list", group: "", resource: "pods" },
     { verb: "get", group: "", resource: "pods", subresource: "log" },
     ...MANAGED_KINDS.flatMap((kind) => DEPLOY_VERBS.map((verb) => ({ verb, ...kind }))),
@@ -111,7 +116,7 @@ export function missingCapabilityMessage(capability: KubernetesCapability) {
 
     // Capabilities are checked again whenever the cluster's page loads.
     return permissions.length
-        ? `This needs ${needs}. Re-apply clowder.yaml to grant it, then reload the cluster's page.`
+        ? `This needs ${needs}. The cluster's page has the command that grants it.`
         : `This needs ${needs}.`;
 }
 
@@ -143,6 +148,8 @@ export type ClusterCheck = {
     missingOptional: string[];
     /** Capabilities whose probe failed, so their `false` may be a passing error. */
     failed: KubernetesCapability[];
+    /** With `namespaces`: the token can read other namespaces' Secrets too, so nothing limits it. */
+    unlimited: boolean;
 };
 
 /** False when the API server answers 404: it isn't installed. */
@@ -174,10 +181,14 @@ async function collecting(client: KubernetesClient, signal?: AbortSignal) {
     }
 }
 
-/** Checks that the API server answers and that the token can do what Clowder needs. */
+/**
+ * Checks that the API server answers and that the token can do what Clowder needs: in every
+ * namespace, which it may also create, or only in `namespaces`, where RoleBindings are enough.
+ */
 export async function checkCluster(
     client: KubernetesClient,
     signal?: AbortSignal,
+    namespaces?: string[] | null,
 ): Promise<ClusterCheck> {
     const { gitVersion } = await client.json(versionSchema, "GET", "/version", { signal });
 
@@ -200,6 +211,22 @@ export async function checkCluster(
         return accesses.flatMap((access, index) => (results[index] ? [] : [accessName(access)]));
     };
 
+    const lackingIn = async (targets: string[], accesses: Access[]) => {
+        const missing: string[] = [];
+
+        // One namespace at a time: each is some 60 requests, and API servers limit bursts.
+        for (const namespace of targets) {
+            const names = await lacking(accesses.map((access) => ({ ...access, namespace })));
+
+            // Without a RoleBinding all of them are missing, which needs no list.
+            if (accesses === REQUIRED_ACCESS && names.length === accesses.length)
+                missing.push(`deploy into ${namespace}`);
+            else missing.push(...names.map((name) => `${name} in ${namespace}`));
+        }
+
+        return missing;
+    };
+
     const failed: KubernetesCapability[] = [];
 
     // An optional feature's probe; a failure turns off that feature, never the whole check.
@@ -216,14 +243,26 @@ export async function checkCluster(
         }
     };
 
-    const [missing, exec, volumes, gateways, ingress, observability] = await Promise.all([
-        lacking(REQUIRED_ACCESS),
-        lacking(OPTIONAL_ACCESS.exec),
-        lacking(OPTIONAL_ACCESS.volumes),
-        lacking(OPTIONAL_ACCESS.gateways),
-        lacking(OPTIONAL_ACCESS.ingress),
-        lacking(OPTIONAL_ACCESS.observability),
-    ]);
+    const [missing, exec, unlimited, volumes, gateways, ingress, observability] = await Promise.all(
+        [
+            namespaces
+                ? lackingIn(namespaces, REQUIRED_ACCESS)
+                : lacking([...CREATE_NAMESPACE_ACCESS, ...REQUIRED_ACCESS]),
+            namespaces
+                ? lackingIn(namespaces, OPTIONAL_ACCESS.exec)
+                : lacking(OPTIONAL_ACCESS.exec),
+            namespaces ? allowed({ verb: "get", group: "", resource: "secrets" }) : true,
+            lacking(OPTIONAL_ACCESS.volumes),
+            // A RoleBinding also lets a token read the namespace it's in.
+            namespaces
+                ? lacking(
+                      OPTIONAL_ACCESS.gateways.filter(({ resource }) => resource !== "namespaces"),
+                  )
+                : lacking(OPTIONAL_ACCESS.gateways),
+            lacking(OPTIONAL_ACCESS.ingress),
+            lacking(OPTIONAL_ACCESS.observability),
+        ],
+    );
 
     const capabilities = {
         exec: exec.length === 0,
@@ -253,5 +292,6 @@ export async function checkCluster(
         capabilities,
         missingOptional: [...exec, ...volumes, ...gateways, ...ingress, ...observability],
         failed,
+        unlimited,
     };
 }

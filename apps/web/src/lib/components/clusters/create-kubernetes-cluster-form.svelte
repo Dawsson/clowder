@@ -16,11 +16,14 @@
     import {
         connectCommand,
         isLoopbackServer,
+        limitServiceAccount,
         parseConnectOutput,
+        parseNamespaces,
     } from "$lib/kubernetes-connect";
     import { createMutation } from "@tanstack/svelte-query";
     import ConnectionField from "./connection-field.svelte";
     import CopyServiceAccountButton from "./copy-service-account-button.svelte";
+    import NamespacesInput from "./namespaces-input.svelte";
 
     // The submit button lives with the caller and targets this form through `formId`.
     let {
@@ -43,7 +46,22 @@
 
     let token = $state("");
 
-    const command = connectCommand(serviceAccount);
+    let namespacesText = $state("");
+
+    const namespaces = $derived(parseNamespaces(namespacesText));
+
+    // Never the cluster-wide role while there's a namespace typed, even an invalid one.
+    const yaml = $derived(
+        namespaces.invalid.length > 0
+            ? "# Fix the namespaces first.\n"
+            : namespaces.names.length > 0
+              ? limitServiceAccount(serviceAccount, namespaces.names)
+              : serviceAccount,
+    );
+
+    const command = $derived(
+        namespaces.invalid.length > 0 ? yaml : connectCommand(yaml),
+    );
 
     // What the last paste filled in, said under the box it went into.
     let pasted = $state<string | undefined>();
@@ -104,6 +122,7 @@
             Boolean(name.trim()) &&
             Boolean(server.trim()) &&
             Boolean(token.trim()) &&
+            namespaces.invalid.length === 0 &&
             !createMutationState.isPending;
     });
 
@@ -124,6 +143,9 @@
             server: server.trim(),
             token: token.trim(),
             certificate: certificate.trim() || undefined,
+            namespaces: namespaces.names.length
+                ? namespaces.names
+                : undefined,
         });
     }
 </script>
@@ -136,6 +158,11 @@
     </Alert>
 {/if}
 <div class="mb-6 space-y-4">
+    <NamespacesInput
+        bind:value={namespacesText}
+        disabled={createMutationState.isPending}
+        hint="Left empty, Clowder creates one per project. List existing ones and it reaches nothing else."
+    />
     <!-- Stretched, so the command field takes the full width. -->
     <Field class="items-stretch">
         <ConnectionField
@@ -144,13 +171,15 @@
         />
         <FieldDescription>
             In bash, zsh or sh, it applies Clowder's ServiceAccount
-            and prints what to paste below. Its role covers what
-            Clowder deploys into its project namespaces, but can't
-            delete them: remove a deleted project's namespace with
-            kubectl.
+            and prints what to paste below.
+            {#if namespacesText.trim() === ""}
+                Its role covers what Clowder deploys into its project
+                namespaces, but can't delete them: remove a deleted
+                project's namespace with kubectl.
+            {/if}
         </FieldDescription>
         <div>
-            <CopyServiceAccountButton />
+            <CopyServiceAccountButton {yaml} />
         </div>
     </Field>
     <Field>

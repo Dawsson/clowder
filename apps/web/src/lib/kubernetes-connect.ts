@@ -1,3 +1,46 @@
+// The API's rule too (`namespaceName`).
+const NAMESPACE = /^(?!kube-|clowder-)[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/u;
+
+/** The namespaces in comma- or space-separated text, and which of them Clowder can't use. */
+export function parseNamespaces(text: string) {
+    const names = [...new Set(text.split(/[\s,]+/u).filter(Boolean))];
+
+    return { names, invalid: names.filter((name) => !NAMESPACE.test(name)) };
+}
+
+/** Gives Clowder its role in more namespaces. One command per line, so it runs in any shell. */
+export function bindNamespacesCommand(namespaces: string[]) {
+    return namespaces
+        .map(
+            (namespace) =>
+                `kubectl -n ${namespace} create rolebinding clowder --clusterrole=clowder --serviceaccount=clowder-system:clowder`,
+        )
+        .join("\n");
+}
+
+export function unbindNamespacesCommand(namespaces: string[]) {
+    return namespaces
+        .map((namespace) => `kubectl -n ${namespace} delete rolebinding clowder`)
+        .join("\n");
+}
+
+/** `service-account.yaml` with its role bound in `namespaces` only, instead of cluster-wide. */
+export function limitServiceAccount(serviceAccount: string, namespaces: string[]) {
+    return serviceAccount
+        .replace("so it applies cluster-wide.", `so it's only bound in ${namespaces.join(", ")}.`)
+        .split("\n---\n")
+        .flatMap((document) =>
+            document.includes("kind: ClusterRoleBinding")
+                ? namespaces.map((namespace) =>
+                      document
+                          .replace("kind: ClusterRoleBinding", "kind: RoleBinding")
+                          .replace("    name: clowder\n", `$&    namespace: ${namespace}\n`),
+                  )
+                : [document],
+        )
+        .join("\n---\n");
+}
+
 /**
  * One command that applies Clowder's ServiceAccount and prints what connecting needs, read from
  * the kubeconfig kubectl uses. The YAML rides in a heredoc, so the cluster never fetches it.

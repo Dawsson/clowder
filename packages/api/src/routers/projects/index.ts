@@ -419,7 +419,7 @@ export const projectsRouter = {
             const description = input.description?.trim() ? input.description.trim() : null;
 
             const project = await db.transaction(async (tx) => {
-                if (input.namespace) await assertNamespaceFree(tx, cluster.id, input.namespace);
+                await assertNamespaceFree(tx, cluster.id, input.namespace);
 
                 // The database adds its production environment.
                 const [created] = await tx

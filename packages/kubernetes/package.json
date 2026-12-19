@@ -3,6 +3,7 @@
     "private": true,
     "type": "module",
     "exports": {
+        "./cluster-reads.yaml": "./src/cluster-reads.yaml",
         "./service-account.yaml": "./src/service-account.yaml",
         "./*": {
             "types": "./src/*.ts",

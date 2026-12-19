@@ -7,6 +7,7 @@
         Alert,
         AlertDescription,
     } from "$lib/components/ui/alert";
+    import NamespaceField from "$lib/components/clusters/namespace-field.svelte";
     import { Button } from "$lib/components/ui/button";
     import {
         Dialog,
@@ -57,6 +58,8 @@
     let source = $state(EMPTY);
 
     let namespace = $state("");
+
+    let namespaceReady = $state(false);
 
     const projectQuery = createQuery(() =>
         orpc.projects.getProject.queryOptions({
@@ -205,21 +208,13 @@
                             </SelectContent>
                         </Select>
                     </Field>
-                    {#if kubernetes}
-                        <Field>
-                            <Label for="environment-namespace">
-                                Namespace
-                            </Label>
-                            <Input
-                                id="environment-namespace"
-                                bind:value={namespace}
-                                maxlength={63}
-                                pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?"
-                                title="Lowercase letters, digits and dashes"
-                                placeholder="Generated if left empty"
-                                disabled={pending}
-                            />
-                        </Field>
+                    {#if kubernetes && projectQuery.data}
+                        <NamespaceField
+                            clusterId={projectQuery.data.clusterId}
+                            bind:value={namespace}
+                            bind:ready={namespaceReady}
+                            disabled={pending}
+                        />
                     {/if}
                 {/if}
             </form>
@@ -236,7 +231,9 @@
                 type="submit"
                 form="environment-form"
                 loading={pending}
-                disabled={!name.trim() || pending}
+                disabled={!name.trim() ||
+                    pending ||
+                    (!renaming && kubernetes && !namespaceReady)}
             >
                 {renaming ? "Save" : "Create"}
             </Button>

@@ -31,6 +31,7 @@ import { s3ConnectionInput, s3BucketName } from "@clowder/s3";
 
 import { clusterUc, organizationProcedure as organizationScoped } from "./index";
 import type { Context } from "./context";
+import { namespaceInput } from "./environments";
 import { bucketsRouter } from "./routers/buckets";
 import { environmentName, environmentsRouter } from "./routers/environments";
 import { projectsRouter } from "./routers/projects";
@@ -691,8 +692,8 @@ export const publicRouter = {
                     tags: ["Projects"],
                 }),
             )
-            .errors({ BAD_REQUEST, NOT_FOUND, PRECONDITION_FAILED })
-            .input(v.object({ name, description, clusterId: id }))
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, PRECONDITION_FAILED })
+            .input(v.object({ name, description, clusterId: id, namespace: namespaceInput }))
             .output(projectSchema)
             .handler(async ({ context, input }) => {
                 const created = await call(
@@ -806,7 +807,7 @@ export const publicRouter = {
                 }),
             )
             .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
-            .input(v.object({ projectId: id, name: environmentName }))
+            .input(v.object({ projectId: id, name: environmentName, namespace: namespaceInput }))
             .output(environmentSchema)
             .handler(({ context, input }) =>
                 call(environmentsRouter.createEnvironment, input, { context }),
