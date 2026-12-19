@@ -438,8 +438,7 @@ export const environmentsRouter = {
 
                 await assertNameFree(tx, input.projectId, input.name);
 
-                if (input.namespace)
-                    await assertNamespaceFree(tx, source.clusterId, input.namespace);
+                await assertNamespaceFree(tx, source.clusterId, input.namespace);
 
                 const [created] = await tx
                     .insert(environments)

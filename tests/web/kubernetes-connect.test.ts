@@ -2,11 +2,14 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import YAML from "yaml";
 import { describe, expect, it } from "vite-plus/test";
 import {
     connectCommand,
     isLoopbackServer,
+    limitServiceAccount,
     parseConnectOutput,
+    parseNamespaces,
 } from "../../apps/web/src/lib/kubernetes-connect";
 
 const serviceAccount = readFileSync(
@@ -80,5 +83,37 @@ describe("connecting a Kubernetes cluster with one command", () => {
         expect(isLoopbackServer("https://127.example.com:6443")).toBe(false);
         expect(isLoopbackServer("https://10.0.0.2:6443")).toBe(false);
         expect(isLoopbackServer("")).toBe(false);
+    });
+
+    it("reads namespaces from text, apart from those Clowder can't use", () => {
+        expect(parseNamespaces(" app-prod, app-staging\napp-prod ")).toEqual({
+            names: ["app-prod", "app-staging"],
+            invalid: [],
+        });
+        expect(parseNamespaces("")).toEqual({ names: [], invalid: [] });
+        expect(
+            parseNamespaces(`kube-system clowder-x Bad_Name -a a- a;id ${"a".repeat(64)} a`)
+                .invalid,
+        ).toEqual(["kube-system", "clowder-x", "Bad_Name", "-a", "a-", "a;id", "a".repeat(64)]);
+    });
+
+    it("binds the role only in the namespaces it's limited to", () => {
+        const documents = limitServiceAccount(serviceAccount, ["prod", "staging"])
+            .split("\n---\n")
+            .map((document) => YAML.parse(document));
+
+        expect(documents.some(({ kind }) => kind === "ClusterRoleBinding")).toBe(false);
+
+        const bindings = documents.filter(({ kind }) => kind === "RoleBinding");
+
+        expect(bindings.map(({ metadata, roleRef }) => [metadata.namespace, roleRef.kind])).toEqual(
+            [
+                ["prod", "ClusterRole"],
+                ["staging", "ClusterRole"],
+                // Monitoring's, which was there already.
+                ["clowder-system", "Role"],
+            ],
+        );
+        expect(bindings.every(({ subjects }) => subjects[0].name === "clowder")).toBe(true);
     });
 });

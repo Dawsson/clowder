@@ -14,6 +14,7 @@
     import InitializeClusterDialog from "$lib/components/clusters/initialize-cluster-dialog.svelte";
     import KubernetesMonitoringDialog from "$lib/components/clusters/kubernetes-monitoring-dialog.svelte";
     import KubernetesGatewayCard from "$lib/components/clusters/kubernetes-gateway-card.svelte";
+    import KubernetesNamespacesCard from "$lib/components/clusters/kubernetes-namespaces-card.svelte";
     import KubernetesCapabilitiesAlert, {
         kubernetesFeatures,
     } from "$lib/components/clusters/kubernetes-capabilities-alert.svelte";
@@ -533,10 +534,29 @@
                     missingOptional={cluster.kubernetes
                         .missingOptional}
                     distribution={cluster.kubernetes.distribution}
+                    namespaces={cluster.kubernetes.namespaces}
                 />
-                {#if cluster.kubernetes.capabilities.gateways}
-                    <KubernetesGatewayCard clusterId={cluster.id} />
-                {/if}
+                <div
+                    class="grid gap-6 not-has-[>*]:hidden lg:grid-cols-3"
+                >
+                    {#if cluster.kubernetes.namespaces}
+                        <KubernetesNamespacesCard
+                            clusterId={cluster.id}
+                            bind:open={
+                                () => dialog.current === "namespaces",
+                                (open) =>
+                                    void dialog.set(
+                                        open ? "namespaces" : null,
+                                    )
+                            }
+                        />
+                    {/if}
+                    {#if cluster.kubernetes.capabilities.gateways}
+                        <KubernetesGatewayCard
+                            clusterId={cluster.id}
+                        />
+                    {/if}
+                </div>
             {/if}
         {:else if diagnostics}
             <ClusterSummaryStrip

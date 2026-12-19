@@ -175,6 +175,7 @@ export async function kubernetesCredentials(db: Pick<Database, "select">, cluste
             server: kubernetesClusters.server,
             token: kubernetesClusters.token,
             certificate: kubernetesClusters.certificate,
+            namespaces: kubernetesClusters.namespaces,
         })
         .from(kubernetesClusters)
         .where(eq(kubernetesClusters.clusterId, clusterId))
@@ -191,6 +192,7 @@ export async function kubernetesClusterCredentials(db: Database, clusterId?: str
             server: kubernetesClusters.server,
             token: kubernetesClusters.token,
             certificate: kubernetesClusters.certificate,
+            namespaces: kubernetesClusters.namespaces,
         })
         .from(kubernetesClusters)
         .where(clusterId === undefined ? undefined : eq(kubernetesClusters.clusterId, clusterId));

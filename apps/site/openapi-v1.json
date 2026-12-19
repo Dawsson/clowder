@@ -111,15 +111,15 @@
                     "message"
                 ]
             },
-            "PreconditionFailed": {
-                "title": "PRECONDITION_FAILED",
+            "Conflict": {
+                "title": "CONFLICT",
                 "type": "object",
                 "properties": {
                     "defined": {
                         "const": true
                     },
                     "code": {
-                        "const": "PRECONDITION_FAILED"
+                        "const": "CONFLICT"
                     },
                     "message": {
                         "type": "string"
@@ -132,15 +132,15 @@
                     "message"
                 ]
             },
-            "Conflict": {
-                "title": "CONFLICT",
+            "PreconditionFailed": {
+                "title": "PRECONDITION_FAILED",
                 "type": "object",
                 "properties": {
                     "defined": {
                         "const": true
                     },
                     "code": {
-                        "const": "CONFLICT"
+                        "const": "PRECONDITION_FAILED"
                     },
                     "message": {
                         "type": "string"
@@ -653,6 +653,11 @@
                                     "clusterId": {
                                         "type": "string",
                                         "format": "uuid"
+                                    },
+                                    "namespace": {
+                                        "type": "string",
+                                        "maxLength": 63,
+                                        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                                     }
                                 },
                                 "required": [
@@ -757,6 +762,23 @@
                                     "oneOf": [
                                         {
                                             "$ref": "#/components/schemas/NotFound"
+                                        },
+                                        {
+                                            "$ref": "#/components/schemas/UndefinedError"
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The request conflicts with the current state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "oneOf": [
+                                        {
+                                            "$ref": "#/components/schemas/Conflict"
                                         },
                                         {
                                             "$ref": "#/components/schemas/UndefinedError"
@@ -1341,6 +1363,11 @@
                                         "type": "string",
                                         "minLength": 1,
                                         "maxLength": 50,
+                                        "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                                    },
+                                    "namespace": {
+                                        "type": "string",
+                                        "maxLength": 63,
                                         "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
                                     }
                                 },

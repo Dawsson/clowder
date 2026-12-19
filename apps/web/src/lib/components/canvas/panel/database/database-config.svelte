@@ -558,7 +558,7 @@
 <ConfirmDialog
     bind:open={confirmNodePort}
     title="Open the database on every node?"
-    description="Load balancers get no address on this cluster, so the database gets a NodePort: every node's IP accepts connections on that port, and anyone who can reach a node can try to log in. Deploy the database afterwards to open it."
+    description="Clowder can't see a load balancer with an address on this cluster, so the database gets a NodePort: every node's IP accepts connections on that port, and anyone who can reach a node can try to log in. Deploy the database afterwards to open it."
     confirmLabel="Open on every node"
     pending={external.isPending}
     error={external.error?.message}

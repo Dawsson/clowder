@@ -6,6 +6,7 @@ import { kubernetesCredentials, setKubernetesClusterCheck } from "@clowder/db/cl
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import type { Context } from "../../packages/api/src/context";
 import { clusterRouter } from "../../packages/api/src/routers/cluster";
+import { environmentsRouter } from "../../packages/api/src/routers/environments";
 import { projectsRouter } from "../../packages/api/src/routers/projects";
 import { resourcesRouter } from "../../packages/api/src/routers/resources";
 import { volumesRouter } from "../../packages/api/src/routers/volumes";
@@ -21,7 +22,14 @@ import { DeploymentError, type DeploymentAttempt } from "@clowder/db/deployments
 import type { StartedK3sContainer } from "@testcontainers/k3s";
 import YAML from "yaml";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+import {
+    bindNamespacesCommand,
+    connectCommand,
+    limitServiceAccount,
+    unbindNamespacesCommand,
+} from "../../apps/web/src/lib/kubernetes-connect";
 import { checkCluster } from "../../packages/kubernetes/src/check";
+import { loadBalancersWork } from "../../packages/kubernetes/src/databases";
 import {
     KubernetesApiError,
     kubernetesClient,
@@ -261,6 +269,71 @@ describe("cluster check", () => {
             observability: false,
         });
     });
+
+    it("checks and deploys with a token limited to some namespaces", async () => {
+        const nsA = `scoped-a-${randomUUID().slice(0, 8)}`;
+        const nsB = `scoped-b-${randomUUID().slice(0, 8)}`;
+        const nsOther = `scoped-other-${randomUUID().slice(0, 8)}`;
+
+        await kubectl("create", "namespace", nsA);
+        await kubectl("create", "namespace", nsB);
+        await kubectl("create", "namespace", nsOther);
+
+        // Beside the cluster-wide ServiceAccount the other tests use.
+        const applyBeside = async (yaml: string) => {
+            await k3s.copyContentToContainer([
+                {
+                    content: yaml.replaceAll("clowder-system", "scoped-system"),
+                    target: "/tmp/scoped.yaml",
+                },
+            ]);
+            await kubectl("apply", "-f", "/tmp/scoped.yaml");
+        };
+
+        const shipped = (file: string) =>
+            readFile(resolve(import.meta.dirname, "../../packages/kubernetes/src", file), "utf8");
+
+        await applyBeside(limitServiceAccount(await shipped("service-account.yaml"), [nsA, nsB]));
+        const token = await kubectl("-n", "scoped-system", "create", "token", "clowder");
+        const scopedClient = kubernetesClient({ ...credentials, token });
+
+        expect((await checkCluster(scopedClient)).missing).toContain("create namespaces");
+
+        const limited = await checkCluster(scopedClient, undefined, [nsA, nsB]);
+
+        expect(limited).toMatchObject({ missing: [], unlimited: false });
+        expect(limited.capabilities).toMatchObject({ exec: true, volumes: false, ingress: false });
+
+        expect((await checkCluster(scopedClient, undefined, [nsA, nsOther])).missing).toEqual([
+            `deploy into ${nsOther}`,
+        ]);
+
+        // The cluster-wide token passes too, but nothing limits it.
+        expect(await checkCluster(kubernetesClient(credentials), undefined, [nsA])).toMatchObject({
+            missing: [],
+            unlimited: true,
+        });
+
+        // It can't create namespaces, which deploying into one that exists doesn't need.
+        const { attempt: deploy, logs } = attempt(busybox("scoped-web"), randomUUID());
+
+        await deployToKubernetes(deploy, scopedClient, nsA);
+        expect(logs).toContain("Deployment/scoped-web is ready.");
+
+        // It can't see other namespaces' Services, so databases fall back to NodePorts.
+        expect(await loadBalancersWork(scopedClient, "k3s")).toBe(false);
+
+        // The optional role gives back volumes and domains, and still no other namespace.
+        await applyBeside(await shipped("cluster-reads.yaml"));
+
+        const withReads = await checkCluster(scopedClient, undefined, [nsA]);
+
+        expect(withReads).toMatchObject({
+            unlimited: false,
+            missingOptional: ["create services/proxy"],
+        });
+        expect(withReads.capabilities).toMatchObject({ volumes: true });
+    }, 30_000);
 
     it("rejects a wrong token and an API server it can't verify", async () => {
         await expect(
@@ -890,6 +963,7 @@ describe("Kubernetes clusters in the API", () => {
         expect(await kubernetesCredentials(db, cluster.id)).toEqual({
             ...credentials,
             certificate: credentials.certificate?.trim(),
+            namespaces: null,
         });
 
         const { items } = await call(clusterRouter.listClusters, undefined, { context });
@@ -2627,4 +2701,190 @@ spec:
 
         expect(row?.capabilities).toEqual({ ...none, volumes: true });
     });
+
+    it("connects a namespace-scoped cluster with RoleBindings and restricts projects and environments to those namespaces", async () => {
+        const nsProd = `api-prod-${randomUUID().slice(0, 8)}`;
+        const nsStaging = `api-staging-${randomUUID().slice(0, 8)}`;
+        const nsOther = `api-other-${randomUUID().slice(0, 8)}`;
+
+        await kubectl("create", "namespace", nsProd);
+        await kubectl("create", "namespace", nsStaging);
+        await kubectl("create", "namespace", nsOther);
+
+        const shell = async (command: string) => {
+            const { exitCode, output } = await k3s.exec(["sh", "-c", command]);
+
+            expect(exitCode, output).toBe(0);
+        };
+
+        const yaml = await readFile(
+            resolve(import.meta.dirname, "../../packages/kubernetes/src/service-account.yaml"),
+            "utf8",
+        );
+
+        const runConnectCommand = (namespaces: string[]) =>
+            shell(connectCommand(limitServiceAccount(yaml, namespaces), namespaces));
+
+        const connect = (token = credentials.token) =>
+            call(
+                clusterRouter.createKubernetesCluster,
+                {
+                    name: "scoped-k3s",
+                    server: credentials.server,
+                    token,
+                    certificate: credentials.certificate ?? undefined,
+                    namespaces: [nsProd, nsStaging],
+                },
+                { context },
+            );
+
+        // The first run's list had one more, which the second takes away.
+        await runConnectCommand([nsProd, nsStaging, nsOther]);
+        await runConnectCommand([nsProd, nsStaging]);
+        expect(
+            await kubectl(
+                "get",
+                "rolebinding",
+                "-A",
+                "-l",
+                "clowder.run/limited=true",
+                "-o",
+                "name",
+            ),
+        ).toBe(
+            "rolebinding.rbac.authorization.k8s.io/clowder\nrolebinding.rbac.authorization.k8s.io/clowder",
+        );
+
+        // Still bound cluster-wide, from how the other tests connect.
+        await expect(connect()).rejects.toMatchObject({
+            message: expect.stringContaining("kubectl delete clusterrolebinding clowder"),
+        });
+        await kubectl("delete", "clusterrolebinding", "clowder");
+
+        await kubectl("-n", "clowder-system", "create", "serviceaccount", "not-shipped");
+        await expect(
+            connect(await kubectl("-n", "clowder-system", "create", "token", "not-shipped")),
+        ).rejects.toMatchObject({ message: expect.stringContaining("Use the token") });
+
+        // The API server sees the binding go a moment later.
+        const cluster = await vi.waitFor(() => connect(), { timeout: 10_000, interval: 500 });
+
+        expect(cluster.namespaces).toEqual([nsProd, nsStaging]);
+        expect(cluster.capabilities.exec).toBe(true);
+
+        const overview = await call(
+            clusterRouter.getCluster,
+            { clusterId: cluster.id },
+            { context },
+        );
+
+        expect(overview.kubernetes?.namespaces).toEqual([nsProd, nsStaging]);
+        expect(overview.diagnostics?.status).toBe("healthy");
+
+        // Projects on a scoped cluster must pick one of its allowed namespaces.
+        await expect(
+            call(
+                projectsRouter.createProject,
+                { name: "no-ns", clusterId: cluster.id },
+                { context },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        await expect(
+            call(
+                projectsRouter.createProject,
+                { name: "wrong-ns", clusterId: cluster.id, namespace: nsOther },
+                { context },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        const project = await call(
+            projectsRouter.createProject,
+            { name: "scoped-app", clusterId: cluster.id, namespace: nsProd },
+            { context },
+        );
+
+        // Environments must also pick an unused allowed namespace.
+        await expect(
+            call(
+                environmentsRouter.createEnvironment,
+                { projectId: project.id, name: "staging" },
+                { context },
+            ),
+        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+        await expect(
+            call(
+                environmentsRouter.createEnvironment,
+                { projectId: project.id, name: "staging", namespace: nsProd },
+                { context },
+            ),
+        ).rejects.toMatchObject({ code: "CONFLICT" });
+
+        const staging = await call(
+            environmentsRouter.createEnvironment,
+            { projectId: project.id, name: "staging", namespace: nsStaging },
+            { context },
+        );
+
+        expect(staging.namespace).toBe(nsStaging);
+
+        expect(
+            await call(clusterRouter.listNamespaces, { clusterId: cluster.id }, { context }),
+        ).toEqual([
+            { name: nsProd, usedBy: "scoped-app / production" },
+            { name: nsStaging, usedBy: "scoped-app / staging" },
+        ]);
+
+        const setNamespaces = (namespaces: string[]) =>
+            call(clusterRouter.setNamespaces, { clusterId: cluster.id, namespaces }, { context });
+
+        // One in use stays, and a new one needs its RoleBinding first.
+        await expect(setNamespaces([nsProd])).rejects.toMatchObject({ code: "CONFLICT" });
+        await expect(setNamespaces([nsProd, nsStaging, nsOther])).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+            message: expect.stringContaining(`can't deploy into ${nsOther}`),
+        });
+
+        // One of the same name that someone else made is left alone, by every command.
+        await kubectl(
+            "-n",
+            nsOther,
+            "create",
+            "rolebinding",
+            "clowder",
+            "--clusterrole=view",
+            "--user=someone",
+        );
+        expect((await k3s.exec(["sh", "-c", bindNamespacesCommand([nsOther])])).exitCode).not.toBe(
+            0,
+        );
+        await shell(unbindNamespacesCommand([nsOther]));
+        await runConnectCommand([nsProd, nsStaging]);
+        await kubectl("-n", nsOther, "delete", "rolebinding", "clowder");
+
+        await shell(bindNamespacesCommand([nsOther]));
+        await setNamespaces([nsProd, nsStaging, nsOther]);
+
+        expect(
+            await call(clusterRouter.listNamespaces, { clusterId: cluster.id }, { context }),
+        ).toContainEqual({ name: nsOther, usedBy: null });
+
+        // The edit's RoleBinding is found like the first ones.
+        await runConnectCommand([nsProd, nsStaging]);
+        await expect(
+            vi.waitFor(
+                async () => {
+                    const { missing } = await checkCluster(
+                        kubernetesClient(credentials),
+                        undefined,
+                        [nsProd, nsOther],
+                    );
+
+                    expect(missing).toEqual([`deploy into ${nsOther}`]);
+                },
+                { timeout: 10_000, interval: 500 },
+            ),
+        ).resolves.toBeUndefined();
+    }, 60_000);
 });

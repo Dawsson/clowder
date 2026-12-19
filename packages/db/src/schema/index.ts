@@ -149,6 +149,8 @@ export const kubernetesClusters = t.pgTable("kubernetes_clusters", {
     monitoringPassword: t.text("monitoring_password"),
     // The Gateway new HTTPRoutes attach to unless the user picks another, as `namespace/name`.
     defaultGateway: t.text("default_gateway"),
+    // The only namespaces the token reaches, through RoleBindings; null when it reaches them all.
+    namespaces: t.text("namespaces").array(),
 });
 
 // Card and frame positions on the project canvas, keyed by node id.

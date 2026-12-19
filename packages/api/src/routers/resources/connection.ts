@@ -98,7 +98,7 @@ function enableKubernetesConnection(
         if (nodePort && !input.nodePort)
             throw new ORPCError("PRECONDITION_FAILED", {
                 message:
-                    "Load balancers get no address on this cluster, so the database would open on a port of every node. Confirm that to continue.",
+                    "Clowder can't see a load balancer with an address on this cluster, so the database would open on a port of every node. Confirm that to continue.",
             });
 
         const draftSpec = withExternalService(

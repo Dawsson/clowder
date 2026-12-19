@@ -1,6 +1,12 @@
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
-import { clusters, environments, projects, resources } from "@clowder/db/schema/index";
+import {
+    clusters,
+    environments,
+    kubernetesClusters,
+    projects,
+    resources,
+} from "@clowder/db/schema/index";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import * as v from "valibot";
 import { removeResources } from "./resources/removal";
@@ -9,42 +15,58 @@ import { removeVolumeCards } from "./routers/volumes";
 /** Which of the project's environments; production, which has the project's id, when left out. */
 export const environmentIdInput = v.optional(v.pipe(v.string(), v.uuid()));
 
-/** A Kubernetes namespace of the user's own; one is generated when left out. */
-export const namespaceInput = v.optional(
-    v.pipe(
-        v.string(),
-        v.trim(),
-        v.maxLength(63),
-        v.regex(/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/u, "Use lowercase letters, digits and dashes."),
-        v.check(
-            (name) => !/^(kube|clowder)-/u.test(name),
-            "Namespaces starting with kube- or clowder- are reserved.",
-        ),
+/** A namespace Clowder may deploy into. */
+export const namespaceName = v.pipe(
+    v.string(),
+    v.trim(),
+    v.maxLength(63),
+    v.regex(/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/u, "Use lowercase letters, digits and dashes."),
+    v.check(
+        (name) => !/^(kube|clowder)-/u.test(name),
+        "Namespaces starting with kube- or clowder- are reserved.",
     ),
 );
 
+/** A Kubernetes namespace of the user's own; one is generated when left out. */
+export const namespaceInput = v.optional(namespaceName);
+
+/** Held until `tx` ends by whatever takes one of the cluster's namespaces or edits their list. */
+export async function lockNamespaces(tx: Pick<Database, "execute">, clusterId: string) {
+    await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`clowder/namespace/${clusterId}`}, 0))`,
+    );
+}
+
 /**
  * Checks a new environment on the cluster can take `namespace`: each has its own, since copies
- * keep their object names. Run in the transaction that saves it, which holds the lock until then.
+ * keep their object names, and a cluster limited to some namespaces needs one of them. Run in the
+ * transaction that saves it, which holds the lock until then.
  */
 export async function assertNamespaceFree(
     tx: Pick<Database, "select" | "execute">,
     clusterId: string,
-    namespace: string,
+    namespace: string | undefined,
 ) {
+    // First, so the namespaces read next can't be edited until this commits.
+    await lockNamespaces(tx, clusterId);
+
     const [cluster] = await tx
-        .select({ kind: clusters.kind })
+        .select({ kind: clusters.kind, namespaces: kubernetesClusters.namespaces })
         .from(clusters)
+        .leftJoin(kubernetesClusters, eq(kubernetesClusters.clusterId, clusters.id))
         .where(eq(clusters.id, clusterId));
 
-    if (cluster?.kind !== "kubernetes")
+    if (namespace && cluster?.kind !== "kubernetes")
         throw new ORPCError("BAD_REQUEST", {
             message: "Only Kubernetes clusters have namespaces.",
         });
 
-    await tx.execute(
-        sql`SELECT pg_advisory_xact_lock(hashtextextended(${`clowder/namespace/${clusterId}`}, 0))`,
-    );
+    if (cluster?.namespaces && !(namespace && cluster.namespaces.includes(namespace)))
+        throw new ORPCError("BAD_REQUEST", {
+            message: `Pick one of this cluster's namespaces: ${cluster.namespaces.join(", ")}.`,
+        });
+
+    if (!namespace) return;
 
     const [taken] = await tx
         .select({ project: projects.name, environment: environments.name })

@@ -73,6 +73,9 @@
         AlertDescription,
         AlertTitle,
     } from "$lib/components/ui/alert";
+    import clusterReads from "@clowder/kubernetes/cluster-reads.yaml?raw";
+    import serviceAccount from "@clowder/kubernetes/service-account.yaml?raw";
+    import { limitServiceAccount } from "$lib/kubernetes-connect";
     import Info from "phosphor-svelte/lib/InfoIcon";
     import ConnectionField from "./connection-field.svelte";
     import CopyServiceAccountButton from "./copy-service-account-button.svelte";
@@ -81,12 +84,32 @@
         capabilities,
         missingOptional,
         distribution,
+        namespaces,
     }: {
         capabilities: Record<KubernetesCapability, boolean>;
         /** Optional permissions the token lacks, e.g. `create pods/exec`. */
         missingOptional: string[];
         distribution: KubernetesDistribution | null;
+        /** The only namespaces the token reaches, or null. */
+        namespaces: string[] | null;
     } = $props();
+
+    // What belongs to no namespace, which the RoleBindings of a limited token can't grant.
+    const missingReads = $derived(
+        namespaces
+            ? missingOptional.filter((access) =>
+                  /storageclasses|gateways|ingressclasses/u.test(
+                      access,
+                  ),
+              )
+            : [],
+    );
+
+    const missingRole = $derived(
+        missingOptional.filter(
+            (access) => !missingReads.includes(access),
+        ),
+    );
 
     const missing = $derived(
         kubernetesFeatures.filter(
@@ -114,14 +137,36 @@
                     </li>
                 {/each}
             </ul>
-            {#if missingOptional.length > 0}
+            {#if missingReads.length > 0}
                 <div class="mt-3 w-full space-y-3">
                     <p class="text-sm text-muted-foreground">
-                        The token can't {missingOptional.join(", ")}.
+                        Volumes and domains need to read
+                        StorageClasses and IngressClasses, which
+                        belong to no namespace, and Gateways in every
+                        namespace. This allows only that; reload this
+                        page after running it.
+                    </p>
+                    <ConnectionField
+                        label="Allow reading them"
+                        value={`kubectl apply -f - <<'CLOWDER_YAML'\n${clusterReads}CLOWDER_YAML`}
+                    />
+                </div>
+            {/if}
+            {#if missingRole.length > 0}
+                <div class="mt-3 w-full space-y-3">
+                    <p class="text-sm text-muted-foreground">
+                        The token can't {missingRole.join(", ")}.
                         Re-apply clowder.yaml to grant it, then reload
                         this page.
                     </p>
-                    <CopyServiceAccountButton />
+                    <CopyServiceAccountButton
+                        yaml={namespaces
+                            ? limitServiceAccount(
+                                  serviceAccount,
+                                  namespaces,
+                              )
+                            : serviceAccount}
+                    />
                     <ConnectionField
                         label="Apply it"
                         value="kubectl apply -f clowder.yaml"

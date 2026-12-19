@@ -32,6 +32,7 @@ import { caddyRouter } from "./caddy";
 import { deploymentsRouter } from "./deployments";
 import { domainRouter } from "./domain";
 import { gatewaysRouter } from "./gateways";
+import { checkAccess, isShippedAccount, namespacesInput, namespacesRouter } from "./namespaces";
 import { initializationRouter, monitoringRouter } from "./initialization";
 import { machinesRouter } from "./machines";
 import { metricsRouter } from "./metrics";
@@ -76,7 +77,7 @@ async function kubernetesHealth(db: Database, clusterId: string, signal: AbortSi
     if (!credentials) return null;
 
     const { missing, version, distribution, capabilities, missingOptional, failed } =
-        await checkCluster(kubernetesClient(credentials), signal);
+        await checkCluster(kubernetesClient(credentials), signal, credentials.namespaces);
 
     await setKubernetesClusterCheck(db, clusterId, distribution, capabilities, failed, missing);
 
@@ -88,6 +89,7 @@ async function kubernetesHealth(db: Database, clusterId: string, signal: AbortSi
             distribution,
             capabilities,
             missingOptional,
+            namespaces: credentials.namespaces,
         },
     };
 }
@@ -123,6 +125,7 @@ export const clusterRouter = {
     ...caddyRouter,
     ...domainRouter,
     ...gatewaysRouter,
+    ...namespacesRouter,
     ...provisioningRouter,
     ...machinesRouter,
     ...buildersRouter,
@@ -382,10 +385,14 @@ export const clusterRouter = {
                 /** PEM CA bundle of the API server; omitted when a public CA signed it. */
                 certificate: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(65_536))),
                 token: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(8192)),
+                /** The only namespaces Clowder may use, which must exist; all when left out. */
+                namespaces: v.optional(namespacesInput),
             }),
         )
         .handler(async ({ context: { db, organizationId }, input }) => {
             await assertClusterUrl(input.server, "API server");
+
+            const namespaces = input.namespaces ?? null;
 
             const credentials = {
                 server: input.server,
@@ -393,21 +400,13 @@ export const clusterRouter = {
                 certificate: input.certificate || null,
             };
 
-            const check = await checkCluster(
-                kubernetesClient(credentials),
-                AbortSignal.timeout(15_000),
-            ).catch((error) => {
-                const reason = error instanceof Error ? error.message : "it didn't answer";
-
+            if (namespaces && !isShippedAccount(input.token))
                 throw new ORPCError("BAD_REQUEST", {
-                    message: `Couldn't connect to the API server: ${reason}`,
+                    message:
+                        "Use the token the command prints: the commands that change the namespaces later are for its ServiceAccount.",
                 });
-            });
 
-            if (check.missing.length)
-                throw new ORPCError("BAD_REQUEST", {
-                    message: `The token can't ${check.missing.join(", ")}. Apply Clowder's ServiceAccount and use its token.`,
-                });
+            const check = await checkAccess(kubernetesClient(credentials), namespaces);
 
             const id = randomUUID();
 
@@ -430,6 +429,7 @@ export const clusterRouter = {
                     ...credentials,
                     distribution: check.distribution,
                     capabilities: check.capabilities,
+                    namespaces,
                 });
 
                 return row!;
@@ -441,6 +441,7 @@ export const clusterRouter = {
                 distribution: check.distribution,
                 version: check.version,
                 capabilities: check.capabilities,
+                namespaces,
             };
         }),
 

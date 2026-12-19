@@ -45,7 +45,7 @@ test("a Kubernetes cluster is connected in a dialog, runs an image and streams i
     await page.getByRole("menuitem", { name: "Connect Kubernetes cluster" }).click();
 
     const connect = dialog(page);
-    await connect.getByLabel("Name").fill(name);
+    await connect.getByRole("textbox", { name: /^Name\b/u }).fill(name);
     await connect.getByLabel("API server URL").fill(server);
     await connect.getByLabel("CA certificate").fill(certificate);
     await connect.getByRole("textbox", { name: "Token", exact: true }).fill(token);
@@ -147,4 +147,96 @@ test("a Kubernetes cluster is connected in a dialog, runs an image and streams i
     await expect(page.getByText("Starting up on port 80").first()).toBeVisible({
         timeout: 30_000,
     });
+});
+
+// After the test above, since it takes the cluster-wide role away from the shared ServiceAccount.
+test("a Kubernetes cluster limited to some namespaces offers only those", async ({ page }) => {
+    const suffix = Date.now();
+    const name = `Limited ${suffix}`;
+    const [prod, staging, dev] = ["prod", "staging", "dev"].map((prefix) => `${prefix}-${suffix}`);
+
+    for (const namespace of [prod!, staging!, dev!])
+        await kubectl("create", "namespace", namespace);
+
+    // What someone does with a command the dashboard shows.
+    const run = async (label: string) => {
+        const command = await dialog(page).getByLabel(label, { exact: true }).inputValue();
+        const { exitCode, output } = await k3s.exec(["sh", "-c", command]);
+
+        expect(exitCode, output).toBe(0);
+
+        return output;
+    };
+
+    await page.goto("/clusters");
+    await page.getByRole("button", { name: "Create cluster" }).click();
+    await page.getByRole("menuitem", { name: "Connect Kubernetes cluster" }).click();
+
+    const connect = dialog(page);
+    await connect.getByLabel("Namespaces").fill("kube-system");
+    await expect(connect.getByText("Not a usable namespace: kube-system")).toBeVisible();
+
+    // A token from a command for other namespaces may reach more than those listed now.
+    const tokenField = connect.getByRole("textbox", { name: "Token", exact: true });
+    await tokenField.fill(token);
+    await connect.getByLabel("Namespaces").fill(`${prod}, ${staging}`);
+    await expect(tokenField).toHaveValue("");
+    await expect(connect.getByText("The namespaces changed.")).toBeVisible();
+
+    const output = await run("Run this where kubectl reaches the cluster");
+
+    expect(output).toContain("token=");
+    await connect.getByRole("textbox", { name: /^Name\b/u }).fill(name);
+    await connect.getByLabel("API server URL").fill(server);
+    await connect.getByLabel("CA certificate").fill(certificate);
+    await connect.getByRole("textbox", { name: "Token", exact: true }).fill(token);
+
+    // The cluster-wide binding from before would leave the token unlimited.
+    await connect.getByRole("button", { name: "Connect Cluster" }).click();
+    await expect(connect.getByText("kubectl delete clusterrolebinding clowder")).toBeVisible();
+    await kubectl("delete", "clusterrolebinding", "clowder");
+    await connect.getByRole("button", { name: "Connect Cluster" }).click();
+    await expect(connect).toHaveCount(0);
+
+    const [cluster] = await sql<{ id: string }>("SELECT id FROM clusters WHERE name = $1", [name]);
+
+    const project = await rpc(page, "projects/createProject", {
+        name: `Limited project ${suffix}`,
+        clusterId: cluster!.id,
+        namespace: prod!,
+    });
+
+    // A new environment picks among the free ones.
+    await page.goto(`/projects/${project.id}/canvas`);
+    await page.getByRole("button", { name: "Switch environment" }).click();
+    await page.getByRole("menuitem", { name: "New environment" }).click();
+
+    const environment = dialog(page);
+    await environment.getByRole("textbox", { name: /^Name\b/u }).fill("staging");
+    await expect(environment.getByRole("button", { name: "Create" })).toBeDisabled();
+    await environment.getByRole("combobox", { name: "Namespace" }).click();
+    await expect(page.getByRole("option", { name: prod! })).toBeDisabled();
+    await page.getByRole("option", { name: staging! }).click();
+    await environment.getByRole("button", { name: "Create" }).click();
+    await expect(environment).toHaveCount(0);
+
+    // Its page swaps a free namespace for another, with the commands for both.
+    await page.goto(`/clusters/${cluster!.id}`);
+    await expect(page.getByText(`Limited project ${suffix} / staging`)).toBeVisible();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+
+    const edit = dialog(page);
+    await edit.getByLabel("Namespaces").fill(`${prod}, ${dev}`);
+    await expect(edit.getByText(`${staging} is used by`)).toBeVisible();
+    await edit.getByLabel("Namespaces").fill(`${prod}, ${staging}, ${dev}`);
+    await run("Run this before saving, to let Clowder in");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(edit).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await edit.getByLabel("Namespaces").fill(`${prod}, ${staging}`);
+    await edit.getByRole("button", { name: "Save" }).click();
+    await run("Saved. Run this to take away Clowder's access");
+    await edit.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByText(dev!)).toHaveCount(0);
 });

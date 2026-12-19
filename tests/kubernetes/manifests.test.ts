@@ -943,26 +943,26 @@ describe("capabilityMissing", () => {
             expect.objectContaining({
                 code: "PRECONDITION_FAILED",
                 message:
-                    "This needs permission to get pods/exec, create pods/exec. Re-apply clowder.yaml to grant it, then reload the cluster's page.",
+                    "This needs permission to get pods/exec, create pods/exec. The cluster's page has the command that grants it.",
             }),
         );
     });
 
     it("asks for both the Gateway API and permission to list Gateways", () => {
         expect(() => capabilityMissing(capabilities, "gateways")).toThrow(
-            "This needs the Gateway API and permission to get gateway.networking.k8s.io/gateways, list gateway.networking.k8s.io/gateways, get namespaces. Re-apply clowder.yaml to grant it, then reload the cluster's page.",
+            "This needs the Gateway API and permission to get gateway.networking.k8s.io/gateways, list gateway.networking.k8s.io/gateways, get namespaces. The cluster's page has the command that grants it.",
         );
     });
 
     it("asks for both the monitoring components and the proxy permission", () => {
         expect(() => capabilityMissing(capabilities, "observability")).toThrow(
-            "This needs Clowder's monitoring components running in clowder-system and permission to create services/proxy. Re-apply clowder.yaml to grant it, then reload the cluster's page.",
+            "This needs Clowder's monitoring components running in clowder-system and permission to create services/proxy. The cluster's page has the command that grants it.",
         );
     });
 
     it("treats a cluster that hasn't been checked yet as missing it", () => {
         expect(() => capabilityMissing(null, "volumes")).toThrow(
-            "This needs a default StorageClass and permission to list storage.k8s.io/storageclasses. Re-apply clowder.yaml to grant it, then reload the cluster's page.",
+            "This needs a default StorageClass and permission to list storage.k8s.io/storageclasses. The cluster's page has the command that grants it.",
         );
     });
 });
@@ -1651,7 +1651,7 @@ describe("Ingresses", () => {
 
     it("asks for an Ingress controller and permission to list IngressClasses", () => {
         expect(() => capabilityMissing(null, "ingress")).toThrow(
-            "This needs an Ingress controller with an IngressClass and permission to list networking.k8s.io/ingressclasses. Re-apply clowder.yaml to grant it, then reload the cluster's page.",
+            "This needs an Ingress controller with an IngressClass and permission to list networking.k8s.io/ingressclasses. The cluster's page has the command that grants it.",
         );
     });
 });

@@ -147,12 +147,21 @@ export async function loadBalancersWork(
 ) {
     if (distribution === "gke" || distribution === "eks") return true;
 
-    const { items } = await client.json(serviceListSchema, "GET", "/api/v1/services", { signal });
+    try {
+        const { items } = await client.json(serviceListSchema, "GET", "/api/v1/services", {
+            signal,
+        });
 
-    return items.some(
-        ({ spec, status }) =>
-            spec.type === "LoadBalancer" && (status?.loadBalancer?.ingress?.length ?? 0) > 0,
-    );
+        return items.some(
+            ({ spec, status }) =>
+                spec.type === "LoadBalancer" && (status?.loadBalancer?.ingress?.length ?? 0) > 0,
+        );
+    } catch (error) {
+        // A token limited to some namespaces can't see the others' Services.
+        if (error instanceof KubernetesApiError && error.status === 403) return false;
+
+        throw error;
+    }
 }
 
 /**
