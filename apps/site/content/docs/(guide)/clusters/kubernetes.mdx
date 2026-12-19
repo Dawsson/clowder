@@ -4,7 +4,9 @@ icon: Cube
 description: Connect a Kubernetes cluster, such as k3s, and what Clowder needs from it
 ---
 
-Clowder deploys Kubernetes manifests into one namespace per project, `clowder-<project id>`, with a ServiceAccount token you give it. Nothing runs on the cluster for Clowder itself.
+Clowder deploys Kubernetes manifests into one namespace per project environment, with a ServiceAccount token you give it. Nothing runs on the cluster for Clowder itself.
+
+The namespace is a generated `clowder-<environment id>` (production's is the project's id) unless you enter your own when creating the project or environment. It can't change afterwards, and two environments on a cluster can't share one. A namespace that already exists is used as it is: Clowder keeps its labels and never touches objects it didn't deploy.
 
 ## Connect
 
@@ -20,7 +22,7 @@ Paste them into `Its output`, which fills in the API server, its CA and the toke
 
 The API server URL must be reachable from Clowder's worker. The command prints the one in your kubeconfig, which on k3s is `https://127.0.0.1:6443`: change it to `https://<server IP>:6443`.
 
-The role covers what Clowder deploys into project namespaces. Kubernetes can't limit a ClusterRole to a namespace prefix, so it applies cluster-wide. It can't delete namespaces: a deleted project leaves its empty namespace behind, which `kubectl delete namespace clowder-<project id>` removes.
+The role covers what Clowder deploys into project namespaces. Kubernetes can't limit a ClusterRole to a namespace prefix, so it applies cluster-wide. It can't delete namespaces: a deleted project leaves its namespace behind, which `kubectl delete namespace <namespace>` removes, along with everything else in it.
 
 ## Features
 

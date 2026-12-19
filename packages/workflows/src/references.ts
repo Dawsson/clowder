@@ -26,6 +26,8 @@ export type ReferenceTarget = {
     slug: string;
     projectId: string;
     environmentId: string;
+    /** The Kubernetes namespace picked for its environment; unset for the generated one. */
+    namespace?: string | null;
     projectName: string;
     // "manifests" exposes its container env; anything else its Compose and Variables.
     type?: string;
@@ -135,7 +137,7 @@ export async function referenceTargets(db: Database, clusterId: string, ids?: st
 async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
     const { rows } = await db.$client.query<ReferenceTarget & { preview: boolean }>(
         `SELECT r.id, r.name, r.slug, r.project_id AS "projectId",
-                r.environment_id AS "environmentId", p.name AS "projectName", r.type, r.settings,
+                r.environment_id AS "environmentId", e.namespace, p.name AS "projectName", r.type, r.settings,
                 coalesce(r.spec, r.draft_spec, '') AS spec,
                 coalesce(r.draft_spec, r.spec, '') AS "draftSpec",
                 e.pull_request IS NOT NULL AS preview
@@ -246,7 +248,10 @@ function manifestVariables(target: ReferenceTarget, references?: VariableReferen
 
     try {
         objects = parseManifests(target.spec);
-        services = manifestServices(target.spec, environmentNamespace(target.environmentId));
+        services = manifestServices(
+            target.spec,
+            environmentNamespace(target.environmentId, target.namespace),
+        );
     } catch (error) {
         const reason = error instanceof Error ? error.message : "Invalid manifests.";
 

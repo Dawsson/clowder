@@ -72,7 +72,10 @@
             return {
                 routes: manifestRoutes(
                     draft,
-                    environmentNamespace(resource.environmentId),
+                    environmentNamespace(
+                        resource.environmentId,
+                        resource.namespace,
+                    ),
                 ),
                 workloads: manifestWorkloads(draft).map(
                     (entry) => `${entry.kind}/${entry.name}`,

@@ -17,7 +17,7 @@ import { kubernetesCredentials } from "@clowder/db/clusters";
 import { uncloudClient } from "../index";
 import { kubernetesClient } from "@clowder/kubernetes/client";
 import { removeFromKubernetes } from "@clowder/kubernetes/deploy";
-import { environmentNamespace } from "@clowder/kubernetes/manifests";
+import { namespacesOf } from "../environment-kind";
 import { addVolumeCard, keepClaims } from "@clowder/db/volumes";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
@@ -182,7 +182,12 @@ async function existingVolumes(uc: UcClient, names: string[]) {
  * Deletes the objects each resource put on a Kubernetes cluster, before its row goes. Returns the
  * PersistentVolumeClaims each kept, by resource id.
  */
-async function removeKubernetesObjects(tx: Transaction, clusterId: string, removed: Resource[]) {
+async function removeKubernetesObjects(
+    tx: Transaction,
+    clusterId: string,
+    removed: Resource[],
+    namespaces: Map<string, string>,
+) {
     // Every resource is cleaned up, since deployment history can be deleted. Only when none has a
     // published spec or a recorded attempt may an unreachable cluster be skipped, so drafts still go.
     const attempted = await tx
@@ -213,7 +218,7 @@ async function removeKubernetesObjects(tx: Transaction, clusterId: string, remov
     return await removeFromKubernetes(
         kubernetesClient(credentials),
         removed.map((resource) => ({
-            namespace: environmentNamespace(resource.environmentId),
+            namespace: namespaces.get(resource.environmentId)!,
             resourceId: resource.id,
         })),
         AbortSignal.timeout(60_000),
@@ -344,7 +349,12 @@ export async function removeResources(
     if (!cluster) throw new ORPCError("NOT_FOUND", { message: "Cluster not found." });
 
     if (cluster.kind === "kubernetes") {
-        const claims = await removeKubernetesObjects(tx, clusterId, removed);
+        const namespaces = await namespacesOf(
+            tx,
+            removed.map((resource) => resource.environmentId),
+        );
+
+        const claims = await removeKubernetesObjects(tx, clusterId, removed, namespaces);
 
         await tx.delete(resources).where(inArray(resources.id, ids));
 
@@ -354,7 +364,7 @@ export async function removeResources(
                     tx,
                     clusterId,
                     resource,
-                    environmentNamespace(resource.environmentId),
+                    namespaces.get(resource.environmentId)!,
                     claims.get(resource.id) ?? [],
                 );
 

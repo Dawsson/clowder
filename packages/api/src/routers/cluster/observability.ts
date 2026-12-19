@@ -13,7 +13,8 @@ import {
     resources,
 } from "@clowder/db/schema/index";
 import { kubernetesClient, type KubernetesClient } from "@clowder/kubernetes/client";
-import { environmentNamespace, RESOURCE_LABEL } from "@clowder/kubernetes/manifests";
+import { namespacesOf } from "../../environment-kind";
+import { RESOURCE_LABEL } from "@clowder/kubernetes/manifests";
 import { greptimeProxy } from "@clowder/kubernetes/monitoring";
 import { resourcePods, type Pod } from "@clowder/kubernetes/pods";
 import { unwrap, type UcClient } from "@clowder/uncloud";
@@ -667,7 +668,12 @@ async function seriesLabels(
             ),
         );
 
-    return kubernetesLabels(rows.map((row) => environmentNamespace(row.environmentId)));
+    const namespaces = await namespacesOf(
+        db,
+        rows.map((row) => row.environmentId),
+    );
+
+    return kubernetesLabels([...namespaces.values()]);
 }
 
 /** A pod as a container of its resource's service. */
@@ -737,14 +743,17 @@ async function kubernetesServices(
         .where(and(eq(projects.clusterId, cluster.id), eq(resources.type, "manifests")))
         .orderBy(asc(resources.name));
 
-    const environmentIds = [...new Set(rows.map((row) => row.environmentId))];
+    const namespaces = await namespacesOf(
+        db,
+        rows.map((row) => row.environmentId),
+    );
 
     const pods = (
         await Promise.all(
-            environmentIds.map((environmentId) =>
+            [...namespaces].map(([environmentId, namespace]) =>
                 resourcePods(
                     kubernetes,
-                    environmentNamespace(environmentId),
+                    namespace,
                     rows.flatMap((row) => (row.environmentId === environmentId ? [row.id] : [])),
                     AbortSignal.timeout(30_000),
                 ),

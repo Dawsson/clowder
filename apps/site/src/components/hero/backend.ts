@@ -255,6 +255,7 @@ function row(item: Resource): ResourceRow {
         bucketStatus:
             bucket && !item.isNew ? (status === "ready" ? "ready" : "provisioning") : null,
         sandboxStatus: null,
+        namespace: null,
     };
 }
 

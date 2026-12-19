@@ -26,7 +26,10 @@
         SelectTrigger,
         SelectValue,
     } from "$lib/components/ui/select";
-    import { createMutation } from "@tanstack/svelte-query";
+    import {
+        createMutation,
+        createQuery,
+    } from "@tanstack/svelte-query";
     import { watch } from "runed";
 
     type Environment = { id: string; name: string };
@@ -50,6 +53,19 @@
 
     let source = $state(EMPTY);
 
+    let namespace = $state("");
+
+    const projectQuery = createQuery(() =>
+        orpc.projects.getProject.queryOptions({
+            input: { projectId },
+            enabled: open && !renaming,
+        }),
+    );
+
+    const kubernetes = $derived(
+        projectQuery.data?.clusterKind === "kubernetes",
+    );
+
     const items = $derived([
         { value: EMPTY, label: "Empty" },
         ...environments.map((environment) => ({
@@ -64,6 +80,7 @@
             if (!isOpen || wasOpen === true) return;
             name = renaming?.name ?? "";
             source = EMPTY;
+            namespace = "";
             create.reset();
             rename.reset();
         },
@@ -111,6 +128,8 @@
                 projectId,
                 name: name.trim(),
                 forkFromId: source === EMPTY ? undefined : source,
+                namespace:
+                    (kubernetes && namespace.trim()) || undefined,
             });
     }
 </script>
@@ -179,6 +198,22 @@
                             </SelectContent>
                         </Select>
                     </Field>
+                    {#if kubernetes}
+                        <Field>
+                            <Label for="environment-namespace">
+                                Namespace
+                            </Label>
+                            <Input
+                                id="environment-namespace"
+                                bind:value={namespace}
+                                maxlength={63}
+                                pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?"
+                                title="Lowercase letters, digits and dashes"
+                                placeholder="Generated if left empty"
+                                disabled={pending}
+                            />
+                        </Field>
+                    {/if}
                 {/if}
             </form>
         </DialogPanel>

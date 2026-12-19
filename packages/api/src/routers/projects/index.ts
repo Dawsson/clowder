@@ -3,6 +3,7 @@ import {
     clusterMonitoring,
     clusters,
     deployments,
+    environments,
     kubernetesClusters,
     projectFavorites,
     projects,
@@ -23,7 +24,7 @@ import { resourceEnv } from "@clowder/uncloud/compose";
 import { composeServices, templateMatcher } from "../../project-graph";
 import { templates } from "../../templates";
 import { databaseExporterEngine, databaseServerEngine } from "../../observability";
-import { removeAllResources } from "../../environments";
+import { assertNamespaceFree, namespaceInput, removeAllResources } from "../../environments";
 
 /** Served by apps/web/src/routes/resource-icons; the version changes with the icon. */
 function resourceIconUrl(resourceId: string, version: string) {
@@ -386,6 +387,8 @@ export const projectsRouter = {
                 name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(100)),
                 description: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(500))),
                 clusterId: v.pipe(v.string(), v.uuid()),
+                // Production's; every other environment picks its own.
+                namespace: namespaceInput,
             }),
         )
         .handler(async ({ context: { db, organizationId }, input }) => {
@@ -415,23 +418,35 @@ export const projectsRouter = {
 
             const description = input.description?.trim() ? input.description.trim() : null;
 
-            // The database adds its production environment.
-            const [project] = await db
-                .insert(projects)
-                .values({
-                    id: randomUUID(),
-                    name: input.name.trim(),
-                    description,
-                    clusterId: cluster.id,
-                })
-                .returning({
-                    id: projects.id,
-                    name: projects.name,
-                    description: projects.description,
-                    clusterId: projects.clusterId,
-                    createdAt: projects.createdAt,
-                    updatedAt: projects.updatedAt,
-                });
+            const project = await db.transaction(async (tx) => {
+                if (input.namespace) await assertNamespaceFree(tx, cluster.id, input.namespace);
+
+                // The database adds its production environment.
+                const [created] = await tx
+                    .insert(projects)
+                    .values({
+                        id: randomUUID(),
+                        name: input.name.trim(),
+                        description,
+                        clusterId: cluster.id,
+                    })
+                    .returning({
+                        id: projects.id,
+                        name: projects.name,
+                        description: projects.description,
+                        clusterId: projects.clusterId,
+                        createdAt: projects.createdAt,
+                        updatedAt: projects.updatedAt,
+                    });
+
+                if (input.namespace)
+                    await tx
+                        .update(environments)
+                        .set({ namespace: input.namespace })
+                        .where(eq(environments.id, created!.id));
+
+                return created!;
+            });
 
             return { ...project, clusterKind: cluster.kind, resourceCount: 0 };
         }),

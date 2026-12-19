@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import {
     clusters,
     deployments,
+    environments,
     projects,
     resources,
     resourceDeploymentInputs,
@@ -116,6 +117,7 @@ export const resourceGraphRouter = {
                     id: resources.id,
                     slug: resources.slug,
                     environmentId: resources.environmentId,
+                    namespace: environments.namespace,
                     type: resources.type,
                     spec: resources.spec,
                     draftSpec: resources.draftSpec,
@@ -134,6 +136,7 @@ export const resourceGraphRouter = {
                     attemptedStatus: lastAttempt.status,
                 })
                 .from(resources)
+                .innerJoin(environments, eq(environments.id, resources.environmentId))
                 .leftJoin(lastDeploy, eq(lastDeploy.resourceId, resources.id))
                 .leftJoin(lastAttempt, eq(lastAttempt.resourceId, resources.id))
                 .where(inEnvironment)

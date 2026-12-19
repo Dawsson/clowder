@@ -976,6 +976,73 @@ describe("Kubernetes clusters in the API", () => {
         ).toBe("");
     }, 180_000);
 
+    it("deploys into the user's own namespace without touching what's already there", async () => {
+        const [cluster] = await db.select().from(kubernetesClusters);
+        await kubectl("create", "namespace", "team-a");
+        await kubectl("label", "namespace", "team-a", "app.kubernetes.io/managed-by=Helm");
+        await kubectl("-n", "team-a", "create", "configmap", "theirs");
+
+        const project = await call(
+            projectsRouter.createProject,
+            { name: "own", clusterId: cluster!.clusterId, namespace: "team-a" },
+            { context },
+        );
+
+        const resource = await call(
+            resourcesRouter.createResource,
+            {
+                projectId: project.id,
+                name: "web",
+                type: "manifests",
+                manifests: [busybox("web"), service].join("---\n"),
+            },
+            { context },
+        );
+
+        const scope = {
+            clusterId: cluster!.clusterId,
+            projectId: project.id,
+            resourceId: resource!.id,
+        };
+
+        const { id } = await call(resourcesRouter.deploy, scope, { context });
+
+        await deployResource(db, id, AbortSignal.timeout(150_000), async () => {});
+
+        expect(await kubectl("-n", "team-a", "get", "deployments", "-o", "name")).toBe(
+            "deployment.apps/web",
+        );
+        expect(await call(resourcesRouter.getContainers, scope, { context })).not.toEqual([]);
+
+        const graph = await call(
+            resourcesRouter.getProjectGraph,
+            { projectId: project.id },
+            { context },
+        );
+
+        expect(JSON.stringify(graph)).toContain("web.team-a.svc.cluster.local");
+
+        await call(
+            resourcesRouter.deleteResource,
+            { projectId: project.id, resourceIds: [resource!.id] },
+            { context },
+        );
+
+        expect(await kubectl("-n", "team-a", "get", "services", "-o", "name")).toBe("");
+        expect(await kubectl("-n", "team-a", "get", "configmap", "theirs", "-o", "name")).toBe(
+            "configmap/theirs",
+        );
+        expect(
+            await kubectl(
+                "get",
+                "namespace",
+                "team-a",
+                "-o",
+                "jsonpath={.metadata.labels.app\\.kubernetes\\.io/managed-by}",
+            ),
+        ).toBe("Helm");
+    }, 180_000);
+
     it("hands referenced values to pods through a Secret, never the workload", async () => {
         const {
             rows: [cluster],

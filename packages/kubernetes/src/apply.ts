@@ -186,19 +186,20 @@ export async function ensureNamespace(
     namespace: string,
     signal?: AbortSignal,
 ) {
-    await client.send(
-        "PATCH",
-        `/api/v1/namespaces/${namespace}?fieldManager=${FIELD_MANAGER}&force=true`,
-        {
-            contentType: "application/apply-patch+yaml",
+    try {
+        await client.send("POST", `/api/v1/namespaces?fieldManager=${FIELD_MANAGER}`, {
+            contentType: "application/json",
             body: JSON.stringify({
                 apiVersion: "v1",
                 kind: "Namespace",
                 metadata: { name: namespace, labels: { [MANAGED_BY_LABEL]: "clowder" } },
             }),
             signal,
-        },
-    );
+        });
+    } catch (error) {
+        // One that already exists may be the user's own, so its labels are left alone.
+        if (!(error instanceof KubernetesApiError && error.status === 409)) throw error;
+    }
 }
 
 /**

@@ -52,6 +52,8 @@
 
     let clusterId = $state("");
 
+    let namespace = $state("");
+
     const connectClusterHref = $derived(
         `/clusters?dialog=create-cluster&next=${encodeURIComponent(page.url.pathname + page.url.search)}`,
     );
@@ -68,6 +70,12 @@
 
     const clusters = $derived(clustersQuery.data?.items ?? []);
 
+    const kubernetes = $derived(
+        clusters.some(
+            (c) => c.id === clusterId && c.kind === "kubernetes",
+        ),
+    );
+
     const selectItems = $derived(
         clusters.map((c) => ({ label: c.name, value: c.id })),
     );
@@ -77,6 +85,7 @@
         (isOpen, wasOpen) => {
             if (isOpen && wasOpen !== true) {
                 clusterId = "";
+                namespace = "";
                 createMutationState.reset();
             }
 
@@ -161,6 +170,7 @@
             description:
                 draft.projectDescription.current.trim() || undefined,
             clusterId,
+            namespace: (kubernetes && namespace.trim()) || undefined,
         });
     }
 </script>
@@ -298,6 +308,22 @@
                         </FieldDescription>
                     {/if}
                 </Field>
+                {#if kubernetes}
+                    <Field>
+                        <Label for="project-namespace">
+                            Namespace
+                        </Label>
+                        <Input
+                            id="project-namespace"
+                            bind:value={namespace}
+                            maxlength={63}
+                            pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?"
+                            title="Lowercase letters, digits and dashes"
+                            placeholder="Generated if left empty"
+                            disabled={createMutationState.isPending}
+                        />
+                    </Field>
+                {/if}
             </form>
         </DialogPanel>
         <DialogFooter>

@@ -5,6 +5,7 @@ import { kubernetesCredentials } from "@clowder/db/clusters";
 import { deleteEmptyGroups } from "@clowder/db/groups";
 import {
     clusters,
+    environments,
     kubernetesClusters,
     projects,
     resources,
@@ -88,16 +89,18 @@ async function deleteKubernetesClaim(
         .select({
             name: resources.name,
             environmentId: resources.environmentId,
+            picked: environments.namespace,
             spec: resources.spec,
             draftSpec: resources.draftSpec,
         })
         .from(resources)
         .innerJoin(projects, eq(projects.id, resources.projectId))
+        .innerJoin(environments, eq(environments.id, resources.environmentId))
         .where(eq(projects.clusterId, volume.clusterId));
 
     const named = others.find(
         (other) =>
-            environmentNamespace(other.environmentId) === namespace &&
+            environmentNamespace(other.environmentId, other.picked) === namespace &&
             [other.spec, other.draftSpec].some((spec) => spec && manifestsUseClaim(spec, claim)),
     );
 

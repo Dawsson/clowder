@@ -22,7 +22,7 @@ import * as v from "valibot";
 import { audit } from "../audit";
 import { organizationProcedure } from "..";
 import { composeResourceTypes } from "../databases";
-import { removeAllResources } from "../environments";
+import { assertNamespaceFree, namespaceInput, removeAllResources } from "../environments";
 import { registerGitWebhook } from "./connections";
 import { hasClusterDomain } from "./resources/git";
 import { composeServices } from "../project-graph";
@@ -288,7 +288,9 @@ export async function pullFromParent(
         const spec = row.draftSpec ?? row.spec;
 
         const copied =
-            spec === null ? null : copySpec(row, spec, copies, environment.id, child.slug);
+            spec === null
+                ? null
+                : await copySpec(tx, row, spec, copies, environment.id, child.slug);
 
         const current = child.draftSpec ?? child.spec;
 
@@ -407,7 +409,14 @@ export const environmentsRouter = {
     // Empty, or with `forkFromId` a copy of that environment's resources that can sync from it later.
     createEnvironment: organizationProcedure
         .meta(audit("environment.create", "environment"))
-        .input(v.object({ projectId: uuid, name: environmentName, forkFromId: v.optional(uuid) }))
+        .input(
+            v.object({
+                projectId: uuid,
+                name: environmentName,
+                forkFromId: v.optional(uuid),
+                namespace: namespaceInput,
+            }),
+        )
         .handler(async ({ context: { db, organizationId }, input }) =>
             db.transaction(async (tx) => {
                 // Production's lock is the project's, for the name check.
@@ -429,6 +438,9 @@ export const environmentsRouter = {
 
                 await assertNameFree(tx, input.projectId, input.name);
 
+                if (input.namespace)
+                    await assertNamespaceFree(tx, source.clusterId, input.namespace);
+
                 const [created] = await tx
                     .insert(environments)
                     .values({
@@ -436,6 +448,7 @@ export const environmentsRouter = {
                         projectId: input.projectId,
                         name: input.name,
                         parentId: input.forkFromId ? source.id : null,
+                        namespace: input.namespace,
                     })
                     .returning();
 
