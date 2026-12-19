@@ -5,7 +5,7 @@ import '@/styles/landing.css';
 import SiteHeader from '@/components/site-header.svelte';
 ---
 
-<Layout title="Not Found">
+<Layout title="Page not found - Clowder" noindex={true}>
   <SiteHeader client:load />
   <main class="flex flex-1 flex-col items-center justify-center gap-8 px-6 py-20 text-center">
     <dither-field pattern="404"></dither-field>

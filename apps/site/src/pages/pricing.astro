@@ -5,6 +5,7 @@ import Layout from '@/layouts/Layout.astro';
 import '@/styles/landing.css';
 import SiteHeader from '@/components/site-header.svelte';
 import SiteFooter from '@/components/site-footer.astro';
+import { breadcrumbSchema, organizationSchema, softwareApplicationSchema } from '@/lib/seo';
 import { contactEmail, gitConfig } from '@/lib/shared';
 
 const enterprise = [
@@ -20,12 +21,23 @@ const questions = ['Company:', 'Managed or on-premise:', 'Servers you run today:
 );
 
 const mailto = `mailto:${contactEmail}?subject=${encodeURIComponent('Clowder Enterprise')}&body=${encodeURIComponent(questions)}`;
+
+const structuredData = [
+  organizationSchema(),
+  softwareApplicationSchema(),
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Pricing', path: '/pricing' },
+  ]),
+];
 ---
 
 <Layout
   title="Pricing - Clowder"
-  description="Self-hosted Clowder is free and has every feature. Enterprise is managed by us or on-premise, with support."
-  image="/og/image.webp"
+  description="Self-hosted Clowder is free and open source under Apache 2.0 with every feature included. Enterprise adds managed hosting or on-premise support."
+  image="/og/pricing/image.webp"
+  imageAlt="Clowder Pricing - All of Clowder, for nothing."
+  structuredData={structuredData}
 >
   <SiteHeader client:load />
   <main class="mx-auto w-full max-w-6xl px-6 pt-16 pb-24 lg:pt-24">

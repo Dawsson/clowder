@@ -1,0 +1,237 @@
+import { parse } from "yaml";
+import { databaseTemplate, type SiteTemplate, type TemplatePart } from "@/lib/templates";
+import {
+    buildCanvas,
+    type CanvasGraph,
+    type CanvasNode,
+    type CanvasResource,
+    cardTrays,
+    type Positions,
+} from "$lib/components/canvas/graph";
+
+interface ComposeFile {
+    services: Record<
+        string,
+        {
+            image?: string;
+            volumes?: string[];
+            "x-ports"?: string[];
+            "x-caddy"?: string;
+        }
+    >;
+}
+
+export interface CanvasCard {
+    /** The template's part it belongs to, as an index. */
+    part: number;
+    name: string;
+    icon: string | null;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    /** The frame around the services of a part that has several. */
+    frame: boolean;
+    domain?: string;
+    trays: ReturnType<typeof cardTrays>;
+}
+
+export interface TemplateCanvas {
+    width: number;
+    height: number;
+    cards: CanvasCard[];
+    edges: { path: string; parts: number[] }[];
+}
+
+/** The canvas a template ends up on, laid out by the app's own code. */
+export function templateCanvas(template: SiteTemplate): TemplateCanvas {
+    const { parts } = template;
+
+    const logos = Object.fromEntries(
+        [template, ...parts.map(databaseTemplate)].flatMap((item) =>
+            item ? [[item.slug, item.logoUrl] as const] : [],
+        ),
+    );
+
+    const resources = parts.map((part) => {
+        // SAFETY: the canvas reads no other fields of a resource to lay it out.
+        return {
+            id: part.key,
+            name: part.name,
+            type: part.engine ? "database" : "compose",
+            engine: part.engine ?? null,
+            icon: part === parts[0] ? template.logoUrl : null,
+            groupId: null,
+        } as CanvasResource;
+    });
+
+    const graph = parts.map((part) => graphEntry(part, template));
+    const automatic = buildCanvas(resources, graph, [], logos, {}).nodes;
+
+    // What the app needs goes in one column: side by side, a line to the second would run behind the first.
+    const companions = automatic.filter((node) =>
+        parts.slice(1).some(({ key }) => key === node.id),
+    );
+
+    const column = Math.min(...companions.map((node) => node.position.x));
+    const saved: Positions = {};
+    let y = 0;
+
+    for (const node of companions) {
+        saved[node.id] = { x: column, y };
+        y += (node.height ?? 0) + 48;
+    }
+
+    const { nodes, edges } = buildCanvas(resources, graph, [], logos, saved);
+
+    const positions = new Map(nodes.map((node) => [node.id, node]));
+    const left = Math.min(...nodes.map((node) => node.position.x));
+    const top = Math.min(...nodes.map((node) => node.position.y));
+    const box = (node: CanvasNode) => ({ width: node.width ?? 0, height: node.height ?? 0 });
+    const partOf = (id: string) => parts.findIndex((part) => part.key === id.split(":")[0]);
+
+    return {
+        width: Math.max(...nodes.map((node) => node.position.x + box(node).width)) - left,
+        height: Math.max(...nodes.map((node) => node.position.y + box(node).height)) - top,
+        cards: nodes.map((node) => {
+            const frame = node.type === "stack";
+            const service = frame ? undefined : node.data.service;
+
+            return {
+                part: partOf(node.id),
+                name: frame
+                    ? node.data.name
+                    : node.data.shared && service
+                      ? service.name
+                      : node.data.resource.name,
+                icon: node.data.icon,
+                x: node.position.x - left,
+                y: node.position.y - top,
+                ...box(node),
+                frame,
+                domain: service?.domains[0],
+                trays: cardTrays(service),
+            };
+        }),
+        edges: edges.flatMap(({ source, target }) => {
+            const from = positions.get(source);
+            const to = positions.get(target);
+
+            if (!from || !to) return [];
+
+            return [
+                {
+                    path: elbow(
+                        from.position.x - left + box(from).width,
+                        from.position.y - top + box(from).height / 2,
+                        to.position.x - left,
+                        to.position.y - top + box(to).height / 2,
+                    ),
+                    parts: [partOf(source), partOf(target)],
+                },
+            ];
+        }),
+    };
+}
+
+/** A connection between the facing sides of two cards: what a template needs is always to its right. */
+function elbow(startX: number, startY: number, endX: number, endY: number) {
+    // Clear of both borders, like the app's handles.
+    const [from, to] = [startX + 3, endX - 3];
+    const middle = (from + to) / 2;
+    const down = Math.sign(endY - startY);
+    const radius = Math.min(5, Math.abs(endY - startY) / 2);
+
+    return [
+        `M${from} ${startY}`,
+        `H${middle - radius}`,
+        `Q${middle} ${startY} ${middle} ${startY + down * radius}`,
+        `V${endY - down * radius}`,
+        `Q${middle} ${endY} ${middle + radius} ${endY}`,
+        `H${to}`,
+    ].join("");
+}
+
+/** What the API's project graph says about a resource, read from the template's files. */
+function graphEntry(part: TemplatePart, { slug, parts }: SiteTemplate): CanvasGraph[number] {
+    // SAFETY: the repository's own template files, which the API's tests parse as Compose.
+    const compose = parse(part.compose) as ComposeFile;
+
+    return {
+        id: part.key,
+        draftOnly: false,
+        pendingDelete: false,
+        changed: false,
+        removed: [],
+        parseError: false,
+        volumes: [],
+        configs: [],
+        references: parts.flatMap(({ key }) =>
+            key && part.env.includes(`{{ ${key}.`) ? [key] : [],
+        ),
+        services: Object.entries(compose.services).map(([name, service]) => {
+            const volumes = (service.volumes ?? []).map((volume) => volume.split(":")[0]);
+            const image = service.image?.split("/").at(-1)?.split(":")[0] ?? "";
+
+            const isPublic =
+                service["x-caddy"] || service["x-ports"]?.some((port) => port.endsWith("/https"));
+
+            return {
+                name,
+                image: service.image,
+                isNew: false,
+                // The same match as the API's: Seafile's logo is for `seafile-mc`, not its helpers.
+                template:
+                    databaseTemplate(part)?.slug ?? (image.startsWith(slug) ? slug : undefined),
+                domains: isPublic ? [`${slug}.example.com`] : [],
+                internalHostname: null,
+                // Only exporters depend on a service here, and the canvas folds them into its card.
+                dependsOn: [],
+                volumes: volumes.filter((source) => /^\w/.test(source)),
+                // Folders on the server, such as ${MEDIA_PATH}.
+                binds: volumes.filter((source) => /^[/$]/.test(source)),
+                configs: [],
+                replicas: 1,
+            };
+        }),
+    };
+}
+
+export interface PartVariables {
+    /** Variables without a value, which Clowder asks for when you add the template. */
+    asked: string[];
+    /** The other variables, and where each value comes from. */
+    filled: { name: string; value: string; automatic: boolean }[];
+}
+
+export function partVariables(part: TemplatePart, template: SiteTemplate): PartVariables {
+    const variables = part.env.split("\n").flatMap((line) => {
+        const [, name, value] = /^(\w+)=(.*)$/.exec(line) ?? [];
+
+        return name ? [{ name, value }] : [];
+    });
+
+    return {
+        asked: variables.flatMap(({ name, value }) => (value ? [] : [name])),
+        filled: variables.flatMap(({ name, value }) =>
+            value ? [{ name, ...describeValue(value, template) }] : [],
+        ),
+    };
+}
+
+/** Where a value in a template's .env comes from (docs: deploy/templates). */
+function describeValue(value: string, { parts }: SiteTemplate) {
+    const automatic = (text: string) => ({ value: text, automatic: true });
+    const length = /^\{\{ (\d+) \}\}$/.exec(value)?.[1];
+    const source = parts.find(({ key }) => value.includes(`{{ ${key}.`));
+
+    if (length) return automatic(`Random, ${length} characters`);
+
+    if (value === "{{ UUID }}") return automatic("Random UUID");
+
+    if (source) return automatic(`From ${source.name}`);
+
+    if (value.includes("${CLOWDER_DOMAIN}")) return automatic("On your cluster’s domain");
+
+    return { value, automatic: false };
+}

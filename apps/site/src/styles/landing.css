@@ -6,11 +6,12 @@
 @import "../../../web/src/theme.css";
 
 @source "../layouts";
-@source "../pages/*.astro";
+@source "../pages/**/*.astro";
 @source "../components/*.svelte";
 @source "../components/site-footer.astro";
 @source "../components/features";
 @source "../components/cluster-map";
+@source "../components/templates";
 @source "../components/hero/hero.astro";
 /* The recording's classes as a plain list: Tailwind can't read the ones its HTML escapes. */
 @source "../components/hero/recording/classes.txt";
@@ -56,6 +57,38 @@ dither-field[pattern="free"] {
     width: min(100%, 21rem);
     aspect-ratio: 42 / 30;
     mask-size: 100% 100%;
+}
+
+/* Clowder's half of a comparison page, measured from the middle. */
+dither-field[pattern="split"] {
+    top: 0;
+    right: 50%;
+    width: calc(80 * var(--square));
+    height: calc(26 * var(--square));
+    mask-size: 100% 100%;
+}
+
+/* On top of Clowder's column in the comparison table. */
+dither-field[pattern="plume"] {
+    --square: 8px;
+    inset: auto 0 100%;
+    height: calc(14 * var(--square));
+    mask-size: auto 100%;
+}
+
+/* A template's logo, drawn at build time (lib/template-logo.ts). */
+dither-field[pattern="logo"] {
+    --square: 8px;
+    position: static;
+    display: block;
+    width: calc(40 * var(--square));
+    aspect-ratio: 1;
+    mask-size: 100% 100%;
+}
+@media (width < 48rem) {
+    dither-field[pattern="logo"] {
+        --square: 4px;
+    }
 }
 
 /* Dim, so the screenshots stand out rather than the pattern they share. */

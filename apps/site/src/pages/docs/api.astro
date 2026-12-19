@@ -6,15 +6,42 @@ import '@/styles/global.css';
 import { ApiReference } from '@/components/api-reference';
 import { source } from '@/lib/source';
 import { repoStats } from '@/lib/github';
+import {
+  breadcrumbSchema,
+  canonicalUrl,
+  organizationSchema,
+  techArticleSchema,
+} from '@/lib/seo';
+import { apiReferenceRoute, appName, docsRoute } from '@/lib/shared';
 import specUrl from '../../../openapi-v1.json?url';
 
 const tree = await source.serializePageTree(source.getPageTree());
+
+const description = 'Manage Clowder projects, resources, deployments, clusters and S3 buckets over REST with an API key.';
+
+const structuredData = [
+  organizationSchema(),
+  techArticleSchema(
+    'API reference',
+    description,
+    canonicalUrl(apiReferenceRoute, Astro.site),
+    new URL('/og/docs/api/image.webp', Astro.site).toString(),
+  ),
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Docs', path: docsRoute },
+    { name: 'API reference', path: apiReferenceRoute },
+  ]),
+];
 ---
 
 <Layout
-  title="API reference"
-  description="Manage Clowder over REST with an API key"
+  title={`API reference - ${appName}`}
+  description={description}
   image="/og/docs/api/image.webp"
+  imageAlt={`API reference - ${appName}`}
+  type="article"
+  structuredData={structuredData}
 >
   <SiteHeader client:load />
   <ApiReference client:load pathname={Astro.url.pathname} params={Astro.params} tree={tree} specUrl={specUrl} repoStats={repoStats} />

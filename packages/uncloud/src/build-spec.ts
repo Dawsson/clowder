@@ -42,7 +42,7 @@ const railpackCommands = v.strictObject({
 const railpackSection = v.union([v.boolean(), railpackCommands]);
 
 /** Plain values, so `build: *alias` and `<<: *base` read as Compose reads them. */
-function composeConfig(compose: string) {
+function composeConfig(compose: string): Record<string, unknown> {
     const config: unknown = YAML.parse(compose, { merge: true, maxAliasCount: 100 });
 
     return isObject(config) ? config : {};

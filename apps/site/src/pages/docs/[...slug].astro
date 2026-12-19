@@ -7,7 +7,13 @@ import '@/styles/global.css';
 import { Docs } from '@/components/docs';
 import { source } from '@/lib/source';
 import { getPageImageUrl } from '@/lib/page-image';
-import { gitConfig } from '@/lib/shared';
+import {
+  breadcrumbSchema,
+  canonicalUrl,
+  organizationSchema,
+  techArticleSchema,
+} from '@/lib/seo';
+import { appName, docsRoute, gitConfig } from '@/lib/shared';
 import { repoStats } from '@/lib/github';
 
 export const prerender = true;
@@ -28,12 +34,41 @@ const content = await page.data.load();
 const Content = content?.body;
 
 const pageTree = await source.serializePageTree(source.getPageTree());
+
+const ogImagePath = getPageImageUrl(page).url;
+
+const pageTitle = page.slugs.length === 0 ? `Documentation - ${appName}` : `${page.data.title} - ${appName}`;
+
+const breadcrumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Docs', path: docsRoute },
+  // Folders without a page of their own are left out: there is nothing to link to.
+  ...page.slugs.flatMap((_, index) => {
+    const parent = source.getPage(page.slugs.slice(0, index + 1));
+
+    return parent ? [{ name: parent.data.title, path: parent.url }] : [];
+  }),
+];
+
+const structuredData = [
+  organizationSchema(),
+  techArticleSchema(
+    page.data.title,
+    page.data.description,
+    canonicalUrl(page.url, Astro.site),
+    new URL(ogImagePath, Astro.site).toString(),
+  ),
+  breadcrumbSchema(breadcrumbs),
+];
 ---
 
 <Layout
-  title={page.data.title}
+  title={pageTitle}
   description={page.data.description}
-  image={getPageImageUrl(page).url}
+  image={ogImagePath}
+  imageAlt={`${page.data.title} - ${appName} Docs`}
+  type="article"
+  structuredData={structuredData}
 >
     <SiteHeader client:load />
     {Content && (
