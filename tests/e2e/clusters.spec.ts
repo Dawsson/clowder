@@ -71,11 +71,11 @@ test("an admin creates a cluster in a dialog, sees it healthy, and deletes it", 
     await page.getByRole("menuitem", { name: "Connect existing" }).click();
 
     const create = dialog(page);
-    await expect(create.getByRole("button", { name: "Create Cluster" })).toBeDisabled();
+    await expect(create.getByRole("button", { name: "Connect Cluster" })).toBeDisabled();
     await create.getByLabel("Name").fill(name);
     await create.getByLabel("Sidecar URL").fill(process.env.E2E_SIDECAR_URL!);
     await create.getByLabel("Sidecar token").fill("e2e-token");
-    await create.getByRole("button", { name: "Create Cluster" }).click();
+    await create.getByRole("button", { name: "Connect Cluster" }).click();
     await expect(create).toHaveCount(0);
 
     await expect(row(page, name)).toContainText("Healthy");
