@@ -13,7 +13,7 @@ A Linux server with root or passwordless sudo, reachable from the internet on po
 Run this on the server (or follow the [manual installation](/docs/self-hosting/install#manual-installation)). It asks for the domain and a directory, and saves a `compose.yml` and a `.env` there:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/clowder-run/Clowder/master/scripts/install.sh | bash
+curl -fsSL https://clowder.run/install.sh | bash
 ```
 
 When it's done, you get a Sidecar URL, a token and the generated `.env`. Keep them safe! `APP_SECRET` encrypts every token and credential Clowder stores; if it's lost, so are they. See [Backups](/docs/self-hosting/backups).
