@@ -96,11 +96,13 @@ function loadTemplates(): SiteTemplate[] {
 
         const defaultDir = path.join(versionsDir, defaultVersion);
 
-        const svgPath = path.join(dir, "logo.svg");
-        const pngPath = path.join(dir, "logo.png");
-        const hasSvg = existsSync(svgPath);
-        const ext = hasSvg ? "svg" : "png";
-        const logoFile = `${slug}.${ext}`;
+        // A logo is optional: without one, the site shows Clowder's.
+        const logoPath =
+            [path.join(dir, "logo.svg"), path.join(dir, "logo.png")].find(existsSync) ??
+            path.join(templatesRoot, "../apps/site/public/favicon.svg");
+
+        const ext = path.extname(logoPath);
+        const logoFile = `${slug}${ext}`;
 
         const rawTags = manifest.tags ?? [];
 
@@ -135,8 +137,8 @@ function loadTemplates(): SiteTemplate[] {
             kubernetes: readIfExists(path.join(defaultDir, "k8s.yaml")),
             logoFile,
             logoUrl: `/templates/logos/${logoFile}`,
-            logoMime: hasSvg ? "image/svg+xml" : "image/png",
-            logoPath: hasSvg ? svgPath : pngPath,
+            logoMime: ext === ".svg" ? "image/svg+xml" : "image/png",
+            logoPath,
             parts,
             githubUrl: `https://github.com/clowder-run/clowder/tree/master/templates/${slug}`,
         };

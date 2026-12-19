@@ -22,7 +22,6 @@ const escapeXml = (value: string) =>
         .replaceAll("'", "&apos;");
 
 export const GET: APIRoute = () => {
-    const lastmod = new Date().toISOString().slice(0, 10);
     const seen = new Set<string>();
     const entries: SitemapEntry[] = [];
 
@@ -56,7 +55,7 @@ export const GET: APIRoute = () => {
     const body = entries
         .map(
             (entry) =>
-                `  <url>\n    <loc>${escapeXml(entry.loc)}</loc>\n    <lastmod>${lastmod}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`,
+                `  <url>\n    <loc>${escapeXml(entry.loc)}</loc>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`,
         )
         .join("\n");
 
