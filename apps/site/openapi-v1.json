@@ -578,6 +578,17 @@
                                                 "type": "string",
                                                 "format": "uuid"
                                             },
+                                            "namespace": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "null"
+                                                    }
+                                                ],
+                                                "description": "The Kubernetes namespace picked when creating it; null for a generated one."
+                                            },
                                             "createdAt": {
                                                 "type": "string",
                                                 "format": "date-time",
@@ -594,6 +605,7 @@
                                             "name",
                                             "description",
                                             "clusterId",
+                                            "namespace",
                                             "createdAt",
                                             "updatedAt"
                                         ]
@@ -697,6 +709,17 @@
                                             "type": "string",
                                             "format": "uuid"
                                         },
+                                        "namespace": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "The Kubernetes namespace picked when creating it; null for a generated one."
+                                        },
                                         "createdAt": {
                                             "type": "string",
                                             "format": "date-time",
@@ -713,6 +736,7 @@
                                         "name",
                                         "description",
                                         "clusterId",
+                                        "namespace",
                                         "createdAt",
                                         "updatedAt"
                                     ]
@@ -855,6 +879,17 @@
                                             "type": "string",
                                             "format": "uuid"
                                         },
+                                        "namespace": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "The Kubernetes namespace picked when creating it; null for a generated one."
+                                        },
                                         "createdAt": {
                                             "type": "string",
                                             "format": "date-time",
@@ -871,6 +906,7 @@
                                         "name",
                                         "description",
                                         "clusterId",
+                                        "namespace",
                                         "createdAt",
                                         "updatedAt"
                                     ]
@@ -1004,6 +1040,17 @@
                                             "type": "string",
                                             "format": "uuid"
                                         },
+                                        "namespace": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "The Kubernetes namespace picked when creating it; null for a generated one."
+                                        },
                                         "createdAt": {
                                             "type": "string",
                                             "format": "date-time",
@@ -1020,6 +1067,7 @@
                                         "name",
                                         "description",
                                         "clusterId",
+                                        "namespace",
                                         "createdAt",
                                         "updatedAt"
                                     ]
@@ -1270,12 +1318,24 @@
                                             },
                                             "name": {
                                                 "type": "string"
+                                            },
+                                            "namespace": {
+                                                "anyOf": [
+                                                    {
+                                                        "type": "string"
+                                                    },
+                                                    {
+                                                        "type": "null"
+                                                    }
+                                                ],
+                                                "description": "The Kubernetes namespace picked when creating it; null for a generated one."
                                             }
                                         },
                                         "required": [
                                             "id",
                                             "projectId",
-                                            "name"
+                                            "name",
+                                            "namespace"
                                         ]
                                     }
                                 }
@@ -1396,12 +1456,24 @@
                                         },
                                         "name": {
                                             "type": "string"
+                                        },
+                                        "namespace": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "The Kubernetes namespace picked when creating it; null for a generated one."
                                         }
                                     },
                                     "required": [
                                         "id",
                                         "projectId",
-                                        "name"
+                                        "name",
+                                        "namespace"
                                     ]
                                 }
                             }
@@ -1514,12 +1586,24 @@
                                         },
                                         "name": {
                                             "type": "string"
+                                        },
+                                        "namespace": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "The Kubernetes namespace picked when creating it; null for a generated one."
                                         }
                                     },
                                     "required": [
                                         "id",
                                         "projectId",
-                                        "name"
+                                        "name",
+                                        "namespace"
                                     ]
                                 }
                             }
@@ -1634,12 +1718,24 @@
                                         },
                                         "name": {
                                             "type": "string"
+                                        },
+                                        "namespace": {
+                                            "anyOf": [
+                                                {
+                                                    "type": "string"
+                                                },
+                                                {
+                                                    "type": "null"
+                                                }
+                                            ],
+                                            "description": "The Kubernetes namespace picked when creating it; null for a generated one."
                                         }
                                     },
                                     "required": [
                                         "id",
                                         "projectId",
-                                        "name"
+                                        "name",
+                                        "namespace"
                                     ]
                                 }
                             }

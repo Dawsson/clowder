@@ -49,6 +49,32 @@ export const orUndefined = <A, E, R>(self: Effect.Effect<A, E | { _tag: "NotFoun
 export const environmentOf = (owner: { projectId: string; environmentId?: string }) =>
     owner.environmentId ?? owner.projectId;
 
+type InNamespace = { namespace?: string | null };
+
+/** The namespace picked for it, or null. State from before the provider had them lacks the field. */
+export const namespaceOf = ({ namespace }: InNamespace) => namespace ?? null;
+
+/**
+ * Fails, and removes what was `created`, when it isn't in the namespace asked for: a Clowder from
+ * before the API had namespaces ignores the field, and would deploy into a generated one.
+ */
+export const requireNamespace = <A, E, R>(
+    wanted: InNamespace,
+    created: InNamespace,
+    remove: Effect.Effect<A, E, R>,
+) =>
+    namespaceOf(wanted) === namespaceOf(created)
+        ? Effect.void
+        : remove.pipe(
+              Effect.ignore,
+              Effect.andThen(
+                  new ClowderApiError({
+                      status: 0,
+                      message: "This Clowder can't pick a namespace yet. Upgrade it first.",
+                  }),
+              ),
+          );
+
 /** Plain strings for Alchemy's attributes: the SDK hands secret maps back `Redacted`. */
 export const revealed = (
     values: Readonly<Record<string, string | Redacted.Redacted<string> | undefined>>,

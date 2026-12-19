@@ -391,6 +391,7 @@ export const environmentsRouter = {
                 .select({
                     id: environments.id,
                     name: environments.name,
+                    namespace: environments.namespace,
                     parentId: environments.parentId,
                     // Deploys a pull request, and goes away with it.
                     isPreview: sql<boolean>`${environments.pullRequest} is not null`,

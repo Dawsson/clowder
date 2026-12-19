@@ -609,7 +609,12 @@ describe("public API v1 (PostgreSQL)", () => {
 
         expect(created).toEqual({
             status: 201,
-            body: { id: expect.any(String), projectId: project.id, name: "staging" },
+            body: {
+                id: expect.any(String),
+                projectId: project.id,
+                name: "staging",
+                namespace: null,
+            },
         });
         expect(await request(owner, "POST", path, { name: "staging" })).toMatchObject({
             status: 409,
@@ -630,7 +635,7 @@ describe("public API v1 (PostgreSQL)", () => {
             name: "qa",
         });
         expect((await request(owner, "GET", path)).body).toEqual([
-            { id: project.id, projectId: project.id, name: "production" },
+            { id: project.id, projectId: project.id, name: "production", namespace: null },
             { ...created.body, name: "qa" },
         ]);
 

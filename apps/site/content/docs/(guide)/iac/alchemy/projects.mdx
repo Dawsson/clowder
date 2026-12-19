@@ -19,6 +19,19 @@ const project = yield* Clowder.Project("shop", {
 
 `description` is optional.
 
+On a [Kubernetes cluster](/docs/clusters/kubernetes), `namespace` picks the namespace of its `production` environment. Leave it out and Clowder generates one, unless the cluster is [limited to some namespaces](/docs/clusters/kubernetes#limit-it-to-some-namespaces), which needs one of them:
+
+{/* prettier-ignore */}
+```ts
+const project = yield* Clowder.Project("shop", {
+    name: "Shop",
+    clusterId: "<cluster id>",
+    namespace: "shop-prod",
+});
+```
+
+This needs a Clowder version whose API returns namespaces, so upgrade Clowder first. On an older one the deploy fails without leaving a project behind.
+
 ## Add resources to it
 
 Pass `project.projectId` to everything that belongs to it. Alchemy creates the project first:
@@ -37,13 +50,14 @@ They go to the project's `production` environment, unless you set an [`environme
 ## What a change does
 
 - `name` and `description` change in place.
-- A different `clusterId` replaces the project, and with it every resource in it.
+- A different `clusterId` or `namespace` replaces the project, and with it every resource in it. The old one's volumes are deleted, with their data.
 - Destroying a project removes all of its resources from the cluster, then deletes the volumes they left behind, with their data.
 
 ## Attributes
 
 - `projectId`: the project's id.
 - `name`, `description`, `clusterId`: as saved.
+- `namespace`: the one it was created with, or `null` for a generated one.
 
 ## Next
 

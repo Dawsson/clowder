@@ -34,7 +34,7 @@ To keep Clowder's token out of the rest of the cluster, create the namespaces it
 
 Volumes and domains start off on such a cluster: StorageClasses and IngressClasses belong to no namespace, and the Gateway that serves a domain is often in another one. The cluster page has a command that lets Clowder read StorageClasses and IngressClasses, and Gateways in every namespace, including those you didn't list. It grants nothing else.
 
-A cluster can have up to 20. The Alchemy provider can't pick a namespace yet, so create these projects and environments in Clowder or through the API.
+A cluster can have up to 20. With [Alchemy](/docs/iac/alchemy/projects#create-a-project), set `namespace` on each project and environment.
 
 A cluster that's already connected can't be limited afterwards. To connect it again with a limit, first delete it in Clowder and run `kubectl delete clusterrolebinding clowder`: Clowder refuses a token that still reaches every namespace.
 
