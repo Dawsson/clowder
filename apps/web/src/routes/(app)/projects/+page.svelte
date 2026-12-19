@@ -136,8 +136,6 @@
             : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3",
     );
 
-    let search = $state<HTMLInputElement | null>(null);
-
     let ready = $state(false);
 
     useHeaderActions(projectActions);
@@ -157,26 +155,12 @@
 
 <svelte:head><title>Projects / Clowder</title></svelte:head>
 
-<svelte:window
-    onkeydown={(event) => {
-        // Railway's Ctrl K jumps to the project search.
-        if (
-            (event.ctrlKey || event.metaKey) &&
-            event.key.toLowerCase() === "k"
-        ) {
-            event.preventDefault();
-            search?.focus();
-        }
-    }}
-/>
-
 {#snippet projectActions()}
     <div
         class="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2"
     >
         <InputGroup class="w-40 sm:w-64">
             <InputGroupInput
-                bind:ref={search}
                 value={params.q.current}
                 oninput={(event) =>
                     void params.set({

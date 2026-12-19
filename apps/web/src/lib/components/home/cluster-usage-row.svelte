@@ -7,8 +7,10 @@
         MeterIndicator,
         MeterTrack,
     } from "$lib/components/ui/meter";
+    import ProvisionStatusBadge from "$lib/components/clusters/provision-status-badge.svelte";
     import { orpc, queryClient } from "$lib/api/orpc";
     import { cn } from "$lib/utils";
+    import type { ProvisioningStatus } from "@clowder/api/routers/cluster/provisioning";
     import { createQuery } from "@tanstack/svelte-query";
 
     type Cluster = {
@@ -16,6 +18,11 @@
         name: string;
         kind: "uncloud" | "kubernetes";
         projectCount: number;
+        setup?: {
+            host: string;
+            status: ProvisioningStatus;
+            deploymentId: string | null;
+        } | null;
         diagnosticsPending?: boolean;
         diagnostics: {
             status: "healthy" | "degraded";
@@ -25,9 +32,18 @@
 
     let { cluster }: { cluster: Cluster } = $props();
 
+    const clusterHref = $derived(
+        cluster.setup?.deploymentId
+            ? `/deployments/${cluster.setup.deploymentId}`
+            : cluster.setup
+              ? `/clusters?dialog=provision&clusterId=${cluster.id}`
+              : `/clusters/${cluster.id}`,
+    );
+
     const metricsQuery = createQuery(() =>
         orpc.cluster.getClusterMetrics.queryOptions({
             input: { clusterId: cluster.id },
+            enabled: !cluster.setup,
             refetchInterval: 60_000,
             staleTime: 30_000,
         }),
@@ -123,12 +139,14 @@
     <div class="min-w-0">
         <div class="flex min-w-0 items-center gap-2">
             <a
-                href="/clusters/{cluster.id}"
+                href={clusterHref}
                 class="truncate text-sm font-semibold before:absolute before:inset-0 hover:underline"
             >
                 {cluster.name}
             </a>
-            {#if cluster.diagnosticsPending}
+            {#if cluster.setup}
+                <ProvisionStatusBadge status={cluster.setup.status} />
+            {:else if cluster.diagnosticsPending}
                 <Skeleton loading label="Checking cluster health">
                     <Badge variant="secondary">Checking</Badge>
                 </Skeleton>
@@ -141,16 +159,44 @@
             {/if}
         </div>
         <p class="mt-0.5 truncate text-xs text-muted-foreground">
-            {#if machines.length}
-                {onlineMachines}/{machines.length}
-                {machines.length === 1 ? "machine" : "machines"} up ·
+            {#if cluster.setup}
+                {cluster.setup.host}
+            {:else}
+                {#if machines.length}
+                    {onlineMachines}/{machines.length}
+                    {machines.length === 1 ? "machine" : "machines"} up
+                    ·
+                {/if}
+                {cluster.projectCount}
+                {cluster.projectCount === 1 ? "project" : "projects"}
             {/if}
-            {cluster.projectCount}
-            {cluster.projectCount === 1 ? "project" : "projects"}
         </p>
     </div>
 
-    {#if notSetUp}
+    {#if cluster.setup}
+        <p
+            class="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground"
+        >
+            {#if cluster.setup.status === "pending"}
+                Authorize the SSH key to finish setting up this
+                server.
+            {:else if cluster.setup.status === "failed"}
+                Server setup failed.
+            {:else}
+                Setting up server.
+            {/if}
+            <Button
+                class="relative z-10 h-auto px-0 text-xs"
+                size="sm"
+                variant="link"
+                href={clusterHref}
+            >
+                {cluster.setup.deploymentId
+                    ? "View setup"
+                    : "Continue setup"}
+            </Button>
+        </p>
+    {:else if notSetUp}
         <p
             class="flex min-w-0 flex-wrap items-center gap-1 text-xs text-muted-foreground"
         >

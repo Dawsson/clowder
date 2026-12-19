@@ -9,13 +9,19 @@
         DialogPanel,
         DialogTitle,
     } from "$lib/components/ui/dialog";
+    import {
+        ToggleGroup,
+        ToggleGroupItem,
+    } from "$lib/components/ui/toggle-group";
     import CreateClusterForm from "./create-cluster-form.svelte";
     import CreateKubernetesClusterForm from "./create-kubernetes-cluster-form.svelte";
     import ProvisionClusterForm from "./provision-cluster-form.svelte";
 
     let {
         open = $bindable(false),
-        source = "connect",
+        source = $bindable<"connect" | "server" | "kubernetes">(
+            "connect",
+        ),
         onprovision,
         onconnect,
     }: {
@@ -55,7 +61,32 @@
                 Clusters run your projects' resources.
             </DialogDescription>
         </DialogHeader>
-        <DialogPanel>
+        <DialogPanel class="space-y-4">
+            <ToggleGroup
+                variant="outline"
+                size="sm"
+                aria-label="Cluster setup method"
+                value={[source]}
+                disabled={pending}
+                onValueChange={(next) => {
+                    if (
+                        next[0] === "server" ||
+                        next[0] === "connect" ||
+                        next[0] === "kubernetes"
+                    )
+                        source = next[0];
+                }}
+            >
+                <ToggleGroupItem value="server">
+                    New server
+                </ToggleGroupItem>
+                <ToggleGroupItem value="connect">
+                    Existing Uncloud
+                </ToggleGroupItem>
+                <ToggleGroupItem value="kubernetes">
+                    Kubernetes
+                </ToggleGroupItem>
+            </ToggleGroup>
             {#if source === "server"}
                 <ProvisionClusterForm
                     formId={formIds.server}
@@ -95,11 +126,7 @@
                 loading={pending}
                 disabled={!canSubmit}
             >
-                {source === "server"
-                    ? "Continue"
-                    : source === "kubernetes"
-                      ? "Connect Cluster"
-                      : "Create Cluster"}
+                {source === "server" ? "Continue" : "Connect Cluster"}
             </Button>
         </DialogFooter>
     </DialogContent>

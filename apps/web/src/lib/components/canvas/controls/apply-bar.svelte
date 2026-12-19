@@ -292,7 +292,7 @@
     </Button>
     {#if error && !confirming}
         <span
-            class="max-w-60 truncate text-destructive-foreground @max-3xl:hidden"
+            class="min-w-0 max-w-44 truncate text-destructive-foreground sm:max-w-60"
             title={error}
         >
             {error}

@@ -16,7 +16,10 @@
         DialogPanel,
         DialogTitle,
     } from "$lib/components/ui/dialog";
-    import { Field } from "$lib/components/ui/field";
+    import {
+        Field,
+        FieldDescription,
+    } from "$lib/components/ui/field";
     import { Input } from "$lib/components/ui/input";
     import { Label } from "$lib/components/ui/label";
     import {
@@ -167,8 +170,12 @@
                         maxlength={50}
                         pattern="[a-z0-9]([\-a-z0-9]*[a-z0-9])?"
                         placeholder="staging"
+                        aria-describedby="environment-name-hint"
                         disabled={pending}
                     />
+                    <FieldDescription id="environment-name-hint">
+                        Lowercase letters, numbers, and hyphens.
+                    </FieldDescription>
                 </Field>
                 {#if !renaming}
                     <Field>

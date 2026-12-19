@@ -1,18 +1,31 @@
 <script lang="ts">
     import { authClient } from "$lib/api/auth-client";
+    import { orpc } from "$lib/api/orpc";
     import AuthForm from "$lib/components/auth/auth-form.svelte";
     import AuthShell from "$lib/components/auth/auth-shell.svelte";
+    import ConnectionField from "$lib/components/clusters/connection-field.svelte";
     import CreateClusterForm from "$lib/components/clusters/create-cluster-form.svelte";
     import CreateKubernetesClusterForm from "$lib/components/clusters/create-kubernetes-cluster-form.svelte";
     import InitializeClusterForm from "$lib/components/clusters/initialize-cluster-form.svelte";
+    import ProvisionClusterForm from "$lib/components/clusters/provision-cluster-form.svelte";
     import CreateOrganizationForm from "$lib/components/organization/create-organization-form.svelte";
+    import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
+    import {
+        Alert,
+        AlertDescription,
+    } from "$lib/components/ui/alert";
     import { Button } from "$lib/components/ui/button";
     import { Label } from "$lib/components/ui/label";
+    import { Skeleton } from "$lib/components/ui/skeleton";
     import { Switch } from "$lib/components/ui/switch";
     import {
         ToggleGroup,
         ToggleGroupItem,
     } from "$lib/components/ui/toggle-group";
+    import {
+        createMutation,
+        createQuery,
+    } from "@tanstack/svelte-query";
     import {
         parseAsString,
         parseAsStringLiteral,
@@ -42,14 +55,80 @@
 
     const kind = useQueryState(
         "kind",
-        parseAsStringLiteral(["uncloud", "kubernetes"])
-            .withDefault("uncloud")
-            .withOptions(urlOptions),
+        parseAsStringLiteral([
+            "server",
+            "uncloud",
+            "kubernetes",
+        ]).withOptions(urlOptions),
+    );
+
+    // Older saved URLs with `?cluster=<id>` omitted `kind` when "uncloud" was the default;
+    // keep them on the monitoring path while new visits default to "server".
+    const selectedKind = $derived(
+        kind.current ?? (clusterId.current ? "uncloud" : "server"),
+    );
+
+    const dialog = useQueryState(
+        "dialog",
+        parseAsString.withOptions(urlOptions),
     );
 
     const deploymentId = useQueryState(
         "deployment",
         parseAsString.withOptions(urlOptions),
+    );
+
+    const provisionQuery = createQuery(() =>
+        orpc.cluster.getProvisioning.queryOptions({
+            input: { clusterId: clusterId.current ?? "" },
+            enabled:
+                data.step === "cluster" &&
+                clusterStep.current !== "done" &&
+                selectedKind === "server" &&
+                Boolean(clusterId.current),
+            retry: false,
+        }),
+    );
+
+    const provision = $derived(provisionQuery.data);
+
+    const provisionCommand = $derived(
+        provision?.setup
+            ? `mkdir -p ~/.ssh && echo '${provision.setup.publicKey}' >> ~/.ssh/authorized_keys`
+            : "",
+    );
+
+    const startProvisionMutation = createMutation(() =>
+        orpc.cluster.startProvisioning.mutationOptions({
+            onSuccess: ({ deploymentId: id }) => {
+                void dialog.set(null);
+                void deploymentId.set(id);
+                void clusterStep.set("done");
+            },
+        }),
+    );
+
+    function startProvision(reset = false) {
+        if (!provision || startProvisionMutation.isPending) return;
+
+        // A half-created cluster is only reset after an explicit confirmation.
+        if (provision.setup?.initState === "partial" && !reset) {
+            void dialog.set("reset-provision");
+
+            return;
+        }
+
+        startProvisionMutation.mutate({
+            clusterId: provision.id,
+            reset,
+        });
+    }
+
+    const startProvisionError = $derived(
+        startProvisionMutation.error
+            ? startProvisionMutation.error.message ||
+                  "Unable to start the setup."
+            : "",
     );
 
     // Only the instance admin creates the account; everyone else starts at the organization.
@@ -162,25 +241,36 @@
     <AuthShell
         title="You're all set"
         description={deploymentId.current
-            ? "Monitoring is deploying to your cluster. You can follow it from the deployment page."
+            ? selectedKind === "server"
+                ? "Your server is being set up. You can follow its progress from the deployment page."
+                : "Monitoring is deploying to your cluster. You can follow it from the deployment page."
             : clusterId.current
-              ? "Your cluster is connected. Set up monitoring now or any time from its page."
+              ? selectedKind === "server"
+                  ? "Your server is saved. Authorize its SSH key and start setup any time from the Clusters page."
+                  : "Your cluster is connected. Set up monitoring now or any time from its page."
               : "Your workspace is ready. Connect a cluster any time from the Clusters page."}
     >
         {#if data.isAdmin}
             <p class="text-sm text-muted-foreground">
                 Public sign-ups are {data.signupsEnabled
                     ? "open"
-                    : "closed"}. Change it in instance settings.
+                    : "closed"}. Change it in
+                <a
+                    href="/admin"
+                    class="underline underline-offset-4 hover:text-primary"
+                >
+                    instance settings
+                </a>
+                .
             </p>
         {/if}
         <div class="flex flex-col gap-2">
             <Button href="/" class="w-full" size="sm">
                 Go to dashboard
             </Button>
-            {#if clusterId.current && !deploymentId.current}
+            {#if clusterId.current && !deploymentId.current && selectedKind !== "server"}
                 <Button
-                    href="/clusters/{clusterId.current}?dialog={kind.current ===
+                    href="/clusters/{clusterId.current}?dialog={selectedKind ===
                     'kubernetes'
                         ? 'install-monitoring'
                         : 'initialize'}"
@@ -198,37 +288,60 @@
                     class="w-full"
                     size="sm"
                 >
-                    View monitoring deployment
+                    {selectedKind === "server"
+                        ? "View setup deployment"
+                        : "View monitoring deployment"}
                 </Button>
             {/if}
         </div>
     </AuthShell>
 {:else if !clusterId.current}
     <AuthShell
-        title="Connect a cluster"
-        description={kind.current === "kubernetes"
-            ? "Point Clowder at your cluster's API server with the token of the ServiceAccount below. You can also do this later."
-            : "Point Clowder at the sidecar running on your Uncloud cluster. You can also do this later."}
+        title="Add a cluster"
+        description={selectedKind === "server"
+            ? "Set up a new Uncloud cluster on a Linux server over SSH. You can also do this later."
+            : selectedKind === "kubernetes"
+              ? "Point Clowder at your cluster's API server with the token of the ServiceAccount below. You can also do this later."
+              : "Point Clowder at the sidecar running on your Uncloud cluster. You can also do this later."}
         {eyebrow}
         wide
     >
         <ToggleGroup
             variant="outline"
             size="sm"
-            aria-label="Cluster type"
-            value={[kind.current]}
+            aria-label="Cluster setup method"
+            value={[selectedKind]}
             disabled={pending}
             onValueChange={(next) => {
-                if (next[0] === "uncloud" || next[0] === "kubernetes")
+                if (
+                    next[0] === "server" ||
+                    next[0] === "uncloud" ||
+                    next[0] === "kubernetes"
+                )
                     void kind.set(next[0]);
             }}
         >
-            <ToggleGroupItem value="uncloud">Uncloud</ToggleGroupItem>
+            <ToggleGroupItem value="server">
+                New server
+            </ToggleGroupItem>
+            <ToggleGroupItem value="uncloud">
+                Existing Uncloud
+            </ToggleGroupItem>
             <ToggleGroupItem value="kubernetes">
                 Kubernetes
             </ToggleGroupItem>
         </ToggleGroup>
-        {#if kind.current === "kubernetes"}
+        {#if selectedKind === "server"}
+            <ProvisionClusterForm
+                formId="setup-cluster-form"
+                bind:pending
+                bind:canSubmit
+                oncreated={(id) => {
+                    void kind.set("server");
+                    void clusterId.set(id);
+                }}
+            />
+        {:else if selectedKind === "kubernetes"}
             <!-- Monitoring on Kubernetes installs from the cluster's page, so connecting finishes setup. -->
             <CreateKubernetesClusterForm
                 formId="setup-cluster-form"
@@ -246,11 +359,6 @@
                 bind:canSubmit
                 oncreated={(id) => void clusterId.set(id)}
             />
-            <p class="text-sm text-muted-foreground">
-                No sidecar yet? Deploy it with
-                <span class="font-mono">uc deploy</span>
-                as the README shows.
-            </p>
         {/if}
         <div class="flex justify-end gap-2">
             <Button
@@ -268,10 +376,111 @@
                 loading={pending}
                 disabled={!canSubmit}
             >
-                Connect cluster
+                {selectedKind === "server"
+                    ? "Continue"
+                    : "Connect cluster"}
             </Button>
         </div>
     </AuthShell>
+{:else if selectedKind === "server"}
+    <AuthShell
+        title="Authorize SSH access"
+        description={provision?.setup
+            ? `${provision.setup.user}@${provision.setup.host}:${provision.setup.port}`
+            : "Authorize this key on your server, then start setup."}
+        {eyebrow}
+        wide
+    >
+        {#if provisionQuery.isPending}
+            <Skeleton
+                loading
+                count={2}
+                gap={16}
+                label="Loading setup"
+            >
+                <ConnectionField
+                    label="Public key"
+                    value="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA clowder"
+                />
+            </Skeleton>
+        {:else if provisionQuery.isError}
+            <Alert variant="error">
+                <AlertDescription>
+                    {provisionQuery.error.message ||
+                        "Unable to load the setup."}
+                </AlertDescription>
+            </Alert>
+        {:else if provision}
+            {#if startProvisionError}
+                <Alert variant="error">
+                    <AlertDescription>
+                        {startProvisionError}
+                    </AlertDescription>
+                </Alert>
+            {/if}
+            <p class="text-sm text-muted-foreground">
+                Authorize this key for <span
+                    class="font-mono text-foreground"
+                >
+                    {provision.setup?.user}
+                </span>
+                and then start the setup. Clowder installs Docker and Uncloud,
+                creates the cluster, and deploys its sidecar.
+            </p>
+            <ConnectionField
+                label="Public key"
+                value={provision.setup?.publicKey ?? ""}
+            />
+            <ConnectionField
+                label="Or run this on the server"
+                value={provisionCommand}
+            />
+        {/if}
+        <div class="flex justify-end gap-2">
+            <Button
+                variant="outline"
+                size="sm"
+                disabled={startProvisionMutation.isPending}
+                onclick={skip}
+            >
+                Finish later
+            </Button>
+            {#if provision?.status === "pending"}
+                <Button
+                    size="sm"
+                    loading={startProvisionMutation.isPending}
+                    onclick={() => startProvision()}
+                >
+                    Start setup
+                </Button>
+            {:else if provision?.deploymentId}
+                <Button
+                    href="/deployments/{provision.deploymentId}"
+                    size="sm"
+                >
+                    View setup deployment
+                </Button>
+            {:else if provision?.status === "ready"}
+                <Button href="/clusters/{provision.id}" size="sm">
+                    View cluster
+                </Button>
+            {/if}
+        </div>
+    </AuthShell>
+    <ConfirmDialog
+        bind:open={
+            () => dialog.current === "reset-provision",
+            (value) => {
+                if (!value) void dialog.set(null);
+            }
+        }
+        title="Reset the server?"
+        description={`The last attempt created a cluster on ${provision?.setup?.host ?? "this server"} but didn't finish setting it up. Retrying resets Uncloud on the server and removes its containers.`}
+        confirmLabel="Reset and retry"
+        pending={startProvisionMutation.isPending}
+        error={startProvisionError}
+        onconfirm={() => startProvision(true)}
+    />
 {:else}
     <AuthShell
         title="Set up monitoring"
