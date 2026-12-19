@@ -202,7 +202,14 @@ export async function deployToKubernetes(
 
     try {
         for (const [index, object] of objects.entries())
-            await assertOwnable(client, types[index]!, object, resourceId, signal);
+            await assertOwnable(
+                client,
+                types[index]!,
+                object,
+                resourceId,
+                records.existing,
+                signal,
+            );
     } catch (error) {
         if (!(error instanceof ManifestError)) throw error;
 

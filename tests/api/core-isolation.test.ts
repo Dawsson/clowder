@@ -414,6 +414,7 @@ describe("core project and resource isolation (PostgreSQL)", () => {
                     deploymentSource: null,
                     bucketStatus: null,
                     sandboxStatus: null,
+                    namespace: null,
                 }),
             ),
         );

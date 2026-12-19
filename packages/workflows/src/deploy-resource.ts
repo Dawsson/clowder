@@ -131,13 +131,14 @@ export async function deployResource(
             } = await db.$client.query<
                 ResourceIdentity & {
                     environmentId: string;
+                    namespace: string | null;
                     groupId: string | null;
                     preview: boolean;
                 }
             >(
                 `SELECT r.id AS "resourceId", r.name AS "resourceName",
                         p.id AS "projectId", p.name AS "projectName",
-                        r.environment_id AS "environmentId", r.group_id AS "groupId",
+                        r.environment_id AS "environmentId", e.namespace, r.group_id AS "groupId",
                         e.pull_request IS NOT NULL AS preview
                  FROM resources r JOIN projects p ON p.id = r.project_id
                  JOIN environments e ON e.id = r.environment_id
@@ -216,7 +217,10 @@ export async function deployResource(
                         throw new DeploymentError(error.message);
                     }
 
-                    const namespace = environmentNamespace(identity.environmentId);
+                    const namespace = environmentNamespace(
+                        identity.environmentId,
+                        identity.namespace,
+                    );
 
                     const defined = await deployToKubernetes(
                         attempt,

@@ -22,7 +22,8 @@ import { resourceEnv } from "@clowder/uncloud/compose";
 import { unpinVolumeNames } from "@clowder/uncloud/compose-move";
 import { renameObjects, retargetNamespace } from "@clowder/kubernetes/copy";
 import { withoutExternalService } from "@clowder/kubernetes/databases";
-import { ManifestError, environmentNamespace } from "@clowder/kubernetes/manifests";
+import { namespaceOf } from "../../environment-kind";
+import { ManifestError } from "@clowder/kubernetes/manifests";
 import { composeResourceTypes } from "../../databases";
 
 type Executor = Pick<Database, "select">;
@@ -221,7 +222,8 @@ const RESOURCE_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
  * a database's external Service selector, so those point at the copies. With `prefix`, the copy
  * lands in its own environment, whose namespace already holds the original's object names.
  */
-function copiedSpec(
+async function copiedSpec(
+    db: Executor,
     resource: Resource,
     spec: string,
     copies: Map<string, string>,
@@ -237,10 +239,12 @@ function copiedSpec(
         (id) => copies.get(id.toLowerCase()) ?? id,
     );
 
-    if (prefix === null) return retargetedSpec(resource, remapped, environmentId);
+    if (prefix === null) return retargetedSpec(db, resource, remapped, environmentId);
+
+    const namespace = await namespaceOf(db, environmentId);
 
     try {
-        return renameObjects(remapped, prefix, environmentNamespace(environmentId));
+        return renameObjects(remapped, prefix, namespace);
     } catch (error) {
         if (!(error instanceof ManifestError)) throw error;
 
@@ -251,12 +255,17 @@ function copiedSpec(
 }
 
 /** Manifests that name their environment's namespace, pointed at `environmentId`'s. */
-export function retargetedSpec(resource: Resource, spec: string, environmentId: string) {
+export async function retargetedSpec(
+    db: Executor,
+    resource: Resource,
+    spec: string,
+    environmentId: string,
+) {
     return resource.type === "manifests"
         ? retargetNamespace(
               spec,
-              environmentNamespace(resource.environmentId),
-              environmentNamespace(environmentId),
+              await namespaceOf(db, resource.environmentId),
+              await namespaceOf(db, environmentId),
           )
         : spec;
 }
@@ -267,7 +276,7 @@ export function retargetedSpec(resource: Resource, spec: string, environmentId: 
  * always prefixed: unprefixed ones would take over the original's services.
  */
 export async function copyRow(
-    db: Pick<Database, "insert">,
+    db: Pick<Database, "insert" | "select">,
     id: string,
     resource: Resource,
     name: string,
@@ -279,7 +288,10 @@ export async function copyRow(
     // Its own names on the cluster, so the copy never takes over the original.
     const slug = resourceSlug(name);
     const spec = resource.draftSpec ?? resource.spec;
-    const draftSpec = spec === null ? null : copySpec(resource, spec, copies, environment.id, slug);
+
+    const draftSpec =
+        spec === null ? null : await copySpec(db, resource, spec, copies, environment.id, slug);
+
     const settings = remapReferences(resource.settings, copies);
 
     // Deploying the copy would push its own volume or object names into the original's Git file.
@@ -321,7 +333,8 @@ export async function copyRow(
 }
 
 /** The spec of a copy in `environmentId`; in the original's own environment its objects get `slug`'s names. */
-export function copySpec(
+export async function copySpec(
+    db: Executor,
     resource: Resource,
     spec: string,
     copies: Map<string, string>,
@@ -330,7 +343,7 @@ export function copySpec(
 ) {
     const prefix = environmentId === resource.environmentId ? slug : null;
 
-    return copiedSpec(resource, spec, copies, environmentId, prefix);
+    return copiedSpec(db, resource, spec, copies, environmentId, prefix);
 }
 
 /** Points `{{ <id>.KEY }}` at the copies, so a copy reads its own variables and a copied group its own members'. */
@@ -395,7 +408,7 @@ export const resourceTransferRouter = {
                         groupId: null,
                         draftSpec:
                             resource.draftSpec &&
-                            retargetedSpec(resource, resource.draftSpec, to.id),
+                            (await retargetedSpec(tx, resource, resource.draftSpec, to.id)),
                     })
                     .where(eq(resources.id, resource.id))
                     .returning();
@@ -504,7 +517,8 @@ export const resourceTransferRouter = {
                             environmentId: to.id,
                             forkedFromId: null,
                             draftSpec:
-                                member.draftSpec && retargetedSpec(member, member.draftSpec, to.id),
+                                member.draftSpec &&
+                                (await retargetedSpec(tx, member, member.draftSpec, to.id)),
                         })
                         .where(eq(resources.id, member.id));
 

@@ -107,6 +107,8 @@ export type GraphResourceInput = {
     id: string;
     slug: string;
     environmentId: string;
+    /** The Kubernetes namespace picked for its environment; unset for the generated one. */
+    namespace?: string | null;
     /** "manifests" for Kubernetes resources; anything else is Compose. */
     type?: string | null;
     spec: string | null;
@@ -382,24 +384,25 @@ export function buildProjectGraph(
         if (compose && row.type === "manifests") {
             try {
                 volumes = manifestGraphVolumes(compose);
-                services = manifestServices(compose, environmentNamespace(row.environmentId)).map(
-                    (service) => ({
-                        ...service,
-                        isNew: deployed !== undefined && !deployed.has(service.name),
-                        template: images.get(imageRepository(service.image) ?? ""),
-                        // Only a deployed workload's Service answers at that name.
-                        internalHostname:
-                            row.deployed && deployed?.has(service.name)
-                                ? service.internalHostname
-                                : null,
-                        dependsOn: [],
-                        volumes: volumes.flatMap((volume) =>
-                            volume.services.includes(service.name) ? [volume.name] : [],
-                        ),
-                        binds: [],
-                        configs: [],
-                    }),
-                );
+                services = manifestServices(
+                    compose,
+                    environmentNamespace(row.environmentId, row.namespace),
+                ).map((service) => ({
+                    ...service,
+                    isNew: deployed !== undefined && !deployed.has(service.name),
+                    template: images.get(imageRepository(service.image) ?? ""),
+                    // Only a deployed workload's Service answers at that name.
+                    internalHostname:
+                        row.deployed && deployed?.has(service.name)
+                            ? service.internalHostname
+                            : null,
+                    dependsOn: [],
+                    volumes: volumes.flatMap((volume) =>
+                        volume.services.includes(service.name) ? [volume.name] : [],
+                    ),
+                    binds: [],
+                    configs: [],
+                }));
             } catch {
                 parseError = true;
             }

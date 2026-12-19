@@ -13,6 +13,9 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import type { Context } from "../../packages/api/src/context";
+import { namespaceOf } from "../../packages/api/src/environment-kind";
+import { environmentsRouter } from "../../packages/api/src/routers/environments";
+import { projectsRouter } from "../../packages/api/src/routers/projects";
 import { resourcesRouter } from "../../packages/api/src/routers/resources";
 import { parseManifests } from "../../packages/kubernetes/src/manifests";
 import { dropTestDatabase } from "../database";
@@ -192,6 +195,65 @@ spec:
         );
 
         expect([copy.draftSpec, moved.draftSpec]).toEqual([retargeted, retargeted]);
+    });
+
+    it("uses the namespace picked for a project or environment, one environment each", async () => {
+        const create = (namespace: string, cluster = clusterId) =>
+            call(
+                projectsRouter.createProject,
+                { name: "Own", clusterId: cluster, namespace },
+                { context },
+            );
+
+        const project = await create("team-a");
+
+        const original = await resource(
+            project.id,
+            "manifests",
+            () => "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: web\n  namespace: team-a\n",
+        );
+
+        const fork = await call(
+            environmentsRouter.createEnvironment,
+            {
+                projectId: project.id,
+                name: "staging",
+                forkFromId: project.id,
+                namespace: "team-a-staging",
+            },
+            { context },
+        );
+
+        const [forked] = await db
+            .select()
+            .from(resources)
+            .where(eq(resources.forkedFromId, original.id));
+
+        expect(fork.namespace).toBe("team-a-staging");
+        expect(forked?.draftSpec).toContain("namespace: team-a-staging");
+
+        expect(await namespaceOf(db, fork.id.toUpperCase())).toBe("team-a-staging");
+
+        // Left out, an environment gets a generated one.
+        const generated = await call(
+            environmentsRouter.createEnvironment,
+            { projectId: project.id, name: "dev" },
+            { context },
+        );
+
+        expect(generated.namespace).toBeNull();
+
+        for (const taken of ["team-a", "team-a-staging"])
+            await expect(create(taken)).rejects.toMatchObject({ code: "CONFLICT" });
+
+        // Another cluster has namespaces of its own; Uncloud has none.
+        await create("team-a", otherClusterId);
+        await expect(create("team-b", uncloudClusterId)).rejects.toMatchObject({
+            code: "BAD_REQUEST",
+        });
+
+        for (const invalid of ["kube-system", "clowder-system", "Team_A", "-a", "a/b"])
+            await expect(create(invalid)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     });
 
     it("renames the objects of a copy in its own project, so they don't clash", async () => {

@@ -6,6 +6,7 @@ import {
     clusterMonitoring,
     clusters,
     deployments,
+    environments,
     projects,
     resources,
     resourceDeploymentInputs,
@@ -35,18 +36,14 @@ import {
     uncloudClient,
     uncloudMiddleware,
 } from "../..";
-import {
-    parseManifests,
-    environmentNamespace,
-    stopBlocker,
-    type KubernetesObject,
-} from "@clowder/kubernetes/manifests";
+import { parseManifests, stopBlocker, type KubernetesObject } from "@clowder/kubernetes/manifests";
 import { runtimeContainers, setWorkloadsRunning } from "@clowder/kubernetes/runtime";
 import { moveComposeEnvironment } from "@clowder/uncloud/compose-ports";
 import { formatComposeFile, resourceComposePrefix, resourceEnv } from "@clowder/uncloud/compose";
 import { composeResourceTypes } from "../../databases";
 import { imageKey } from "../../image-reference";
 import { registryImageSize } from "../../registry";
+import { namespaceOf } from "../../environment-kind";
 import { environmentIdInput } from "../../environments";
 import { assertPrefixFree } from "../environments";
 import { lockedComposeResource, resourceEditInput, resourceGitRouter } from "./git";
@@ -441,6 +438,7 @@ export const resourcesRouter = {
                     engine: sql<string | null>`${resources.settings}->>'engine'`,
                     projectId: resources.projectId,
                     environmentId: resources.environmentId,
+                    namespace: environments.namespace,
                     groupId: resources.groupId,
                     gitBranch: sql<string | null>`${resources.gitSource}->>'branch'`,
                     // Null with a branch is a public repository, which never takes commits.
@@ -459,6 +457,7 @@ export const resourcesRouter = {
                     sandboxStatus: sandboxes.status,
                 })
                 .from(resources)
+                .innerJoin(environments, eq(environments.id, resources.environmentId))
                 .leftJoin(latest, eq(latest.resourceId, resources.id))
                 .leftJoin(s3Buckets, eq(s3Buckets.resourceId, resources.id))
                 .leftJoin(sandboxes, eq(sandboxes.resourceId, resources.id))
@@ -565,7 +564,7 @@ export const resourcesRouter = {
 
                 const containers = await runtimeContainers(
                     target.kubernetes,
-                    environmentNamespace(resource.environmentId),
+                    await namespaceOf(db, resource.environmentId),
                     [{ id: resource.id, objects }],
                 ).catch(unreachableCluster);
 
@@ -676,7 +675,7 @@ export const resourcesRouter = {
 
                 const containers = await runtimeContainers(
                     target.kubernetes,
-                    environmentNamespace(input.environmentId ?? input.projectId),
+                    await namespaceOf(db, input.environmentId ?? input.projectId),
                     list.map((resource) => {
                         try {
                             return {
@@ -789,7 +788,7 @@ export const resourcesRouter = {
 
                 await setWorkloadsRunning(
                     target.kubernetes,
-                    environmentNamespace(resource.environmentId),
+                    await namespaceOf(db, resource.environmentId),
                     objects,
                     input.running,
                 ).catch(unreachableCluster);

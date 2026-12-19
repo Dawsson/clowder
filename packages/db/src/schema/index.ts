@@ -213,6 +213,9 @@ export const environments = t.pgTable(
         }),
         // Set on a preview, which is deleted once its pull request closes.
         pullRequest: t.jsonb("pull_request").$type<EnvironmentPullRequest>(),
+        // The Kubernetes namespace its creator picked; null for the generated one. Never changes:
+        // what is deployed would stay behind in the old one.
+        namespace: t.text("namespace"),
         createdAt: t
             .timestamp("created_at", { withTimezone: true })
             .notNull()

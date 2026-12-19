@@ -160,9 +160,12 @@ function workloadLabel(object: KubernetesObject): Record<string, string> {
     return labelled && name.length <= 63 ? { [WORKLOAD_LABEL]: name } : {};
 }
 
-/** The namespace an environment's resources deploy into; production's id is its project's. */
-export function environmentNamespace(environmentId: string) {
-    return `clowder-${environmentId.toLowerCase()}`;
+/**
+ * The namespace an environment's resources deploy into: the one picked for it
+ * (`environments.namespace`), or one named after its id. Production's id is its project's.
+ */
+export function environmentNamespace(environmentId: string, picked?: string | null) {
+    return picked ?? `clowder-${environmentId.toLowerCase()}`;
 }
 
 /**

@@ -451,6 +451,52 @@ describe("deploying manifests", () => {
         ).toBe("configmap/settings");
     }, 180_000);
 
+    it("reuses a claim a deleted resource left, never one whose resource still exists", async () => {
+        const ownNamespace = environmentNamespace(randomUUID());
+        const owner = randomUUID();
+
+        await deployToKubernetes(attempt(claim, randomUUID()).attempt, client(), ownNamespace);
+
+        const deploy = (existing: (ids: string[]) => Promise<Set<string>>) =>
+            deployToKubernetes(attempt(claim, owner).attempt, client(), ownNamespace, {}, false, {
+                keep: async () => {},
+                existing,
+            });
+
+        await expect(deploy(async (ids) => new Set(ids))).rejects.toThrow(
+            "PersistentVolumeClaim/data already belongs to another resource",
+        );
+        expect(await deploy(async () => new Set())).toEqual(["data"]);
+        expect(
+            await kubectl(
+                "-n",
+                ownNamespace,
+                "get",
+                "pvc",
+                "data",
+                "-o",
+                "jsonpath={.metadata.labels.clowder\\.run/resource}",
+            ),
+        ).toBe(owner);
+    });
+
+    it("uses an existing namespace it isn't allowed to create", async () => {
+        await kubectl("create", "namespace", "team-b");
+        await kubectl("-n", "clowder-system", "create", "serviceaccount", "viewer");
+        await kubectl(
+            "create",
+            "clusterrolebinding",
+            "viewer",
+            "--clusterrole=view",
+            "--serviceaccount=clowder-system:viewer",
+        );
+        const token = await kubectl("-n", "clowder-system", "create", "token", "viewer");
+        const viewer = kubernetesClient({ ...credentials, token });
+
+        await ensureNamespace(viewer, "team-b");
+        await expect(ensureNamespace(viewer, "team-c")).rejects.toThrow("cannot create");
+    });
+
     it("refuses objects owned by another resource or created by hand", async () => {
         const other = attempt(busybox("app"), randomUUID());
 
@@ -974,6 +1020,73 @@ describe("Kubernetes clusters in the API", () => {
         expect(
             await kubectl("-n", environmentNamespace(projectId), "get", "services", "-o", "name"),
         ).toBe("");
+    }, 180_000);
+
+    it("deploys into the user's own namespace without touching what's already there", async () => {
+        const [cluster] = await db.select().from(kubernetesClusters);
+        await kubectl("create", "namespace", "team-a");
+        await kubectl("label", "namespace", "team-a", "app.kubernetes.io/managed-by=Helm");
+        await kubectl("-n", "team-a", "create", "configmap", "theirs");
+
+        const project = await call(
+            projectsRouter.createProject,
+            { name: "own", clusterId: cluster!.clusterId, namespace: "team-a" },
+            { context },
+        );
+
+        const resource = await call(
+            resourcesRouter.createResource,
+            {
+                projectId: project.id,
+                name: "web",
+                type: "manifests",
+                manifests: [busybox("web"), service].join("---\n"),
+            },
+            { context },
+        );
+
+        const scope = {
+            clusterId: cluster!.clusterId,
+            projectId: project.id,
+            resourceId: resource!.id,
+        };
+
+        const { id } = await call(resourcesRouter.deploy, scope, { context });
+
+        await deployResource(db, id, AbortSignal.timeout(150_000), async () => {});
+
+        expect(await kubectl("-n", "team-a", "get", "deployments", "-o", "name")).toBe(
+            "deployment.apps/web",
+        );
+        expect(await call(resourcesRouter.getContainers, scope, { context })).not.toEqual([]);
+
+        const graph = await call(
+            resourcesRouter.getProjectGraph,
+            { projectId: project.id },
+            { context },
+        );
+
+        expect(JSON.stringify(graph)).toContain("web.team-a.svc.cluster.local");
+
+        await call(
+            resourcesRouter.deleteResource,
+            { projectId: project.id, resourceIds: [resource!.id] },
+            { context },
+        );
+
+        expect(await kubectl("-n", "team-a", "get", "services", "-o", "name")).toBe("");
+        expect(await kubectl("-n", "team-a", "get", "configmap", "theirs", "-o", "name")).toBe(
+            "configmap/theirs",
+        );
+        expect(
+            await kubectl(
+                "get",
+                "namespace",
+                "team-a",
+                "-o",
+                "jsonpath={.metadata.labels.app\\.kubernetes\\.io/managed-by}",
+            ),
+        ).toBe("Helm");
     }, 180_000);
 
     it("hands referenced values to pods through a Secret, never the workload", async () => {

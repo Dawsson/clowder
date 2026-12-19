@@ -14,7 +14,7 @@ import {
     resourceRoutes,
 } from "@clowder/kubernetes/gateways";
 import { ingressClasses, resourceIngresses } from "@clowder/kubernetes/ingresses";
-import { environmentNamespace } from "@clowder/kubernetes/manifests";
+import { namespaceOf } from "../../environment-kind";
 import { and, eq } from "drizzle-orm";
 import * as v from "valibot";
 import { audit } from "../../audit";
@@ -91,7 +91,7 @@ export const gatewaysRouter = {
             }
 
             const namespace = input.projectId
-                ? environmentNamespace(input.environmentId ?? input.projectId)
+                ? await namespaceOf(db, input.environmentId ?? input.projectId)
                 : null;
 
             const gateways = await listGateways(kubernetes, signal).catch(unreachable("gateways"));
@@ -178,9 +178,9 @@ export const gatewaysRouter = {
         .input(v.object({ clusterId: id, projectId: id, resourceId: id }))
         .use(clusterMiddleware)
         .use(resourceReadMiddleware)
-        .handler(async ({ context: { resource, target }, signal }) => {
+        .handler(async ({ context: { db, resource, target }, signal }) => {
             const { kubernetes } = kubernetesOnly(target);
-            const namespace = environmentNamespace(resource.environmentId);
+            const namespace = await namespaceOf(db, resource.environmentId);
 
             const [routes, ingresses] = await Promise.all([
                 resourceRoutes(kubernetes, namespace, resource.id, signal),

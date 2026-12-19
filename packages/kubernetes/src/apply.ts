@@ -186,49 +186,66 @@ export async function ensureNamespace(
     namespace: string,
     signal?: AbortSignal,
 ) {
-    await client.send(
-        "PATCH",
-        `/api/v1/namespaces/${namespace}?fieldManager=${FIELD_MANAGER}&force=true`,
-        {
-            contentType: "application/apply-patch+yaml",
+    try {
+        await client.send("POST", `/api/v1/namespaces?fieldManager=${FIELD_MANAGER}`, {
+            contentType: "application/json",
             body: JSON.stringify({
                 apiVersion: "v1",
                 kind: "Namespace",
                 metadata: { name: namespace, labels: { [MANAGED_BY_LABEL]: "clowder" } },
             }),
             signal,
-        },
-    );
+        });
+    } catch (error) {
+        // One that already exists may be the user's own, so its labels are left alone.
+        if (error instanceof KubernetesApiError && error.status === 409) return;
+
+        // Admission policies can refuse the creation before the API server sees the name is taken.
+        await client
+            .send("GET", `/api/v1/namespaces/${encodeURIComponent(namespace)}`, { signal })
+            .catch(() => {
+                throw error;
+            });
+    }
 }
 
 /**
  * Throws when the object already exists but belongs to another resource or wasn't made by
- * Clowder, so a deploy never takes over something it doesn't own.
+ * Clowder, so a deploy never takes over something it doesn't own. A claim whose resource is gone
+ * (`existing` returns the ids that aren't) was kept for its data, so it can be used again.
  */
 export async function assertOwnable(
     client: KubernetesClient,
     type: ResourceType,
     object: KubernetesObject,
     resourceId: string,
+    existing: (resourceIds: string[]) => Promise<Set<string>>,
     signal?: AbortSignal,
 ) {
     const namespace = object.metadata.namespace ?? "";
 
     try {
-        const existing = await client.json(
+        const found = await client.json(
             existingSchema,
             "GET",
             resourcePath(type, namespace, object.metadata.name),
             { signal },
         );
 
-        const owner = existing.metadata.labels[RESOURCE_LABEL];
+        const owner = found.metadata.labels[RESOURCE_LABEL];
 
         if (owner === resourceId) return;
 
+        if (
+            owner &&
+            object.kind === "PersistentVolumeClaim" &&
+            !(await existing([owner])).has(owner)
+        )
+            return;
+
         throw new ManifestError(
             owner
-                ? `${objectName(object)} already belongs to another resource in this project. Rename it.`
+                ? `${objectName(object)} already belongs to another resource in this project. Rename it, or delete it from ${namespace} if that resource is gone.`
                 : `${objectName(object)} already exists in ${namespace} and wasn't deployed by Clowder. Rename it or delete the existing one.`,
         );
     } catch (error) {
