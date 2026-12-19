@@ -26,7 +26,10 @@ export async function namespacesOf(db: Pick<Database, "select">, environmentIds:
 
 /** The Kubernetes namespace one environment deploys into. */
 export async function namespaceOf(db: Pick<Database, "select">, environmentId: string) {
-    const namespace = (await namespacesOf(db, [environmentId])).get(environmentId);
+    const namespace = (await namespacesOf(db, [environmentId])).get(
+        // PostgreSQL returns ids in lowercase, whatever case the caller used.
+        environmentId.toLowerCase(),
+    );
 
     if (!namespace) throw new ORPCError("NOT_FOUND", { message: "Environment not found." });
 

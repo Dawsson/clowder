@@ -8,6 +8,8 @@ Clowder deploys Kubernetes manifests into one namespace per project environment,
 
 The namespace is a generated `clowder-<environment id>` (production's is the project's id) unless you enter your own when creating the project or environment. It can't change afterwards, and two environments on a cluster can't share one. A namespace that already exists is used as it is: Clowder keeps its labels and never touches objects it didn't deploy.
 
+Every member of the organization can create projects, and pods they deploy can use the Secrets and ServiceAccounts already in the namespace they pick. Only connect a cluster whose namespaces all members may use.
+
 ## Connect
 
 On the Clusters page, open `Create cluster` and pick `Connect Kubernetes cluster`. Copy the command it shows and run it in bash, zsh or sh, where `kubectl` reaches the cluster. It applies Clowder's ServiceAccount, waits for its token and prints three lines:

@@ -13,6 +13,7 @@ import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import type { Context } from "../../packages/api/src/context";
+import { namespaceOf } from "../../packages/api/src/environment-kind";
 import { environmentsRouter } from "../../packages/api/src/routers/environments";
 import { projectsRouter } from "../../packages/api/src/routers/projects";
 import { resourcesRouter } from "../../packages/api/src/routers/resources";
@@ -230,6 +231,8 @@ spec:
 
         expect(fork.namespace).toBe("team-a-staging");
         expect(forked?.draftSpec).toContain("namespace: team-a-staging");
+
+        expect(await namespaceOf(db, fork.id.toUpperCase())).toBe("team-a-staging");
 
         // Left out, an environment gets a generated one.
         const generated = await call(

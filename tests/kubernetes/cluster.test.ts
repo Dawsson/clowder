@@ -451,6 +451,52 @@ describe("deploying manifests", () => {
         ).toBe("configmap/settings");
     }, 180_000);
 
+    it("reuses a claim a deleted resource left, never one whose resource still exists", async () => {
+        const ownNamespace = environmentNamespace(randomUUID());
+        const owner = randomUUID();
+
+        await deployToKubernetes(attempt(claim, randomUUID()).attempt, client(), ownNamespace);
+
+        const deploy = (existing: (ids: string[]) => Promise<Set<string>>) =>
+            deployToKubernetes(attempt(claim, owner).attempt, client(), ownNamespace, {}, false, {
+                keep: async () => {},
+                existing,
+            });
+
+        await expect(deploy(async (ids) => new Set(ids))).rejects.toThrow(
+            "PersistentVolumeClaim/data already belongs to another resource",
+        );
+        expect(await deploy(async () => new Set())).toEqual(["data"]);
+        expect(
+            await kubectl(
+                "-n",
+                ownNamespace,
+                "get",
+                "pvc",
+                "data",
+                "-o",
+                "jsonpath={.metadata.labels.clowder\\.run/resource}",
+            ),
+        ).toBe(owner);
+    });
+
+    it("uses an existing namespace it isn't allowed to create", async () => {
+        await kubectl("create", "namespace", "team-b");
+        await kubectl("-n", "clowder-system", "create", "serviceaccount", "viewer");
+        await kubectl(
+            "create",
+            "clusterrolebinding",
+            "viewer",
+            "--clusterrole=view",
+            "--serviceaccount=clowder-system:viewer",
+        );
+        const token = await kubectl("-n", "clowder-system", "create", "token", "viewer");
+        const viewer = kubernetesClient({ ...credentials, token });
+
+        await ensureNamespace(viewer, "team-b");
+        await expect(ensureNamespace(viewer, "team-c")).rejects.toThrow("cannot create");
+    });
+
     it("refuses objects owned by another resource or created by hand", async () => {
         const other = attempt(busybox("app"), randomUUID());
 
