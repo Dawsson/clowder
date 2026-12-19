@@ -10,7 +10,7 @@ import {
     type ResourceGitSource,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
 import { syncPreviews } from "./previews";
@@ -154,6 +154,22 @@ async function syncGroup(
             sql`SELECT pg_advisory_xact_lock(hashtextextended(${`stoat:git-watch:${groupKey}`}, 0))`,
         );
 
+        // Lock all involved resource rows in ascending ID order before either pass so concurrent
+        // batch deletes (which lock by ascending ID) cannot deadlock with this sync.
+        const lockedRows = await tx
+            .select()
+            .from(resources)
+            .where(
+                inArray(
+                    resources.id,
+                    prepared.map(({ item }) => item.resource.id),
+                ),
+            )
+            .orderBy(asc(resources.id))
+            .for("update");
+
+        const lockedById = new Map(lockedRows.map((row) => [row.id, row]));
+
         // Pass 1: when multiple resources in the same monorepo commit changed, stage updated
         // specs for idle non-app resources inside this transaction before queueing deployments,
         // so cross-resource {{ id.KEY }} references resolve regardless of iteration order.
@@ -167,11 +183,7 @@ async function syncGroup(
 
                 if (!changed || itemSource.app) continue;
 
-                const [locked] = await tx
-                    .select()
-                    .from(resources)
-                    .where(eq(resources.id, item.resource.id))
-                    .for("update");
+                const locked = lockedById.get(item.resource.id);
 
                 if (
                     !locked?.gitSource?.autoDeploy ||
