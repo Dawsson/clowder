@@ -88,9 +88,15 @@
             input: {
                 limit: 100,
                 includeDiagnostics: false,
-                includeSettingUp: false,
             },
-            refetchInterval: 60_000,
+            refetchInterval: (query) =>
+                query.state.data?.items.some(
+                    (cluster) =>
+                        cluster.setup?.status === "queued" ||
+                        cluster.setup?.status === "running",
+                )
+                    ? 3000
+                    : 60_000,
         }),
     );
 
@@ -99,6 +105,7 @@
         queries: (clustersQuery.data?.items ?? []).map((cluster) =>
             orpc.cluster.healthz.queryOptions({
                 input: { clusterId: cluster.id },
+                enabled: !cluster.setup,
                 refetchInterval: 60_000,
                 staleTime: 30_000,
                 retry: false,
@@ -161,13 +168,23 @@
         })),
     );
 
+    const readyClusters = $derived(
+        clusters.filter((cluster) => !cluster.setup),
+    );
+
     const needsCluster = $derived(
         clustersQuery.isSuccess && clusters.length === 0,
     );
 
+    const settingUpCluster = $derived(
+        clustersQuery.isSuccess && readyClusters.length === 0
+            ? (clusters.find((cluster) => cluster.setup) ?? null)
+            : null,
+    );
+
     const clusterItems = $derived([
         { value: "all", label: "All clusters" },
-        ...clusters.map((cluster) => ({
+        ...readyClusters.map((cluster) => ({
             value: cluster.id,
             label: cluster.name,
         })),
@@ -507,13 +524,30 @@
                     </EmptyMedia>
                     <EmptyTitle>No projects yet</EmptyTitle>
                     <EmptyDescription>
-                        {!needsCluster
-                            ? "Create your first project to get started."
-                            : "Projects run on a cluster. Connect one first, then create your project."}
+                        {settingUpCluster
+                            ? "Your cluster is being set up. Once it's ready, create your first project."
+                            : !needsCluster
+                              ? "Create your first project to get started."
+                              : "Projects run on a cluster. Connect one first, then create your project."}
                     </EmptyDescription>
                 </EmptyHeader>
                 <EmptyContent>
-                    {#if needsCluster}
+                    {#if settingUpCluster}
+                        <Button
+                            size="sm"
+                            href={settingUpCluster.setup?.deploymentId
+                                ? `/deployments/${settingUpCluster.setup.deploymentId}`
+                                : `/clusters?dialog=provision&clusterId=${settingUpCluster.id}`}
+                        >
+                            {settingUpCluster.setup?.deploymentId
+                                ? "View cluster setup"
+                                : "Continue cluster setup"}
+                            <ArrowRight
+                                class="size-4"
+                                aria-hidden="true"
+                            />
+                        </Button>
+                    {:else if needsCluster}
                         <Button
                             size="sm"
                             href="/clusters?dialog=create-cluster&next={encodeURIComponent(
@@ -644,7 +678,7 @@
                     <Button
                         size="sm"
                         variant="outline"
-                        href="/clusters"
+                        href="/clusters?dialog=create-cluster"
                     >
                         Connect a cluster
                     </Button>

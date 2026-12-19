@@ -499,7 +499,12 @@
                 });
         }
     }
-    source={list.source.current}
+    bind:source={
+        () => list.source.current,
+        (source) => {
+            void list.set({ source });
+        }
+    }
     onconnect={() => {
         if (list.next.current)
             void goto(

@@ -21,9 +21,11 @@
     import RetentionDialog from "$lib/components/clusters/retention-dialog.svelte";
     import ScrapeIntervalDialog from "$lib/components/clusters/scrape-interval-dialog.svelte";
     import MonitoringConnectionDialog from "$lib/components/clusters/monitoring-connection-dialog.svelte";
+    import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
     import { useHeaderActions } from "$lib/components/sidebar/header-actions";
     import {
         Alert,
+        AlertAction,
         AlertDescription,
         AlertTitle,
     } from "$lib/components/ui/alert";
@@ -233,6 +235,30 @@
         }),
     );
 
+    const deleteMutationState = createMutation(() =>
+        orpc.cluster.deleteCluster.mutationOptions({
+            onSuccess: async () => {
+                await Promise.all([
+                    queryClient.invalidateQueries({
+                        queryKey:
+                            orpc.cluster.listClusters.queryKey(),
+                    }),
+                    queryClient.invalidateQueries({
+                        queryKey: orpc.projects.key(),
+                    }),
+                ]);
+                await goto("/clusters");
+            },
+        }),
+    );
+
+    const deleteErrorMessage = $derived(
+        deleteMutationState.error
+            ? deleteMutationState.error.message ||
+                  "Unable to delete cluster."
+            : "",
+    );
+
     const retryErrorMessage = $derived(
         retryMutationState.error
             ? retryMutationState.error.message ||
@@ -250,7 +276,8 @@
             | "domain"
             | "remove-domain"
             | "add-machine"
-            | "install-monitoring",
+            | "install-monitoring"
+            | "delete-cluster",
     ) {
         void dialog.set(next);
     }
@@ -333,8 +360,13 @@
                     size="sm"
                     onclick={() => openDialog("install-monitoring")}
                 >
-                    Install
-                    <span class="max-sm:hidden">monitoring</span>
+                    {#if cluster.kubernetes?.capabilities.observability}
+                        Monitoring
+                        <span class="max-sm:hidden">setup</span>
+                    {:else}
+                        Install
+                        <span class="max-sm:hidden">monitoring</span>
+                    {/if}
                 </Button>
             {:else if canInitialize}
                 <Button
@@ -592,6 +624,26 @@
                     The cluster record is available, but its sidecar
                     did not return diagnostics.
                 </AlertDescription>
+                <AlertAction>
+                    <Button
+                        size="sm"
+                        variant="outline"
+                        loading={clusterQuery.isFetching}
+                        onclick={() => void clusterQuery.refetch()}
+                    >
+                        Retry
+                    </Button>
+                    <Button
+                        size="sm"
+                        variant="destructive"
+                        onclick={() => {
+                            deleteMutationState.reset();
+                            openDialog("delete-cluster");
+                        }}
+                    >
+                        Delete cluster
+                    </Button>
+                </AlertAction>
             </Alert>
         {/if}
     {/if}
@@ -679,5 +731,24 @@
         }
         {clusterId}
         current={cluster.scrapeIntervalSeconds}
+    />
+{/if}
+{#if cluster}
+    <ConfirmDialog
+        bind:open={
+            () => dialog.current === "delete-cluster",
+            (open) => {
+                if (!open && dialog.current === "delete-cluster") {
+                    void dialog.set(null);
+                }
+            }
+        }
+        title="Delete cluster?"
+        description={`"${cluster.name}" will be permanently deleted, along with its projects. This action cannot be undone.`}
+        confirmLabel="Delete"
+        pending={deleteMutationState.isPending}
+        error={deleteErrorMessage}
+        onconfirm={() =>
+            deleteMutationState.mutate({ clusterId: cluster.id })}
     />
 {/if}

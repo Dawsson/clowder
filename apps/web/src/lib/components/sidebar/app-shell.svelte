@@ -105,6 +105,12 @@
     );
 
     const createSourceLabel = $derived.by(() => {
+        if (
+            page.route.id ===
+            "/(app)/projects/[projectId]/create/bucket"
+        )
+            return "S3 bucket";
+
         if (!createSource) return undefined;
 
         if (createSource === "compose") return "Compose";
@@ -152,6 +158,23 @@
 
     const s3ConnectionName = $derived(s3ConnectionQuery.data?.name);
 
+    const isGitConnectionDetail = $derived(
+        page.url.pathname.startsWith("/git/") &&
+            Boolean(connectionId),
+    );
+
+    const gitConnectionsQuery = createQuery(() =>
+        orpc.connections.list.queryOptions({
+            enabled: isGitConnectionDetail,
+        }),
+    );
+
+    const gitConnectionName = $derived(
+        gitConnectionsQuery.data?.connections.find(
+            (connection) => connection.id === connectionId,
+        )?.name,
+    );
+
     const trail = $derived.by((): Crumb[] => {
         const shortId = deploymentId?.slice(0, 8) ?? "";
 
@@ -171,6 +194,12 @@
             return [
                 { label: "S3 connections", href: "/s3" },
                 { label: s3ConnectionName ?? "…" },
+            ];
+
+        if (isGitConnectionDetail)
+            return [
+                { label: "Git connections", href: "/git" },
+                { label: gitConnectionName ?? "…" },
             ];
 
         if (isProjectDetail)
