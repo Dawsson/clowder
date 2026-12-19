@@ -195,7 +195,7 @@ test("a Kubernetes cluster limited to some namespaces offers only those", async 
     const [cluster] = await sql<{ id: string }>("SELECT id FROM clusters WHERE name = $1", [name]);
 
     const project = await rpc(page, "projects/createProject", {
-        name: `Shop ${suffix}`,
+        name: `Limited project ${suffix}`,
         clusterId: cluster!.id,
         namespace: prod!,
     });
@@ -216,7 +216,7 @@ test("a Kubernetes cluster limited to some namespaces offers only those", async 
 
     // Its page swaps a free namespace for another, with the commands for both.
     await page.goto(`/clusters/${cluster!.id}`);
-    await expect(page.getByText(`Shop ${suffix} / staging`)).toBeVisible();
+    await expect(page.getByText(`Limited project ${suffix} / staging`)).toBeVisible();
     await page.getByRole("button", { name: "Edit", exact: true }).click();
 
     const edit = dialog(page);
