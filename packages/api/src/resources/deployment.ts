@@ -25,7 +25,7 @@ import {
 } from "@clowder/uncloud/compose";
 import { composePath, readGitFiles, validateGitPath, type GitRepository } from "../git";
 
-type Transaction = Pick<Database, "select" | "insert">;
+type Transaction = Pick<Database, "select" | "insert" | "execute">;
 
 const maxComposeBytes = 4 * 1024 * 1024;
 
@@ -87,7 +87,7 @@ export function deploymentSource(provider: GitProvider): DeploymentMetadata["sou
 
 export async function insertResourceDeployment(
     tx: Transaction,
-    db: Database,
+    _db: Database,
     resource: typeof resources.$inferSelect,
     clusterId: string,
     recreate: boolean,
@@ -138,9 +138,9 @@ export async function insertResourceDeployment(
 
     // Fail fast on broken references; the worker resolves them again at deploy time.
     try {
-        if (manifests) await checkManifestReferences(db, clusterId, resource.id, spec);
+        if (manifests) await checkManifestReferences(tx, clusterId, resource.id, spec);
         else {
-            await checkVariableReferences(db, clusterId, resource.id, spec, env);
+            await checkVariableReferences(tx, clusterId, resource.id, spec, env);
             builds = composeBuilds(spec).length > 0;
         }
     } catch (error) {

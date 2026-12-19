@@ -459,6 +459,37 @@ export function enqueueInitialization(clusterId: string, requestId: string) {
     return InitializeCluster.enqueue({ clusterId, requestId });
 }
 
+export async function queueClusterInitialization(
+    clusterId: string,
+    requestedAt: Date,
+): Promise<void> {
+    await Effect.runPromise(
+        enqueueInitialization(clusterId, requestedAt.toISOString()).pipe(
+            Effect.provide(JobStoreLive),
+        ),
+    );
+}
+
+export async function queueProvisionCluster(deploymentId: string): Promise<void> {
+    await Effect.runPromise(
+        ProvisionCluster.enqueue({ deploymentId }).pipe(Effect.provide(JobStoreLive)),
+    );
+}
+
+export async function queueAddMachine(deploymentId: string): Promise<void> {
+    await Effect.runPromise(
+        AddMachine.enqueue({ deploymentId }).pipe(Effect.provide(JobStoreLive)),
+    );
+}
+
+export async function enqueueSandboxJob(
+    deploymentId: string,
+    name: "ProvisionSandbox" | "DestroySandbox",
+): Promise<void> {
+    const job = name === "ProvisionSandbox" ? ProvisionSandbox : DestroySandbox;
+    await Effect.runPromise(job.enqueue({ deploymentId }).pipe(Effect.provide(JobStoreLive)));
+}
+
 export async function queueResourceDeployment(deploymentId: string): Promise<void> {
     await Effect.runPromise(
         DeployResource.enqueue({ deploymentId }).pipe(Effect.provide(JobStoreLive)),

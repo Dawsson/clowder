@@ -12,8 +12,9 @@ import {
     setS3BucketQuota,
     type S3Target,
 } from "@clowder/s3";
+import { referencedResourceIds, referenceEnv } from "@clowder/workflows/references";
 import { queueBucketReconcile } from "@clowder/workflows/runtime";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
 
@@ -34,7 +35,12 @@ async function getBucket(
     resourceId: string,
 ) {
     const [row] = await db
-        .select({ bucket: s3Buckets, connection: s3Connections, resource: resources })
+        .select({
+            bucket: s3Buckets,
+            connection: s3Connections,
+            resource: resources,
+            clusterId: projects.clusterId,
+        })
         .from(s3Buckets)
         .innerJoin(resources, eq(s3Buckets.resourceId, resources.id))
         .innerJoin(projects, eq(resources.projectId, projects.id))
@@ -269,14 +275,42 @@ export const bucketsRouter = {
     remove: organizationProcedure
         .meta(audit("bucket.delete", "bucket"))
         .input(v.object(resourceInput))
-        .handler(async ({ context: { db, organizationId }, input }) =>
-            request(
-                db,
-                await getBucket(db, organizationId, input.projectId, input.resourceId),
-                "deleting",
-                ["ready", "failed"],
-            ),
-        ),
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            const row = await getBucket(db, organizationId, input.projectId, input.resourceId);
+
+            // Refuse to delete a bucket while another resource on the cluster still references it.
+            const others = await db
+                .select({
+                    name: resources.name,
+                    type: resources.type,
+                    settings: resources.settings,
+                    spec: resources.spec,
+                    draftSpec: resources.draftSpec,
+                })
+                .from(resources)
+                .innerJoin(projects, eq(resources.projectId, projects.id))
+                .where(
+                    and(
+                        eq(projects.clusterId, row.clusterId),
+                        ne(resources.id, row.resource.id),
+                        sql`${projects.isInternal} is not true`,
+                    ),
+                );
+
+            for (const other of others) {
+                if (
+                    referencedResourceIds(
+                        referenceEnv(other, other.draftSpec ?? other.spec),
+                    ).includes(row.resource.id)
+                ) {
+                    throw new ORPCError("CONFLICT", {
+                        message: `"${other.name}" references "${row.resource.name}". Remove the reference first.`,
+                    });
+                }
+            }
+
+            return request(db, row, "deleting", ["ready", "failed"]);
+        }),
     listFiles: organizationProcedure
         .input(
             v.object({

@@ -8,6 +8,7 @@ import {
     provisioningLock,
 } from "@clowder/uncloud/provision-cluster";
 import { isAllowedServerAddress } from "@clowder/uncloud/server-address";
+import { queueProvisionCluster } from "@clowder/workflows/runtime";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { randomBytes, randomUUID } from "node:crypto";
 import { isIP } from "node:net";
@@ -199,8 +200,8 @@ export const provisioningRouter = {
                 reset: v.optional(v.boolean(), false),
             }),
         )
-        .handler(async ({ context: { db, organizationId }, input }) =>
-            db.transaction(async (tx) => {
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            const result = await db.transaction(async (tx) => {
                 const [cluster] = await tx
                     .select({ id: clusters.id, provisioning: clusters.provisioning })
                     .from(clusters)
@@ -250,6 +251,11 @@ export const provisioningRouter = {
                 });
 
                 return { deploymentId };
-            }),
-        ),
+            });
+
+            // The queued deployment row is the durable outbox if enqueue is temporarily unavailable.
+            await queueProvisionCluster(result.deploymentId).catch(() => {});
+
+            return result;
+        }),
 };

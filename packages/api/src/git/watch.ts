@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import {
     clusters,
+    deployments,
     gitConnections,
     projects,
     resources,
@@ -9,7 +10,7 @@ import {
     type ResourceGitSource,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 
 import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
 import { syncPreviews } from "./previews";
@@ -65,11 +66,11 @@ export async function watchGitSources(db: Database, signal: AbortSignal, connect
         ]),
     );
 
-    for (const group of groups.values()) {
+    for (const [groupKey, group] of groups.entries()) {
         signal.throwIfAborted();
 
         try {
-            await syncGroup(db, group, connectionId ? "webhook" : "poll");
+            await syncGroup(db, groupKey, group, connectionId ? "webhook" : "poll", signal);
         } catch (error) {
             // One unreachable repository must not stop the others; the next run retries it.
             signal.throwIfAborted();
@@ -81,7 +82,13 @@ export async function watchGitSources(db: Database, signal: AbortSignal, connect
     await syncPreviews(db, signal, connectionId);
 }
 
-async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "poll") {
+async function syncGroup(
+    db: Database,
+    groupKey: string,
+    group: Watched[],
+    trigger: "webhook" | "poll",
+    signal: AbortSignal,
+) {
     const { resource, organizationId } = group[0]!;
     const source = resource.gitSource!;
 
@@ -107,134 +114,230 @@ async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "p
         })),
     );
 
-    for (const [index, item] of behind.entries()) {
-        const file = files[index]!;
+    // Read relative config files outside the DB transaction so Git I/O never holds locks.
+    const prepared = await Promise.all(
+        behind.map(async (item, index) => {
+            const file = files[index]!;
 
-        try {
-            if (file instanceof Error) throw file;
+            if (file instanceof Error) return { item, file, configFiles: null, error: file };
 
-            const deploymentId = await syncResource(db, item, file, trigger, async (content) =>
-                readComposeConfigFiles(
-                    repo,
-                    { ...item.resource.gitSource!, revision: file.revision },
-                    content,
+            const itemSource = item.resource.gitSource!;
+            const changed = file.blob !== itemSource.blob || file.tree !== itemSource.tree;
+            let configFiles: Record<string, string> | null = {};
+
+            if (changed) {
+                try {
+                    configFiles = await readComposeConfigFiles(
+                        repo,
+                        { ...itemSource, revision: file.revision },
+                        itemSource.app ? (item.resource.draftSpec ?? "") : file.content,
+                    );
+                } catch (error) {
+                    if (error instanceof ORPCError && error.code === "BAD_REQUEST") {
+                        configFiles = null;
+                    } else {
+                        return { item, file, configFiles: null, error };
+                    }
+                }
+            }
+
+            return { item, file, configFiles, error: null };
+        }),
+    );
+
+    signal.throwIfAborted();
+
+    const deploymentIds = await db.transaction(async (tx) => {
+        // Serialize overlapping polls and webhooks for the same repository branch so staged
+        // monorepo drafts and gitSource revisions commit atomically from one consistent snapshot.
+        await tx.execute(
+            sql`SELECT pg_advisory_xact_lock(hashtextextended(${`stoat:git-watch:${groupKey}`}, 0))`,
+        );
+
+        // Lock all involved resource rows in ascending ID order before either pass so concurrent
+        // batch deletes (which lock by ascending ID) cannot deadlock with this sync.
+        const lockedRows = await tx
+            .select()
+            .from(resources)
+            .where(
+                inArray(
+                    resources.id,
+                    prepared.map(({ item }) => item.resource.id),
                 ),
-            );
+            )
+            .orderBy(asc(resources.id))
+            .for("update");
 
-            // The deployment row is the durable outbox if enqueue is temporarily unavailable.
-            if (deploymentId) await queueResourceDeployment(deploymentId).catch(() => {});
-        } catch (error) {
-            console.error(`Watching Git for resource ${item.resource.id} failed:`, error);
+        const lockedById = new Map(lockedRows.map((row) => [row.id, row]));
+
+        // Pass 1: when multiple resources in the same monorepo commit changed, stage updated
+        // specs for idle non-app resources inside this transaction before queueing deployments,
+        // so cross-resource {{ id.KEY }} references resolve regardless of iteration order.
+        if (prepared.length > 1) {
+            for (const entry of prepared) {
+                if (entry.error || entry.file instanceof Error) continue;
+
+                const { item, file } = entry;
+                const itemSource = item.resource.gitSource!;
+                const changed = file.blob !== itemSource.blob || file.tree !== itemSource.tree;
+
+                if (!changed || itemSource.app) continue;
+
+                const locked = lockedById.get(item.resource.id);
+
+                if (
+                    !locked?.gitSource?.autoDeploy ||
+                    locked.pendingDelete ||
+                    locked.gitConnectionId !== item.resource.gitConnectionId ||
+                    !sameSource(locked.gitSource, itemSource)
+                )
+                    continue;
+
+                const [active] = await tx
+                    .select({ id: deployments.id })
+                    .from(deployments)
+                    .where(
+                        and(
+                            eq(deployments.resourceId, item.resource.id),
+                            inArray(deployments.status, ["queued", "running"]),
+                        ),
+                    )
+                    .limit(1);
+
+                if (active) continue;
+
+                await tx
+                    .update(resources)
+                    .set({ draftSpec: file.content, draftConfigFiles: null })
+                    .where(eq(resources.id, item.resource.id));
+            }
         }
-    }
+
+        const queued: string[] = [];
+
+        for (const entry of prepared) {
+            const { file } = entry;
+
+            if (entry.error || file instanceof Error) {
+                console.error(
+                    `Watching Git for resource ${entry.item.resource.id} failed:`,
+                    entry.error ?? file,
+                );
+                continue;
+            }
+
+            try {
+                const deploymentId = await tx.transaction((subTx) =>
+                    syncResourceInTx(subTx, db, entry.item, file, entry.configFiles, trigger),
+                );
+
+                if (deploymentId) queued.push(deploymentId);
+            } catch (error) {
+                console.error(`Watching Git for resource ${entry.item.resource.id} failed:`, error);
+            }
+        }
+
+        return queued;
+    });
+
+    // The deployment row is the durable outbox if enqueue is temporarily unavailable.
+    for (const deploymentId of deploymentIds)
+        await queueResourceDeployment(deploymentId).catch(() => {});
 }
 
-async function syncResource(
+async function syncResourceInTx(
+    tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
     db: Database,
     { resource, clusterId, provider }: Watched,
     file: GitFileSnapshot,
+    configFiles: Record<string, string> | null,
     trigger: "webhook" | "poll",
-    readConfigFiles: (content: string) => Promise<Record<string, string>>,
 ): Promise<string | null> {
     const { gitConnectionId: connectionId, gitSource: source } = resource;
 
     if (!source) return null;
 
     const changed = file.blob !== source.blob || file.tree !== source.tree;
-    let configFiles: Record<string, string> | null = {};
 
-    if (changed) {
-        try {
-            configFiles = await readConfigFiles(
-                source.app ? (resource.draftSpec ?? "") : file.content,
-            );
-        } catch (error) {
-            if (!(error instanceof ORPCError && error.code === "BAD_REQUEST")) throw error;
-            configFiles = null;
-        }
+    const [locked] = await tx
+        .select()
+        .from(resources)
+        .where(eq(resources.id, resource.id))
+        .for("update");
+
+    // Skip when the source changed meanwhile. Uncommitted edits (overrides) don't hold it back:
+    // a push that changed the watched files replaces them below.
+    if (
+        !locked?.gitSource?.autoDeploy ||
+        // Staged for deletion after the watch query above picked it up.
+        locked.pendingDelete ||
+        locked.gitConnectionId !== connectionId ||
+        !sameSource(locked.gitSource, source)
+    )
+        return null;
+
+    const gitSource = {
+        ...locked.gitSource,
+        revision: file.revision,
+        message: file.message,
+        blob: file.blob,
+        tree: file.tree,
+    };
+
+    if (!changed) {
+        await tx.update(resources).set({ gitSource }).where(eq(resources.id, resource.id));
+
+        return null;
     }
 
-    return db.transaction(async (tx) => {
-        const [locked] = await tx
-            .select()
-            .from(resources)
-            .where(eq(resources.id, resource.id))
-            .for("update");
-
-        // Skip when the source changed meanwhile. Uncommitted edits (overrides) don't hold it back:
-        // a push that changed the watched files replaces them below.
-        if (
-            !locked?.gitSource?.autoDeploy ||
-            // Staged for deletion after the watch query above picked it up.
-            locked.pendingDelete ||
-            locked.gitConnectionId !== connectionId ||
-            !sameSource(locked.gitSource, source)
+    const [pulled] = await tx
+        .update(resources)
+        // An app source's Compose file and config edits are Clowder's; only its commit moves.
+        .set(
+            source.app
+                ? { gitSource }
+                : { draftSpec: file.content, draftConfigFiles: null, gitSource },
         )
-            return null;
+        .where(eq(resources.id, resource.id))
+        .returning();
 
-        const gitSource = {
-            ...locked.gitSource,
-            revision: file.revision,
-            message: file.message,
-            blob: file.blob,
-            tree: file.tree,
+    // Like an invalid Compose file below: a config file that cannot be read stays undeployed.
+    if (!configFiles) return null;
+
+    try {
+        const shippedConfigFiles = source.app
+            ? { ...configFiles, ...locked.draftConfigFiles }
+            : configFiles;
+
+        const metadata: DeploymentMetadata = {
+            source: deploymentSource(provider ?? "generic"),
+            trigger,
+            commit: { sha: file.revision, message: file.message },
         };
 
-        if (!changed) {
-            await tx.update(resources).set({ gitSource }).where(eq(resources.id, resource.id));
+        if (source.app) {
+            const overrides = Object.entries(locked.draftConfigFiles ?? {})
+                .filter(([configFile, content]) => configFiles[configFile] !== content)
+                .map(([configFile]) => configFile);
 
-            return null;
+            if (overrides.length > 0) metadata.configOverrides = overrides;
         }
 
-        const [pulled] = await tx
-            .update(resources)
-            // An app source's Compose file and config edits are Clowder's; only its commit moves.
-            .set(
-                source.app
-                    ? { gitSource }
-                    : { draftSpec: file.content, draftConfigFiles: null, gitSource },
-            )
-            .where(eq(resources.id, resource.id))
-            .returning();
-
-        // Like an invalid Compose file below: a config file that cannot be read stays undeployed.
-        if (!configFiles) return null;
-
-        try {
-            const shippedConfigFiles = source.app
-                ? { ...configFiles, ...locked.draftConfigFiles }
-                : configFiles;
-
-            const metadata: DeploymentMetadata = {
-                source: deploymentSource(provider ?? "generic"),
-                trigger,
-                commit: { sha: file.revision, message: file.message },
-            };
-
-            if (source.app) {
-                const overrides = Object.entries(locked.draftConfigFiles ?? {})
-                    .filter(([configFile, content]) => configFiles[configFile] !== content)
-                    .map(([configFile]) => configFile);
-
-                if (overrides.length > 0) metadata.configOverrides = overrides;
-            }
-
-            return await insertResourceDeployment(
-                tx,
-                db,
-                pulled!,
-                clusterId,
-                false,
-                metadata,
-                shippedConfigFiles,
-            );
-        } catch (error) {
-            // An invalid Compose file stays pulled but undeployed, like a manual pull would.
-            // Anything else (such as an active deployment) rolls back, so the next run retries.
-            if (error instanceof ORPCError && error.code === "BAD_REQUEST") return null;
-            throw error;
-        }
-    });
+        return await insertResourceDeployment(
+            tx,
+            db,
+            pulled!,
+            clusterId,
+            false,
+            metadata,
+            shippedConfigFiles,
+        );
+    } catch (error) {
+        // An invalid Compose file stays pulled but undeployed, like a manual pull would.
+        // Anything else (such as an active deployment) rolls back, so the next run retries.
+        if (error instanceof ORPCError && error.code === "BAD_REQUEST") return null;
+        throw error;
+    }
 }
 
 function sameSource(left: ResourceGitSource, right: ResourceGitSource) {

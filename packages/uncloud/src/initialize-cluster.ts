@@ -457,8 +457,9 @@ export function createInitializeClusterHandler(
             throw new Error("Monitoring ingestion could not be verified.");
         } catch (error) {
             signal.throwIfAborted();
-            // The UI gets a redacted message; the server log keeps the real cause.
+            // The summary error is redacted; keep the real cause in server and deployment logs.
             console.error(`[initialize] cluster ${clusterId} failed:`, error);
+            await log(error instanceof Error ? error.message : String(error), "error");
             // Intentionally redact underlying database, Compose and HTTP errors.
             throw new Error(
                 "Cluster monitoring initialization failed. Check the selected machine and sidecar connectivity, then retry.",
