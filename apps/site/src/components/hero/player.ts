@@ -22,9 +22,12 @@ function withTimes(json: string) {
 class HeroPlayer extends HTMLElement {
     #frame = 0;
 
+    #observer: IntersectionObserver | null = null;
+
     async connectedCallback() {
         const opening = this.querySelector<HTMLElement>(".hero-dashboard");
         const tabs = [...this.querySelectorAll<HTMLButtonElement>("[data-chapter]")];
+        const toggle = this.querySelector<HTMLButtonElement>("[data-toggle-play]");
 
         if (!opening) return;
 
@@ -121,6 +124,13 @@ class HeroPlayer extends HTMLElement {
             shown?.replaceWith(root);
         };
 
+        // Reduced motion holds a still chapter, starting on the one with the most to see.
+        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        let paused = still;
+
+        let visible = true;
+
         function showProgress() {
             const current = chapters.findLastIndex(([, start]) => start <= time);
             const start = chapters[current]?.[1] ?? 0;
@@ -130,29 +140,10 @@ class HeroPlayer extends HTMLElement {
                 tab.ariaPressed = String(index === current);
                 tab.style.setProperty(
                     "--progress",
-                    index === current && !still ? String((time - start) / (end - start)) : "0",
+                    index === current && !paused ? String((time - start) / (end - start)) : "0",
                 );
             }
         }
-
-        // Reduced motion holds a still chapter, starting on the one with the most to see.
-        const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-        for (const [index, tab] of tabs.entries())
-            tab.onclick = () => {
-                seek(chapters[index]?.[1] ?? 0);
-                showProgress();
-            };
-
-        if (still) {
-            tabs.at(-1)?.click();
-
-            return;
-        }
-
-        // The page already shows the first frame, so the story takes over its elements.
-        elements = [root];
-        adopt(root);
 
         let last = performance.now();
 
@@ -168,11 +159,56 @@ class HeroPlayer extends HTMLElement {
             this.#frame = requestAnimationFrame(play);
         };
 
-        this.#frame = requestAnimationFrame(play);
+        const syncPlayback = () => {
+            if (toggle) {
+                toggle.ariaPressed = String(paused);
+                toggle.setAttribute("aria-label", paused ? "Play demo" : "Pause demo");
+            }
+
+            if (visible && !paused) {
+                if (!this.#frame) {
+                    last = performance.now();
+                    this.#frame = requestAnimationFrame(play);
+                }
+            } else if (this.#frame) {
+                cancelAnimationFrame(this.#frame);
+                this.#frame = 0;
+            }
+        };
+
+        for (const [index, tab] of tabs.entries())
+            tab.onclick = () => {
+                seek(chapters[index]?.[1] ?? 0);
+                showProgress();
+            };
+
+        if (toggle)
+            toggle.onclick = () => {
+                paused = !paused;
+                showProgress();
+                syncPlayback();
+            };
+
+        // The page already shows the first frame, so the story takes over its elements.
+        elements = [root];
+        adopt(root);
+
+        if (still) tabs.at(-1)?.click();
+
+        this.#observer = new IntersectionObserver(([entry]) => {
+            visible = entry?.isIntersecting ?? true;
+            syncPlayback();
+        });
+
+        this.#observer.observe(this);
+        syncPlayback();
     }
 
     disconnectedCallback() {
         cancelAnimationFrame(this.#frame);
+        this.#frame = 0;
+        this.#observer?.disconnect();
+        this.#observer = null;
     }
 }
 

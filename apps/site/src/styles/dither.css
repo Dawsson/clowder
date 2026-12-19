@@ -4,7 +4,7 @@ dither-field {
     --square: 16px;
     position: absolute;
     z-index: -1;
-    background: var(--color-fd-primary);
+    background-image: linear-gradient(var(--color-fd-primary), var(--color-fd-primary));
     mask-repeat: no-repeat;
     image-rendering: pixelated;
     pointer-events: none;

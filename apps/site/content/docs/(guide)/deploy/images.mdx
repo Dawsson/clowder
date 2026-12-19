@@ -10,7 +10,7 @@ description: Deploy a Docker image from any public registry
 2. Search Docker Hub, or type a full reference from any registry, such as `ghcr.io/acme/web:1.4` or `traefik/whoami`. The tag is whatever you type; without one, Docker uses `latest`.
 3. The resource is staged. Set its [Variables](/docs/deploy/configs) and [ports](/docs/deploy/networking), then click **Deploy**.
 
-![search for the image](/screenshots/deploy/images/search_for_image.png)
+![search for the image](/screenshots/deploy/images/search_for_image.webp)
 
 The resource is a [Compose resource](/docs/deploy/compose) with one service, named after the image: `ghcr.io/acme/my_app:1` becomes `my-app`, since service names only hold lowercase letters, digits and hyphens. Anything Compose can do you can add in its **Compose** tab:
 

@@ -1,5 +1,7 @@
 ---
 import ChartLine from "phosphor-svelte/lib/ChartLineIcon";
+import Pause from "phosphor-svelte/lib/PauseIcon";
+import Play from "phosphor-svelte/lib/PlayIcon";
 import Plus from "phosphor-svelte/lib/PlusIcon";
 import RocketLaunch from "phosphor-svelte/lib/RocketLaunchIcon";
 import Stack from "phosphor-svelte/lib/StackIcon";
@@ -45,6 +47,17 @@ const chapters = [
                 <span class="progress absolute inset-x-0 bottom-0 h-0.5 origin-left bg-primary" aria-hidden="true" />
             </button>
         ))}
+        <span class="my-1.5 w-px bg-border" aria-hidden="true" />
+        <button
+            type="button"
+            data-toggle-play
+            aria-pressed="false"
+            aria-label="Pause demo"
+            class="group flex items-center justify-center rounded-lg px-2 py-1.5 text-muted-foreground transition-colors hover:text-foreground"
+        >
+            <Pause class="size-4 group-aria-pressed:hidden" aria-hidden="true" />
+            <Play class="hidden size-4 group-aria-pressed:block" aria-hidden="true" />
+        </button>
     </div>
 </hero-player>
 

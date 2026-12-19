@@ -6,7 +6,7 @@ description: Deploy a Compose file or manifests from a Git repository, or build 
 
 A Git resource is a [Compose resource](/docs/deploy/compose) whose Compose file and config files live in a Git repository. On a [Kubernetes cluster](/docs/clusters/kubernetes), it holds manifests instead.
 
-![git resource](/screenshots/deploy/git/git.png)
+![git resource](/screenshots/deploy/git/git.webp)
 
 A repository without a Compose file is the app itself: Clowder builds it with its Dockerfile, or with [Railpack](https://railpack.com) when it has none, and keeps the Compose file for it. Building needs a builder on the cluster; see [Image builds](/docs/deploy/builds).
 
