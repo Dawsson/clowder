@@ -2,14 +2,22 @@
     import { buttonVariants } from "$lib/components/ui/button";
 
     const installCommand =
-        "curl -fsSL https://raw.githubusercontent.com/clowder-run/Clowder/master/scripts/install.sh | bash";
+        "curl -fsSL https://clowder.run/install.sh | bash";
 
-    let copied = $state(false);
+    let status = $state<"idle" | "copied" | "failed">("idle");
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
     async function copy() {
-        await navigator.clipboard.writeText(installCommand);
-        copied = true;
-        setTimeout(() => (copied = false), 1500);
+        try {
+            await navigator.clipboard.writeText(installCommand);
+            status = "copied";
+        } catch {
+            status = "failed";
+        }
+
+        clearTimeout(timer);
+        timer = setTimeout(() => (status = "idle"), 1500);
     }
 </script>
 
@@ -26,6 +34,17 @@
         onclick={copy}
         class={buttonVariants({ variant: "outline" })}
     >
-        {copied ? "Copied" : "Copy"}
+        {status === "copied"
+            ? "Copied"
+            : status === "failed"
+              ? "Copy failed"
+              : "Copy"}
     </button>
+    <span class="sr-only" aria-live="polite">
+        {status === "copied"
+            ? "Install command copied to clipboard."
+            : status === "failed"
+              ? "Failed to copy install command."
+              : ""}
+    </span>
 </div>

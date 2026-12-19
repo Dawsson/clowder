@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Disallow: /api/search
+
+Sitemap: https://clowder.run/sitemap.xml

@@ -1,0 +1,141 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import ArrowLeft from 'phosphor-svelte/lib/ArrowLeftIcon';
+import { Button } from '$lib/components/ui/button';
+import Layout from '@/layouts/Layout.astro';
+import '@/styles/landing.css';
+import SiteHeader from '@/components/site-header.svelte';
+import SiteFooter from '@/components/site-footer.astro';
+import InstallCommand from '@/components/install-command.svelte';
+import TemplateDetails from '@/components/templates/template-details.svelte';
+import TemplateRow from '@/components/templates/template-row.svelte';
+import {
+  breadcrumbSchema,
+  canonicalUrl,
+  organizationSchema,
+  techArticleSchema,
+} from '@/lib/seo';
+import { ditheredLogo } from '@/lib/template-logo';
+import { partVariables, templateCanvas } from '@/lib/template-parts';
+import { templateCard, templates, templateShelves } from '@/lib/templates';
+
+export const prerender = true;
+
+export const getStaticPaths = (() =>
+  templates.map((template) => ({
+    params: { slug: template.slug },
+    props: { template },
+  }))) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { template } = Astro.props;
+
+const shelf = templateShelves.find(({ templates }) => templates.includes(template));
+
+const related = shelf?.templates.filter((other) => other !== template).slice(0, 4) ?? [];
+
+const files = [
+  ...template.parts.map((part, index) => ({
+    label: template.kubernetes ? 'Compose' : part.name,
+    part: index,
+    content: part.compose,
+  })),
+  ...(template.kubernetes ? [{ label: 'Kubernetes', part: 0, content: template.kubernetes }] : []),
+];
+
+const otherVersions = template.versions.filter((version) => version !== template.defaultVersion);
+
+const note =
+  otherVersions.length > 0
+    ? `This is ${template.defaultVersion}. You can also pick ${new Intl.ListFormat('en', { type: 'disjunction' }).format(otherVersions)}.`
+    : undefined;
+
+const title = `Self-Host ${template.name} with Docker Compose - Clowder`;
+
+const description = `Deploy ${template.name} on your own servers with Clowder. ${template.description} Automatic secrets, HTTPS via Caddy and zero vendor lock-in.`;
+
+const ogImagePath = `/og/templates/${template.slug}/image.webp`;
+
+const structuredData = [
+  organizationSchema(),
+  techArticleSchema(
+    `Self-host ${template.name} with Clowder`,
+    description,
+    canonicalUrl(`/templates/${template.slug}`, Astro.site),
+    new URL(ogImagePath, Astro.site).toString(),
+  ),
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Templates', path: '/templates' },
+    { name: template.name, path: `/templates/${template.slug}` },
+  ]),
+];
+---
+
+<Layout
+  title={title}
+  description={description}
+  image={ogImagePath}
+  imageAlt={`Self-host ${template.name} on Clowder`}
+  type="article"
+  structuredData={structuredData}
+>
+  <SiteHeader client:load />
+  <main class="mx-auto w-full max-w-6xl px-6 pt-12 pb-24 lg:pt-16">
+    <a
+      href="/templates"
+      class="inline-flex items-center gap-2 text-sm text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <ArrowLeft weight="bold" class="size-4" aria-hidden="true" />
+      All templates
+    </a>
+
+    <section class="mt-6 grid items-center gap-x-16 gap-y-8 md:grid-cols-[1fr_20rem]">
+      <div>
+        <h1 class="text-5xl leading-[0.95] font-semibold tracking-[-0.035em] text-balance sm:text-7xl">
+          Self-host {template.name}
+        </h1>
+        <p class="mt-6 max-w-xl text-lg leading-7 text-pretty text-muted-foreground">{template.description}</p>
+        <div class="mt-8 flex flex-wrap gap-3">
+          <Button href="/docs/quickstart" size="lg">Deploy with Clowder</Button>
+          <Button href={template.githubUrl} target="_blank" rel="noreferrer noopener" variant="outline" size="lg">
+            View source
+          </Button>
+        </div>
+      </div>
+      <dither-field pattern="logo" style={await ditheredLogo(template)} class="max-md:order-first"></dither-field>
+    </section>
+
+    <section class="mt-16 lg:mt-20">
+      <TemplateDetails
+        client:load
+        canvas={templateCanvas(template)}
+        variables={template.parts.map((part) => partVariables(part, template))}
+        {files}
+        {note}
+      />
+    </section>
+
+    {shelf && related.length > 0 && (
+      <section class="mt-20">
+        <h2 class="text-2xl font-semibold tracking-tight">More in {shelf.name.toLowerCase()}</h2>
+        <ul class="mt-2 grid gap-x-10 lg:grid-cols-2">
+          {related.map((other) => (
+            <li>
+              <TemplateRow template={templateCard(other)} />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )}
+
+    <section class="mt-20 flex flex-wrap items-center justify-between gap-x-12 gap-y-5">
+      <h2 class="text-3xl font-semibold tracking-tight">Install Clowder on any Linux server</h2>
+      <div class="max-w-full">
+        <InstallCommand client:visible />
+      </div>
+    </section>
+  </main>
+  <SiteFooter />
+</Layout>

@@ -1,0 +1,102 @@
+---
+import Layout from '@/layouts/Layout.astro';
+import '@/styles/landing.css';
+import SiteHeader from '@/components/site-header.svelte';
+import SiteFooter from '@/components/site-footer.astro';
+import { comparisons } from '@/lib/comparisons';
+import { breadcrumbSchema, itemListSchema, organizationSchema } from '@/lib/seo';
+
+// In the order of `comparisons`, after Clowder.
+const rows = [
+  ['Runs on', 'Your servers', 'Railway’s cloud', 'Your servers', 'Your servers, or its cloud'],
+  ['Underneath', 'Uncloud or Kubernetes', 'Its own platform', 'Docker or Docker Swarm', 'Docker or Docker Swarm'],
+  [
+    'Several machines',
+    'A WireGuard mesh across any providers',
+    'Managed regions',
+    'One app on many servers, through a registry',
+    'Docker Swarm, through a registry',
+  ],
+  ['A project looks like', 'A canvas', 'A canvas', 'Lists and forms', 'Cards and lists'],
+  ['S3 buckets', 'On the canvas, from any provider', 'On the canvas, from Railway', 'For backups', 'For backups'],
+  ['Price', 'Free, Apache 2.0', 'Pay for what you use', 'Free, or paid cloud', 'Free, or paid cloud'],
+];
+
+const link = 'underline decoration-input underline-offset-4 transition-colors hover:decoration-primary';
+
+const structuredData = [
+  organizationSchema(),
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Compare', path: '/vs' },
+  ]),
+  itemListSchema(
+    'Clowder PaaS Comparisons',
+    comparisons.map((comparison) => ({
+      name: `Clowder vs ${comparison.name}`,
+      path: `/vs/${comparison.slug}`,
+      description: comparison.tldr,
+    })),
+  ),
+];
+---
+
+<Layout
+  title="Compare Clowder - Open-Source Self-Hosted PaaS Alternatives"
+  description="See how Clowder compares to Railway, Coolify and Dokploy. Visual project canvas, Uncloud WireGuard mesh, Kubernetes support, and zero vendor lock-in."
+  image="/og/vs/image.webp"
+  imageAlt="Compare Clowder with Railway, Coolify and Dokploy"
+  structuredData={structuredData}
+>
+  <SiteHeader client:load />
+  <main class="mx-auto w-full max-w-6xl px-6 pt-16 pb-24 lg:pt-24">
+    <section class="grid gap-x-16 gap-y-8 md:grid-cols-[1.25fr_1fr] md:items-end">
+      <h1 class="text-5xl leading-[0.95] font-semibold tracking-[-0.035em] text-balance sm:text-7xl">
+        How Clowder compares.
+      </h1>
+      <p class="text-lg leading-7 text-pretty text-muted-foreground">
+        Four ways to deploy without a platform team. They differ in whose servers you use and what runs underneath.
+      </p>
+    </section>
+
+    <!-- The padding leaves room for the dither above Clowder's column, which the scroll container would clip. -->
+    <div
+      class="-mx-6 mt-10 overflow-x-auto px-6 pt-28 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      tabindex="0"
+      role="region"
+      aria-label="Clowder next to Railway, Coolify and Dokploy"
+    >
+      <table class="w-full min-w-3xl table-fixed border-separate border-spacing-0 text-left text-[15px]">
+        <thead>
+          <tr class="text-[22px] tracking-tight *:border-b *:pb-4.5 *:pt-4.5 *:font-semibold">
+            <td class="w-[16%]"></td>
+            <th scope="col" class="relative isolate w-[24%] bg-primary/9 px-5">
+              <dither-field pattern="plume"></dither-field>
+              Clowder
+            </th>
+            {comparisons.map((comparison) => <th scope="col" class="pl-7">{comparison.name}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([feature, clowder, ...others]) => (
+            <tr class="align-top *:border-b *:py-4.5">
+              <th scope="row" class="pr-5 font-normal text-muted-foreground">{feature}</th>
+              <td class="bg-primary/9 px-5 font-medium">{clowder}</td>
+              {others.map((other) => <td class="pl-7 text-muted-foreground">{other}</td>)}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr class="font-medium *:py-4.5">
+            <td></td>
+            <td class="bg-primary/9 px-5"><a href="/docs/quickstart" class={link}>Get started</a></td>
+            {comparisons.map((comparison) => (
+              <td class="pl-7"><a href={`/vs/${comparison.slug}`} class={link}>Clowder vs {comparison.name}</a></td>
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </main>
+  <SiteFooter />
+</Layout>

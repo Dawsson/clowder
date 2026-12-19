@@ -1,0 +1,158 @@
+---
+import type { GetStaticPaths, InferGetStaticPropsType } from 'astro';
+import CaretDown from 'phosphor-svelte/lib/CaretDownIcon';
+import Check from 'phosphor-svelte/lib/CheckIcon';
+import { Button } from '$lib/components/ui/button';
+import Layout from '@/layouts/Layout.astro';
+import '@/styles/landing.css';
+import SiteHeader from '@/components/site-header.svelte';
+import SiteFooter from '@/components/site-footer.astro';
+import { comparisons } from '@/lib/comparisons';
+import {
+  breadcrumbSchema,
+  canonicalUrl,
+  faqSchema,
+  organizationSchema,
+  techArticleSchema,
+} from '@/lib/seo';
+
+export const prerender = true;
+
+export const getStaticPaths = (() =>
+  comparisons.map((comparison) => ({
+    params: { slug: comparison.slug },
+    props: { comparison },
+  }))) satisfies GetStaticPaths;
+
+type Props = InferGetStaticPropsType<typeof getStaticPaths>;
+
+const { comparison } = Astro.props;
+
+const others = comparisons.filter((item) => item.slug !== comparison.slug);
+
+const ogImagePath = `/og/vs/${comparison.slug}/image.webp`;
+
+const structuredData = [
+  organizationSchema(),
+  techArticleSchema(
+    `Clowder vs ${comparison.name}`,
+    comparison.description,
+    canonicalUrl(`/vs/${comparison.slug}`, Astro.site),
+    new URL(ogImagePath, Astro.site).toString(),
+  ),
+  breadcrumbSchema([
+    { name: 'Home', path: '/' },
+    { name: 'Compare', path: '/vs' },
+    { name: `Clowder vs ${comparison.name}`, path: `/vs/${comparison.slug}` },
+  ]),
+  faqSchema(comparison.faqs),
+];
+---
+
+<Layout
+  title={comparison.title}
+  description={comparison.description}
+  image={ogImagePath}
+  imageAlt={`Clowder vs ${comparison.name}`}
+  type="article"
+  structuredData={structuredData}
+>
+  <SiteHeader client:load />
+  <main class="pb-24">
+    <section class="relative isolate">
+      <div class="absolute inset-y-0 right-0 left-1/2 -z-20 bg-muted"></div>
+      <dither-field pattern="split"></dither-field>
+
+      <h1 class="mx-auto grid max-w-6xl grid-cols-2 pt-16 text-[2.5rem] leading-none font-semibold tracking-[-0.045em] sm:pt-28 sm:text-6xl lg:text-[6.5rem]">
+        <span class="pr-4 pl-6 sm:pr-12 sm:text-right">Clowder<span class="sr-only"> vs</span></span>
+        <span class="pr-6 pl-4 sm:pl-12">{comparison.name}</span>
+      </h1>
+      <div class="mx-auto grid max-w-6xl grid-cols-2 pt-5 pb-14 text-sm leading-relaxed text-muted-foreground sm:pb-18 sm:text-lg sm:leading-7">
+        <p class="pr-4 pl-6 text-pretty sm:ml-auto sm:max-w-[30rem] sm:pr-12 sm:text-right">{comparison.clowderLine}</p>
+        <p class="pr-6 pl-4 text-pretty sm:max-w-[30rem] sm:pl-12">{comparison.otherLine}</p>
+      </div>
+
+      <h2 class="sr-only">Where they differ</h2>
+      <dl class="mx-auto max-w-6xl">
+        {comparison.rows.map((row) => (
+          <div class="relative grid grid-cols-2 items-center border-t text-[15px] leading-snug sm:text-xl sm:leading-7">
+            <dt class="absolute top-0 left-1/2 -translate-1/2 rounded-lg border border-input bg-background px-3 py-1 text-sm leading-5 whitespace-nowrap text-muted-foreground">
+              {row.feature}
+            </dt>
+            <dd class="pt-10 pr-4 pb-8 pl-6 font-medium text-balance sm:pt-11 sm:pr-12 sm:pb-10 sm:text-right">
+              <span class="sr-only">Clowder: </span>{row.clowder}
+            </dd>
+            <dd class="pt-10 pr-6 pb-8 pl-4 text-balance text-muted-foreground sm:pt-11 sm:pb-10 sm:pl-12">
+              <span class="sr-only">{comparison.name}: </span>{row.other}
+            </dd>
+          </div>
+        ))}
+      </dl>
+
+      <div class="border-y bg-background px-6 py-10 text-center">
+        <h2 class="text-muted-foreground">The same in both</h2>
+        <ul class="mt-2.5 grid gap-1 font-medium text-balance sm:text-xl">
+          {comparison.same.map((point) => <li>{point}</li>)}
+        </ul>
+      </div>
+
+      <div class="mx-auto grid max-w-6xl max-sm:bg-background sm:grid-cols-2">
+        <div class="px-6 py-12 sm:pr-12 sm:pb-16">
+          <h2 class="text-3xl font-semibold tracking-tight">Pick Clowder if</h2>
+          <ul class="mt-5 grid gap-3">
+            {comparison.chooseClowder.map((point) => (
+              <li class="flex gap-3">
+                <Check weight="bold" class="mt-1 size-4 shrink-0 text-lit" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
+          <Button href="/docs/quickstart" size="lg" class="mt-7">Get started</Button>
+        </div>
+        <div class="px-6 py-12 max-sm:border-t sm:pb-16 sm:pl-12">
+          <h2 class="text-3xl font-semibold tracking-tight">Pick {comparison.name} if</h2>
+          <ul class="mt-5 grid gap-3 text-muted-foreground">
+            {comparison.chooseOther.map((point) => (
+              <li class="flex gap-3">
+                <Check weight="bold" class="mt-1 size-4 shrink-0" aria-hidden="true" />
+                {point}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="mx-auto max-w-6xl px-6">
+      <section class="mt-20 grid gap-x-10 gap-y-6 md:grid-cols-[13.75rem_1fr]">
+        <h2 class="text-2xl font-semibold tracking-tight">Questions</h2>
+        <div class="divide-y">
+          {comparison.faqs.map((faq, index) => (
+            <details open={index === 0} class="group">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-4.5 text-lg font-medium group-first:pt-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                {faq.question}
+                <CaretDown
+                  weight="bold"
+                  class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p class="max-w-2xl pb-6 leading-7 text-pretty text-muted-foreground">{faq.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section class="mt-20 flex flex-wrap items-center justify-between gap-x-12 gap-y-5">
+        <h2 class="text-3xl font-semibold tracking-tight">Clowder next to others</h2>
+        <div class="flex flex-wrap gap-3">
+          {others.map((other) => (
+            <Button href={`/vs/${other.slug}`} variant="outline" size="lg">Clowder vs {other.name}</Button>
+          ))}
+          <Button href="/vs" variant="outline" size="lg">All four</Button>
+        </div>
+      </section>
+    </div>
+  </main>
+  <SiteFooter />
+</Layout>

@@ -5,7 +5,7 @@
     "compilerOptions": {
         "paths": {
             "@/*": ["./src/*"],
-            "$lib/dither": ["../web/src/lib/dither.ts"]
+            "$lib/*": ["../web/src/lib/*"]
         }
     }
 }

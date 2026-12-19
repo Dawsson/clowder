@@ -24,7 +24,8 @@
     const quickstart = `${docsRoute}/quickstart`;
 
     const links = [
-        { text: "Templates", url: `${docsRoute}/deploy/templates` },
+        { text: "Templates", url: "/templates" },
+        { text: "Compare", url: "/vs" },
         { text: "API", url: apiReferenceRoute },
         { text: "Pricing", url: "/pricing" },
         { text: "Changelog", url: `${github}/releases` },

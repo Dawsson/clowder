@@ -113,6 +113,35 @@ const patterns = new Map<string, Pattern>([
                     : 0,
         ],
     ],
+    // Beside Clowder's name on a comparison page, from the window's edge to where the words start.
+    [
+        "split",
+        [
+            80,
+            26,
+            (x, y) =>
+                (0.95 * spot((x - 35) / 13, (y - 11) / 8) + 0.45 * noise(x / 7, y / 6) - 0.06) *
+                clamp((50 - x + 5 * noise(3, y / 4)) / 7) *
+                clamp((y + 3 * noise(x / 5, 2) - 1) / 5) *
+                clamp((21 - y + 5 * noise(x / 4, 9)) / 6),
+        ],
+    ],
+    // Rising out of Clowder's column in the comparison table.
+    [
+        "plume",
+        [
+            48,
+            14,
+            (x, y) => {
+                const height = clamp((y - 1) / 13 + 0.9 * noise(x / 5, 3));
+
+                return (
+                    (0.62 * height ** 2 + 0.45 * noise(x / 6, y / 5) * clamp(height * 3 - 0.6)) *
+                    clamp((y + 3 * noise(x / 3, 6)) / 4)
+                );
+            },
+        ],
+    ],
     // A feature card's corner.
     [
         "corner",
