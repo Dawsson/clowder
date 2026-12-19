@@ -525,7 +525,13 @@
                     <EmptyTitle>No projects yet</EmptyTitle>
                     <EmptyDescription>
                         {settingUpCluster
-                            ? "Your cluster is being set up. Once it's ready, create your first project."
+                            ? settingUpCluster.setup?.status ===
+                              "failed"
+                                ? "Cluster setup failed. Review the logs and retry setup before creating your first project."
+                                : settingUpCluster.setup?.status ===
+                                    "pending"
+                                  ? "Your server is waiting for SSH key authorization. Finish setting it up before creating your first project."
+                                  : "Your cluster is being set up. Once it's ready, create your first project."
                             : !needsCluster
                               ? "Create your first project to get started."
                               : "Projects run on a cluster. Connect one first, then create your project."}
@@ -539,9 +545,12 @@
                                 ? `/deployments/${settingUpCluster.setup.deploymentId}`
                                 : `/clusters?dialog=provision&clusterId=${settingUpCluster.id}`}
                         >
-                            {settingUpCluster.setup?.deploymentId
-                                ? "View cluster setup"
-                                : "Continue cluster setup"}
+                            {settingUpCluster.setup?.status ===
+                            "failed"
+                                ? "View failed setup"
+                                : settingUpCluster.setup?.deploymentId
+                                  ? "View cluster setup"
+                                  : "Continue cluster setup"}
                             <ArrowRight
                                 class="size-4"
                                 aria-hidden="true"

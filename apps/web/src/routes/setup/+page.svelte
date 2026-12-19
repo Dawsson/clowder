@@ -423,6 +423,17 @@
                 >
                     Start setup
                 </Button>
+            {:else if provision?.deploymentId}
+                <Button
+                    href="/deployments/{provision.deploymentId}"
+                    size="sm"
+                >
+                    View setup deployment
+                </Button>
+            {:else if provision?.status === "ready"}
+                <Button href="/clusters/{provision.id}" size="sm">
+                    View cluster
+                </Button>
             {/if}
         </div>
     </AuthShell>
