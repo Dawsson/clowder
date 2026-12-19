@@ -174,12 +174,19 @@ class HeroPlayer extends HTMLElement {
                 cancelAnimationFrame(this.#frame);
                 this.#frame = 0;
             }
+
+            // Spinners and transitions run on their own clock, so they stop and go on with the story.
+            // Finished ones are left alone: playing those again would restart them.
+            for (const animation of root.getAnimations({ subtree: true }))
+                if (animation.playState === "running" && (paused || !visible)) animation.pause();
+                else if (animation.playState === "paused" && !paused && visible) animation.play();
         };
 
         for (const [index, tab] of tabs.entries())
             tab.onclick = () => {
                 seek(chapters[index]?.[1] ?? 0);
                 showProgress();
+                syncPlayback();
             };
 
         if (toggle)
