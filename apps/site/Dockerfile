@@ -1,4 +1,4 @@
-FROM node:24-trixie AS build
+FROM node:24-trixie-slim AS build
 
 RUN npm install --global pnpm@12.4.2
 
