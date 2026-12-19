@@ -26,6 +26,7 @@ import {
     bindNamespacesCommand,
     connectCommand,
     limitServiceAccount,
+    unbindNamespacesCommand,
 } from "../../apps/web/src/lib/kubernetes-connect";
 import { checkCluster } from "../../packages/kubernetes/src/check";
 import { loadBalancersWork } from "../../packages/kubernetes/src/databases";
@@ -2844,6 +2845,23 @@ spec:
             code: "BAD_REQUEST",
             message: expect.stringContaining(`can't deploy into ${nsOther}`),
         });
+
+        // One of the same name that someone else made is left alone, by every command.
+        await kubectl(
+            "-n",
+            nsOther,
+            "create",
+            "rolebinding",
+            "clowder",
+            "--clusterrole=view",
+            "--user=someone",
+        );
+        expect((await k3s.exec(["sh", "-c", bindNamespacesCommand([nsOther])])).exitCode).not.toBe(
+            0,
+        );
+        await shell(unbindNamespacesCommand([nsOther]));
+        await runConnectCommand([nsProd, nsStaging]);
+        await kubectl("-n", nsOther, "delete", "rolebinding", "clowder");
 
         await shell(bindNamespacesCommand([nsOther]));
         await setNamespaces([nsProd, nsStaging, nsOther]);

@@ -11,19 +11,22 @@ export function parseNamespaces(text: string) {
 // Marks the RoleBindings that limit Clowder, so `connectCommand` finds those of an earlier run.
 const LIMIT_LABEL = "clowder.run/limited";
 
-/** Gives Clowder its role in more namespaces. One command per line, so it runs in any shell. */
+/**
+ * Gives Clowder its role in more namespaces, one per line. Only a RoleBinding it created gets the
+ * label, never one of the same name that was there.
+ */
 export function bindNamespacesCommand(namespaces: string[]) {
     return namespaces
-        .flatMap((namespace) => [
-            `kubectl -n ${namespace} create rolebinding clowder --clusterrole=clowder --serviceaccount=clowder-system:clowder`,
-            `kubectl -n ${namespace} label rolebinding clowder ${LIMIT_LABEL}=true`,
-        ])
+        .map(
+            (namespace) =>
+                `kubectl -n ${namespace} create rolebinding clowder --clusterrole=clowder --serviceaccount=clowder-system:clowder && kubectl -n ${namespace} label rolebinding clowder ${LIMIT_LABEL}=true`,
+        )
         .join("\n");
 }
 
 export function unbindNamespacesCommand(namespaces: string[]) {
     return namespaces
-        .map((namespace) => `kubectl -n ${namespace} delete rolebinding clowder`)
+        .map((namespace) => `kubectl -n ${namespace} delete rolebinding -l ${LIMIT_LABEL}=true`)
         .join("\n");
 }
 
