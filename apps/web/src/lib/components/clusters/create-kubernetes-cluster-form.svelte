@@ -21,6 +21,7 @@
         parseNamespaces,
     } from "$lib/kubernetes-connect";
     import { createMutation } from "@tanstack/svelte-query";
+    import { watch } from "runed";
     import ConnectionField from "./connection-field.svelte";
     import CopyServiceAccountButton from "./copy-service-account-button.svelte";
     import NamespacesInput from "./namespaces-input.svelte";
@@ -60,7 +61,9 @@
     );
 
     const command = $derived(
-        namespaces.invalid.length > 0 ? yaml : connectCommand(yaml),
+        namespaces.invalid.length > 0
+            ? yaml
+            : connectCommand(yaml, namespaces.names),
     );
 
     // What the last paste filled in, said under the box it went into.
@@ -92,6 +95,18 @@
             ? `Filled in ${new Intl.ListFormat("en").format(filled)}.`
             : "Found no server=, ca= or token= line to fill in. Paste the command's whole output.";
     }
+
+    // The command also takes away namespaces no longer listed, so a token needs it run again.
+    watch(
+        () => namespacesText,
+        () => {
+            if (!token) return;
+            token = "";
+            pasted =
+                "The namespaces changed. Run the command again and paste its output.";
+        },
+        { lazy: true },
+    );
 
     const createMutationState = createMutation(() =>
         orpc.cluster.createKubernetesCluster.mutationOptions({
@@ -176,6 +191,9 @@
                 Its role covers what Clowder deploys into its project
                 namespaces, but can't delete them: remove a deleted
                 project's namespace with kubectl.
+            {:else}
+                It also takes away any other namespaces it gave
+                Clowder before.
             {/if}
         </FieldDescription>
         <div>

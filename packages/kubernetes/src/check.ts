@@ -50,6 +50,12 @@ const REQUIRED_ACCESS: Access[] = [
     ...MANAGED_KINDS.flatMap((kind) => DEPLOY_VERBS.map((verb) => ({ verb, ...kind }))),
 ];
 
+// The same in each namespace a token is limited to. Deploying reads the namespace instead of creating it.
+const LIMITED_ACCESS: Access[] = [
+    { verb: "get", group: "", resource: "namespaces" },
+    ...REQUIRED_ACCESS,
+];
+
 // What each optional feature needs on top of `REQUIRED_ACCESS`; a token without it only loses that feature.
 const OPTIONAL_ACCESS: Record<KubernetesCapability, Access[]> = {
     // The websocket upgrade is a `get`; Kubernetes 1.35+ also checks `create`.
@@ -219,7 +225,7 @@ export async function checkCluster(
             const names = await lacking(accesses.map((access) => ({ ...access, namespace })));
 
             // Without a RoleBinding all of them are missing, which needs no list.
-            if (accesses === REQUIRED_ACCESS && names.length === accesses.length)
+            if (accesses === LIMITED_ACCESS && names.length === accesses.length)
                 missing.push(`deploy into ${namespace}`);
             else missing.push(...names.map((name) => `${name} in ${namespace}`));
         }
@@ -246,14 +252,14 @@ export async function checkCluster(
     const [missing, exec, unlimited, volumes, gateways, ingress, observability] = await Promise.all(
         [
             namespaces
-                ? lackingIn(namespaces, REQUIRED_ACCESS)
+                ? lackingIn(namespaces, LIMITED_ACCESS)
                 : lacking([...CREATE_NAMESPACE_ACCESS, ...REQUIRED_ACCESS]),
             namespaces
                 ? lackingIn(namespaces, OPTIONAL_ACCESS.exec)
                 : lacking(OPTIONAL_ACCESS.exec),
             namespaces ? allowed({ verb: "get", group: "", resource: "secrets" }) : true,
             lacking(OPTIONAL_ACCESS.volumes),
-            // A RoleBinding also lets a token read the namespace it's in.
+            // `LIMITED_ACCESS` has reading the namespaces.
             namespaces
                 ? lacking(
                       OPTIONAL_ACCESS.gateways.filter(({ resource }) => resource !== "namespaces"),

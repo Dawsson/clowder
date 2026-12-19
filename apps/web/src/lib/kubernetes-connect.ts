@@ -8,13 +8,16 @@ export function parseNamespaces(text: string) {
     return { names, invalid: names.filter((name) => !NAMESPACE.test(name)) };
 }
 
+// Marks the RoleBindings that limit Clowder, so `connectCommand` finds those of an earlier run.
+const LIMIT_LABEL = "clowder.run/limited";
+
 /** Gives Clowder its role in more namespaces. One command per line, so it runs in any shell. */
 export function bindNamespacesCommand(namespaces: string[]) {
     return namespaces
-        .map(
-            (namespace) =>
-                `kubectl -n ${namespace} create rolebinding clowder --clusterrole=clowder --serviceaccount=clowder-system:clowder`,
-        )
+        .flatMap((namespace) => [
+            `kubectl -n ${namespace} create rolebinding clowder --clusterrole=clowder --serviceaccount=clowder-system:clowder`,
+            `kubectl -n ${namespace} label rolebinding clowder ${LIMIT_LABEL}=true`,
+        ])
         .join("\n");
 }
 
@@ -34,7 +37,10 @@ export function limitServiceAccount(serviceAccount: string, namespaces: string[]
                 ? namespaces.map((namespace) =>
                       document
                           .replace("kind: ClusterRoleBinding", "kind: RoleBinding")
-                          .replace("    name: clowder\n", `$&    namespace: ${namespace}\n`),
+                          .replace(
+                              "    name: clowder\n",
+                              `$&    namespace: ${namespace}\n    labels:\n        ${LIMIT_LABEL}: "true"\n`,
+                          ),
                   )
                 : [document],
         )
@@ -47,12 +53,18 @@ export function limitServiceAccount(serviceAccount: string, namespaces: string[]
  * Values stay base64 and Clowder decodes them, so the command needs no `base64 -d`. Each step
  * runs only if the one before it worked, so a failed apply doesn't leave the wait spinning.
  * POSIX shells only (bash, zsh, sh): fish and PowerShell have no heredoc.
+ * With `namespaces`, it also takes away the others an earlier run gave, which applying leaves.
  */
-export function connectCommand(serviceAccount: string) {
+export function connectCommand(serviceAccount: string, namespaces: string[] = []) {
     return [
         "kubectl apply -f - <<'CLOWDER_YAML' &&",
         serviceAccount.trimEnd(),
         "CLOWDER_YAML",
+        ...(namespaces.length
+            ? [
+                  `kubectl delete rolebinding -A -l ${LIMIT_LABEL}=true --field-selector=${namespaces.map((namespace) => `metadata.namespace!=${namespace}`).join(",")} &&`,
+              ]
+            : []),
         // The token controller fills the Secret a moment after it's created; past a minute, the
         // output just lacks the token, and the form says so.
         "n=0 && until kubectl -n clowder-system get secret clowder-token -o jsonpath='{.data.token}' | grep -q . || [ $((n += 1)) -gt 60 ]; do sleep 1; done &&",

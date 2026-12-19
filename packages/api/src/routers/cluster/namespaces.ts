@@ -19,6 +19,16 @@ export const namespacesInput = v.pipe(
     v.transform((names) => [...new Set(names)]),
 );
 
+const claims = v.pipe(v.string(), v.parseJson(), v.object({ sub: v.string() }));
+
+/** Whether the token is the ServiceAccount's in `clowder.yaml`, which the dashboard's commands bind. */
+export function isShippedAccount(token: string) {
+    const payload = Buffer.from(token.split(".")[1] ?? "", "base64url").toString();
+    const { success, output } = v.safeParse(claims, payload);
+
+    return success && output.sub === "system:serviceaccount:clowder-system:clowder";
+}
+
 /** `checkCluster`, refusing a token that can't deploy, or that `namespaces` doesn't limit. */
 export async function checkAccess(client: KubernetesClient, namespaces: string[] | null) {
     const check = await checkCluster(client, AbortSignal.timeout(15_000), namespaces).catch(

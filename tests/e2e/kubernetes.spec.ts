@@ -175,7 +175,13 @@ test("a Kubernetes cluster limited to some namespaces offers only those", async 
     const connect = dialog(page);
     await connect.getByLabel("Namespaces").fill("kube-system");
     await expect(connect.getByText("Not a usable namespace: kube-system")).toBeVisible();
+
+    // A token from a command for other namespaces may reach more than those listed now.
+    const tokenField = connect.getByRole("textbox", { name: "Token", exact: true });
+    await tokenField.fill(token);
     await connect.getByLabel("Namespaces").fill(`${prod}, ${staging}`);
+    await expect(tokenField).toHaveValue("");
+    await expect(connect.getByText("The namespaces changed.")).toBeVisible();
 
     const output = await run("Run this where kubectl reaches the cluster");
 

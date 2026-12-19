@@ -140,13 +140,14 @@
             {#if missingReads.length > 0}
                 <div class="mt-3 w-full space-y-3">
                     <p class="text-sm text-muted-foreground">
-                        Volumes and domains need to list the cluster's
-                        StorageClasses, Gateways and IngressClasses,
-                        which are outside its namespaces. This allows
-                        only that; reload this page after running it.
+                        Volumes and domains need to read
+                        StorageClasses and IngressClasses, which
+                        belong to no namespace, and Gateways in every
+                        namespace. This allows only that; reload this
+                        page after running it.
                     </p>
                     <ConnectionField
-                        label="Allow listing them"
+                        label="Allow reading them"
                         value={`kubectl apply -f - <<'CLOWDER_YAML'\n${clusterReads}CLOWDER_YAML`}
                     />
                 </div>

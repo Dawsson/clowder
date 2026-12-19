@@ -1,5 +1,6 @@
-# For a Clowder limited to some namespaces: lets it list the cluster's storage and ingress options,
-# which belong to no namespace, for volumes and domains. It can't change them or read anything else.
+# For a Clowder limited to some namespaces: lets it read StorageClasses and IngressClasses, which
+# belong to no namespace, and Gateways in every namespace, for volumes and domains. It can't change
+# them or read anything else.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:

@@ -22,7 +22,11 @@ import { DeploymentError, type DeploymentAttempt } from "@clowder/db/deployments
 import type { StartedK3sContainer } from "@testcontainers/k3s";
 import YAML from "yaml";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
-import { limitServiceAccount } from "../../apps/web/src/lib/kubernetes-connect";
+import {
+    bindNamespacesCommand,
+    connectCommand,
+    limitServiceAccount,
+} from "../../apps/web/src/lib/kubernetes-connect";
 import { checkCluster } from "../../packages/kubernetes/src/check";
 import { loadBalancersWork } from "../../packages/kubernetes/src/databases";
 import {
@@ -2704,38 +2708,65 @@ spec:
 
         await kubectl("create", "namespace", nsProd);
         await kubectl("create", "namespace", nsStaging);
-        await kubectl("-n", "clowder-system", "create", "serviceaccount", "scoped-api");
+        await kubectl("create", "namespace", nsOther);
 
-        for (const ns of [nsProd, nsStaging])
-            await kubectl(
-                "-n",
-                ns,
-                "create",
-                "rolebinding",
-                "clowder-scoped-api",
-                "--clusterrole=clowder",
-                "--serviceaccount=clowder-system:scoped-api",
-            );
+        const shell = async (command: string) => {
+            const { exitCode, output } = await k3s.exec(["sh", "-c", command]);
 
-        const token = await kubectl("-n", "clowder-system", "create", "token", "scoped-api");
-
-        const baseInput = {
-            name: "scoped-k3s",
-            server: credentials.server,
-            token,
-            certificate: credentials.certificate ?? undefined,
+            expect(exitCode, output).toBe(0);
         };
 
-        await expect(
-            call(clusterRouter.createKubernetesCluster, baseInput, { context }),
-        ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-
-        // With the bound namespaces, connecting succeeds.
-        const cluster = await call(
-            clusterRouter.createKubernetesCluster,
-            { ...baseInput, namespaces: [nsProd, nsStaging] },
-            { context },
+        const yaml = await readFile(
+            resolve(import.meta.dirname, "../../packages/kubernetes/src/service-account.yaml"),
+            "utf8",
         );
+
+        const runConnectCommand = (namespaces: string[]) =>
+            shell(connectCommand(limitServiceAccount(yaml, namespaces), namespaces));
+
+        const connect = (token = credentials.token) =>
+            call(
+                clusterRouter.createKubernetesCluster,
+                {
+                    name: "scoped-k3s",
+                    server: credentials.server,
+                    token,
+                    certificate: credentials.certificate ?? undefined,
+                    namespaces: [nsProd, nsStaging],
+                },
+                { context },
+            );
+
+        // The first run's list had one more, which the second takes away.
+        await runConnectCommand([nsProd, nsStaging, nsOther]);
+        await runConnectCommand([nsProd, nsStaging]);
+        expect(
+            await kubectl(
+                "get",
+                "rolebinding",
+                "-A",
+                "-l",
+                "clowder.run/limited=true",
+                "-o",
+                "name",
+            ),
+        ).toBe(
+            "rolebinding.rbac.authorization.k8s.io/clowder\nrolebinding.rbac.authorization.k8s.io/clowder",
+        );
+
+        // Still bound cluster-wide, from how the other tests connect.
+        await expect(connect()).rejects.toMatchObject({
+            message: expect.stringContaining("kubectl delete clusterrolebinding clowder"),
+        });
+        await kubectl("delete", "clusterrolebinding", "clowder");
+
+        await kubectl("-n", "clowder-system", "create", "serviceaccount", "not-shipped");
+        await expect(
+            connect(await kubectl("-n", "clowder-system", "create", "token", "not-shipped")),
+        ).rejects.toMatchObject({ message: expect.stringContaining("Use the token") });
+
+        // The API server sees the binding go a moment later.
+        const cluster = await vi.waitFor(() => connect(), { timeout: 10_000, interval: 500 });
 
         expect(cluster.namespaces).toEqual([nsProd, nsStaging]);
         expect(cluster.capabilities.exec).toBe(true);
@@ -2814,32 +2845,28 @@ spec:
             message: expect.stringContaining(`can't deploy into ${nsOther}`),
         });
 
-        await kubectl("create", "namespace", nsOther);
-        await kubectl(
-            "-n",
-            nsOther,
-            "create",
-            "rolebinding",
-            "clowder-scoped-api",
-            "--clusterrole=clowder",
-            "--serviceaccount=clowder-system:scoped-api",
-        );
-
+        await shell(bindNamespacesCommand([nsOther]));
         await setNamespaces([nsProd, nsStaging, nsOther]);
 
         expect(
             await call(clusterRouter.listNamespaces, { clusterId: cluster.id }, { context }),
         ).toContainEqual({ name: nsOther, usedBy: null });
 
-        // A token that reaches the whole cluster isn't limited, whatever the namespaces say.
+        // The edit's RoleBinding is found like the first ones.
+        await runConnectCommand([nsProd, nsStaging]);
         await expect(
-            call(
-                clusterRouter.createKubernetesCluster,
-                { ...baseInput, token: credentials.token, namespaces: [nsProd] },
-                { context },
+            vi.waitFor(
+                async () => {
+                    const { missing } = await checkCluster(
+                        kubernetesClient(credentials),
+                        undefined,
+                        [nsProd, nsOther],
+                    );
+
+                    expect(missing).toEqual([`deploy into ${nsOther}`]);
+                },
+                { timeout: 10_000, interval: 500 },
             ),
-        ).rejects.toMatchObject({
-            message: expect.stringContaining("kubectl delete clusterrolebinding clowder"),
-        });
-    });
+        ).resolves.toBeUndefined();
+    }, 60_000);
 });

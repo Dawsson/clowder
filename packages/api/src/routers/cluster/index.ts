@@ -32,7 +32,7 @@ import { caddyRouter } from "./caddy";
 import { deploymentsRouter } from "./deployments";
 import { domainRouter } from "./domain";
 import { gatewaysRouter } from "./gateways";
-import { checkAccess, namespacesInput, namespacesRouter } from "./namespaces";
+import { checkAccess, isShippedAccount, namespacesInput, namespacesRouter } from "./namespaces";
 import { initializationRouter, monitoringRouter } from "./initialization";
 import { machinesRouter } from "./machines";
 import { metricsRouter } from "./metrics";
@@ -399,6 +399,12 @@ export const clusterRouter = {
                 token: input.token,
                 certificate: input.certificate || null,
             };
+
+            if (namespaces && !isShippedAccount(input.token))
+                throw new ORPCError("BAD_REQUEST", {
+                    message:
+                        "Use the token the command prints: the commands that change the namespaces later are for its ServiceAccount.",
+                });
 
             const check = await checkAccess(kubernetesClient(credentials), namespaces);
 
