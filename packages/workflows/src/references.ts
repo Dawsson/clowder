@@ -1,7 +1,7 @@
 import type { Database } from "@clowder/db";
 import { s3Buckets, s3Connections, type S3BucketStatus } from "@clowder/db/schema/index";
 import { s3BucketTarget, type S3ConnectionRecord } from "@clowder/s3";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { parseEnv } from "node:util";
 import {
     ComposeVariableError,
@@ -106,7 +106,9 @@ export function referenceEnv(
  * With `ids`, also every resource those reference in turn, since a chained reference
  * resolves through each of them.
  */
-export async function referenceTargets(db: Database, clusterId: string, ids?: string[]) {
+type QueryDb = Pick<Database, "select" | "execute">;
+
+export async function referenceTargets(db: QueryDb, clusterId: string, ids?: string[]) {
     if (!ids) return queryTargets(db, clusterId);
 
     const found = new Map<string, ReferenceTarget>();
@@ -134,9 +136,16 @@ export async function referenceTargets(db: Database, clusterId: string, ids?: st
     return [...found.values()];
 }
 
-async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
-    const { rows } = await db.$client.query<ReferenceTarget & { preview: boolean }>(
-        `SELECT r.id, r.name, r.slug, r.project_id AS "projectId",
+async function queryTargets(db: QueryDb, clusterId: string, ids?: string[]) {
+    const idFilter = ids
+        ? sql`AND r.id = ANY(ARRAY[${sql.join(
+              ids.map((id) => sql`${id}::uuid`),
+              sql`, `,
+          )}])`
+        : sql``;
+
+    const { rows } = await db.execute<ReferenceTarget & { preview: boolean }>(
+        sql`SELECT r.id, r.name, r.slug, r.project_id AS "projectId",
                 r.environment_id AS "environmentId", e.namespace, p.name AS "projectName", r.type, r.settings,
                 coalesce(r.spec, r.draft_spec, '') AS spec,
                 coalesce(r.draft_spec, r.spec, '') AS "draftSpec",
@@ -144,14 +153,13 @@ async function queryTargets(db: Database, clusterId: string, ids?: string[]) {
          FROM resources r
          JOIN projects p ON p.id = r.project_id
          JOIN environments e ON e.id = r.environment_id
-         WHERE p.cluster_id = $1
+         WHERE p.cluster_id = ${clusterId}::uuid
            AND p.is_internal IS NOT TRUE
            AND r.type IN ('compose', 'database', 'manifests', 'bucket')
            -- A bucket without its S3 row has no settings to expose; never fall back to its env.
            AND (r.type <> 'bucket' OR EXISTS (SELECT 1 FROM s3_buckets b WHERE b.resource_id = r.id))
-           AND ($2::uuid[] IS NULL OR r.id = ANY($2::uuid[]))
+           ${idFilter}
          ORDER BY p.name, r.created_at`,
-        [clusterId, ids ?? null],
     );
 
     // What a preview runs, so its public domains aren't the ones it was forked with.
@@ -472,7 +480,7 @@ export function resolveReferences(
 
 /** Deploy-time check: broken `.env` references or references in Compose throw ComposeVariableError. */
 export async function checkVariableReferences(
-    db: Database,
+    db: QueryDb,
     clusterId: string,
     resourceId: string,
     compose: string,
@@ -492,7 +500,7 @@ export async function checkVariableReferences(
  * A broken one throws ComposeVariableError.
  */
 export async function resolveManifestReferences(
-    db: Database,
+    db: QueryDb,
     clusterId: string,
     resourceId: string,
     spec: string,
@@ -510,7 +518,7 @@ export async function resolveManifestReferences(
  * outside a container env value throws ManifestError.
  */
 export async function checkManifestReferences(
-    db: Database,
+    db: QueryDb,
     clusterId: string,
     resourceId: string,
     spec: string,

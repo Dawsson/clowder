@@ -3905,6 +3905,127 @@ describe("Git connections/resources (PostgreSQL)", () => {
             await watchGitSources(db, new AbortController().signal, connectionId);
             expect(head).toHaveBeenCalledTimes(1);
         });
+
+        it("serializes overlapping watches across two monorepo commits with cross-resource references", async () => {
+            const { gitSource, settings: originalSettings } = await storedResource();
+            const providerId = randomUUID();
+            const rev1 = "1".repeat(40);
+            const rev2 = "2".repeat(40);
+
+            await db.insert(resources).values({
+                id: providerId,
+                projectId,
+                environmentId: projectId,
+                name: "Backend",
+                slug: `backend-${providerId.slice(0, 8)}`,
+                type: "compose",
+                draftSpec: "services:\n  worker:\n    image: nginx:1.27\n",
+                gitConnectionId: connectionId,
+                gitSource: {
+                    ...gitSource!,
+                    path: "backend/compose.yaml",
+                    watchPath: "backend",
+                    blob: "a".repeat(40),
+                    tree: "b".repeat(40),
+                    autoDeploy: true,
+                },
+            });
+
+            await db
+                .update(resources)
+                .set({
+                    settings: {
+                        env: `PEER={{ ${providerId}.API_SERVICE_NAME }}\n`,
+                    },
+                })
+                .where(eq(resources.id, resourceId));
+
+            let firstStartedResolve!: () => void;
+
+            const firstStarted = new Promise<void>((resolve) => {
+                firstStartedResolve = resolve;
+            });
+
+            // Overlap a webhook reading rev2 (adds Backend's `api` service + updates Frontend)
+            // with an older poll reading rev1 (no `api` service yet).
+            head.mockImplementationOnce(async () => {
+                firstStartedResolve();
+                await new Promise((resolve) => setTimeout(resolve, 20));
+
+                return rev2;
+            }).mockImplementationOnce(async () => rev1);
+
+            let readBatch = 0;
+
+            read.mockImplementation(async (_repo, path) => {
+                const isBackend = path === "backend/compose.yaml";
+                const isFirstWatch = readBatch < 2;
+                readBatch++;
+
+                if (isFirstWatch) {
+                    return {
+                        revision: rev2,
+                        message: "Add api service and wire frontend",
+                        path: path ?? "compose.yaml",
+                        content: isBackend
+                            ? "services:\n  api:\n    image: nginx:1.28\n"
+                            : "services:\n  web:\n    image: nginx:1.28\n",
+                        blob: isBackend ? "c".repeat(40) : "d".repeat(40),
+                        tree: isBackend ? "e".repeat(40) : "f".repeat(40),
+                    };
+                }
+
+                return {
+                    revision: rev1,
+                    message: "Older commit without api service",
+                    path: path ?? "compose.yaml",
+                    content: isBackend
+                        ? "services:\n  worker:\n    image: nginx:1.27\n"
+                        : "services:\n  web:\n    image: nginx:1.27\n",
+                    blob: isBackend ? "7".repeat(40) : "8".repeat(40),
+                    tree: isBackend ? "9".repeat(40) : "0".repeat(40),
+                };
+            });
+
+            try {
+                const first = watchGitSources(db, new AbortController().signal, connectionId);
+                await firstStarted;
+                const second = watchGitSources(db, new AbortController().signal);
+
+                await Promise.all([first, second]);
+
+                // Whether rev1 or rev2 enters the transaction first, once rev2 runs after it
+                // (or right away), both resources deploy cleanly at rev2 without rev1 clobbering
+                // rev2's staged drafts.
+                const frontendAfter = await storedResource();
+
+                const [backendAfter] = await db
+                    .select()
+                    .from(resources)
+                    .where(eq(resources.id, providerId));
+
+                expect(frontendAfter.gitSource?.revision).toBe(rev2);
+                expect(backendAfter?.gitSource?.revision).toBe(rev2);
+                expect(backendAfter?.draftSpec).toContain("api:");
+
+                const frontendDeploys = await resourceDeployments();
+
+                const backendDeploys = await db
+                    .select()
+                    .from(deployments)
+                    .where(eq(deployments.resourceId, providerId));
+
+                expect(frontendDeploys.some((row) => row.spec?.includes("nginx:1.28"))).toBe(true);
+                expect(backendDeploys.some((row) => row.spec?.includes("api:"))).toBe(true);
+            } finally {
+                await db.delete(deployments).where(eq(deployments.resourceId, providerId));
+                await db.delete(resources).where(eq(resources.id, providerId));
+                await db
+                    .update(resources)
+                    .set({ settings: originalSettings })
+                    .where(eq(resources.id, resourceId));
+            }
+        });
     });
 
     describe("push webhook", () => {
