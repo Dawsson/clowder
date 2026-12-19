@@ -11,6 +11,7 @@ import {
 import { scrapeIntervals } from "@clowder/uncloud/scrape-interval";
 import { sidecarTransport, sql } from "@clowder/uncloud/greptime";
 import { decryptMonitoringPassword } from "@clowder/uncloud/secrets";
+import { queueClusterInitialization } from "@clowder/workflows/runtime";
 import { and, eq, inArray, sql as drizzleSql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import * as v from "valibot";
@@ -121,7 +122,7 @@ export const initializationRouter = {
             // if the worker or its queue connection is temporarily unavailable.
             const requestedAt = new Date();
 
-            return db.transaction(async (tx) => {
+            const result = await db.transaction(async (tx) => {
                 const [cluster] = await tx
                     .update(clusters)
                     .set({
@@ -160,6 +161,10 @@ export const initializationRouter = {
                     deploymentId: deployment.id,
                 };
             });
+
+            await queueClusterInitialization(result.id, requestedAt).catch(() => {});
+
+            return result;
         }),
     retryInitialization: organizationProcedure
         .meta(audit("cluster.retry_initialization", "cluster"))
@@ -211,7 +216,7 @@ export const initializationRouter = {
 
             const requestedAt = new Date();
 
-            return db.transaction(async (tx) => {
+            const result = await db.transaction(async (tx) => {
                 const update: PgUpdateSetSource<typeof clusters> = {
                     initializationRequestedAt: requestedAt,
                     initializationStatus: "queued",
@@ -276,6 +281,10 @@ export const initializationRouter = {
                     deploymentId: deployment.id,
                 };
             });
+
+            await queueClusterInitialization(result.id, requestedAt).catch(() => {});
+
+            return result;
         }),
     updateRetention: organizationProcedure
         .meta(audit("cluster.update_retention", "cluster", ["retentionDays"]))

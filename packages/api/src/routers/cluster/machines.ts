@@ -5,6 +5,7 @@ import { clusters, deployments } from "@clowder/db/schema/index";
 import { UcApiError, unwrap } from "@clowder/uncloud";
 import { addMachineLock } from "@clowder/uncloud/add-machine";
 import { sshKeyPair } from "@clowder/uncloud/ssh-key";
+import { queueAddMachine } from "@clowder/workflows/runtime";
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import * as v from "valibot";
@@ -188,8 +189,8 @@ export const machinesRouter = {
     addMachine: organizationProcedure
         .meta(audit("machine.add", "cluster"))
         .input(clusterInput)
-        .handler(async ({ context: { db, organizationId }, input }) =>
-            db.transaction(async (tx) => {
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            const result = await db.transaction(async (tx) => {
                 const cluster = await lockCluster(tx, organizationId, input.clusterId);
 
                 if (!cluster.pendingMachine)
@@ -210,8 +211,12 @@ export const machinesRouter = {
                 });
 
                 return { deploymentId };
-            }),
-        ),
+            });
+
+            await queueAddMachine(result.deploymentId).catch(() => {});
+
+            return result;
+        }),
 
     // Forgets the pending server and deletes its key. A server that already joined stays in the cluster.
     discardPendingMachine: organizationProcedure

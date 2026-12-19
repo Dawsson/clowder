@@ -2,6 +2,7 @@ import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import {
     clusters,
+    deployments,
     gitConnections,
     projects,
     resources,
@@ -9,7 +10,7 @@ import {
     type ResourceGitSource,
 } from "@clowder/db/schema/index";
 import { queueResourceDeployment } from "@clowder/workflows/runtime";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { type GitFileSnapshot, readGitHead, readGitSources } from "./index";
 import { syncPreviews } from "./previews";
@@ -106,6 +107,60 @@ async function syncGroup(db: Database, group: Watched[], trigger: "webhook" | "p
             watchPath: resource.gitSource!.watchPath,
         })),
     );
+
+    // Pass 1: when multiple resources in the same monorepo commit changed, stage updated specs
+    // for idle non-app resources first so cross-resource {{ id.KEY }} references resolve
+    // regardless of iteration order.
+    if (behind.length > 1) {
+        for (const [index, item] of behind.entries()) {
+            const file = files[index]!;
+
+            if (file instanceof Error) continue;
+
+            const source = item.resource.gitSource!;
+            const changed = file.blob !== source.blob || file.tree !== source.tree;
+
+            if (!changed || source.app) continue;
+
+            try {
+                await db.transaction(async (tx) => {
+                    const [locked] = await tx
+                        .select()
+                        .from(resources)
+                        .where(eq(resources.id, item.resource.id))
+                        .for("update");
+
+                    if (
+                        !locked?.gitSource?.autoDeploy ||
+                        locked.pendingDelete ||
+                        locked.gitConnectionId !== item.resource.gitConnectionId ||
+                        !sameSource(locked.gitSource, source)
+                    )
+                        return;
+
+                    const [active] = await tx
+                        .select({ id: deployments.id })
+                        .from(deployments)
+                        .where(
+                            and(
+                                eq(deployments.resourceId, item.resource.id),
+                                inArray(deployments.status, ["queued", "running"]),
+                            ),
+                        )
+                        .limit(1);
+
+                    if (active) return;
+
+                    await tx
+                        .update(resources)
+                        .set({ draftSpec: file.content, draftConfigFiles: null })
+                        .where(eq(resources.id, item.resource.id));
+                });
+            } catch (error) {
+                console.error(`Staging Git draft for resource ${item.resource.id} failed:`, error);
+            }
+        }
+    }
 
     for (const [index, item] of behind.entries()) {
         const file = files[index]!;

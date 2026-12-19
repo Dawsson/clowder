@@ -16,6 +16,7 @@ import {
     sandboxServiceName,
     type SandboxDeploymentName,
 } from "@clowder/db/sandboxes";
+import { enqueueSandboxJob } from "@clowder/workflows/runtime";
 import { deleteEmptyGroups } from "@clowder/db/groups";
 import { resourceSlug } from "@clowder/db/slug";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
@@ -247,6 +248,8 @@ async function request(
 
     if (!deploymentId)
         throw new ORPCError("CONFLICT", { message: `This sandbox is ${sandbox.status}.` });
+
+    await enqueueSandboxJob(deploymentId, name).catch(() => {});
 
     return { deploymentId };
 }
@@ -489,6 +492,8 @@ export const sandboxesRouter = {
                             "ProvisionSandbox",
                         );
                     });
+
+                    await enqueueSandboxJob(deploymentId, "ProvisionSandbox").catch(() => {});
 
                     return { id: resourceId, sshPort, deploymentId };
                 } catch (error) {
