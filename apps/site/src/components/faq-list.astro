@@ -1,0 +1,25 @@
+---
+import CaretDown from 'phosphor-svelte/lib/CaretDownIcon';
+
+interface Props {
+  faqs: readonly { question: string; answer: string }[];
+}
+
+const { faqs } = Astro.props;
+---
+
+<div class="divide-y">
+  {faqs.map((faq, index) => (
+    <details open={index === 0} class="group">
+      <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-sm py-4.5 text-lg font-medium group-first:pt-0.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+        {faq.question}
+        <CaretDown
+          weight="bold"
+          class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <p class="max-w-2xl pb-6 leading-7 text-pretty text-muted-foreground">{faq.answer}</p>
+    </details>
+  ))}
+</div>

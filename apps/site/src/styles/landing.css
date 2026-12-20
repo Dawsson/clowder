@@ -9,6 +9,7 @@
 @source "../pages/**/*.astro";
 @source "../components/*.svelte";
 @source "../components/site-footer.astro";
+@source "../components/faq-list.astro";
 @source "../components/features";
 @source "../components/cluster-map";
 @source "../components/templates";
@@ -57,6 +58,21 @@ dither-field[pattern="free"] {
     width: min(100%, 21rem);
     aspect-ratio: 42 / 30;
     mask-size: 100% 100%;
+}
+
+/* The landing page's question mark, in the page's flow. */
+dither-field[pattern="question"] {
+    --square: 10px;
+    position: static;
+    display: block;
+    width: calc(24 * var(--square));
+    aspect-ratio: 24 / 39;
+    mask-size: 100% 100%;
+}
+@media (width < 48rem) {
+    dither-field[pattern="question"] {
+        --square: 5px;
+    }
 }
 
 /* Clowder's half of a comparison page, measured from the middle. */
