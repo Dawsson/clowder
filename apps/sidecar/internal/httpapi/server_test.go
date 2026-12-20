@@ -1493,7 +1493,7 @@ func TestExecContainerTimeoutSeconds(t *testing.T) {
 	require.True(t, ok)
 	remaining := deadline.Sub(before)
 	assert.Greater(t, remaining, 100*time.Second)
-	assert.LessOrEqual(t, remaining, 125*time.Second)
+	assert.LessOrEqual(t, remaining, 126*time.Second)
 
 	response := doRequest(t, server, http.MethodPost, "/api/v1/services/sandbox-a/containers/ctr-1/exec", ExecContainerRequest{
 		Command:        []string{"echo", "hi"},

@@ -133,8 +133,9 @@ function generateSandboxSlug() {
     return `sb-${randomBytes(6).toString("hex")}`;
 }
 
-// Wraps `command` with optional `cwd`, `env`, and an in-container `timeout` (when available)
-// using positional arguments so there is no shell injection and processes cannot outlive their deadline.
+// Wraps `command` with optional `cwd`, `env`, and an in-container deadline using positional
+// arguments so there is no shell injection and processes are terminated (SIGTERM then SIGKILL)
+// even in minimal images without coreutils `timeout`.
 function buildExecCommand(
     command: string[],
     cwd: string | undefined,
@@ -152,7 +153,13 @@ function buildExecCommand(
     return [
         "sh",
         "-c",
-        't="$1"; shift; if command -v timeout >/dev/null 2>&1; then exec timeout -k 5 "$t" "$@"; else exec "$@"; fi',
+        [
+            't="$1"; shift;',
+            'if command -v timeout >/dev/null 2>&1; then exec timeout -k 2 "$t" "$@"; fi;',
+            '"$@" & pid=$!;',
+            '(sleep "$t" && kill -TERM "$pid" 2>/dev/null && sleep 2 && kill -KILL "$pid" 2>/dev/null) & w=$!;',
+            'wait "$pid"; rc=$?; kill "$w" 2>/dev/null; exit "$rc"',
+        ].join(" "),
         "sh",
         String(timeoutSeconds),
         ...withCwd,

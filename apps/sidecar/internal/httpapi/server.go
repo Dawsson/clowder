@@ -1326,7 +1326,9 @@ func (s *Server) execContainerContext(ctx context.Context, timeoutSeconds int) (
 	if timeoutSeconds <= 0 {
 		return s.execContext(ctx)
 	}
-	timeout := min(time.Duration(timeoutSeconds)*time.Second, s.execTimeout)
+	// Allow a short grace window past timeoutSeconds so an in-container timeout wrapper can
+	// finish SIGTERM/SIGKILL and return exit status 124 before the sidecar aborts the exec stream.
+	timeout := min(time.Duration(timeoutSeconds+5)*time.Second, s.execTimeout)
 	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
 }
 

@@ -828,7 +828,7 @@ describe("public API v1 (PostgreSQL)", () => {
             const execCallBody = calls.find((entry) => entry.url.endsWith("/exec"))?.body ?? "";
 
             expect(execCallBody).toContain('"timeoutSeconds":15');
-            expect(execCallBody).toContain('timeout -k 5 \\"$t\\"');
+            expect(execCallBody).toContain('timeout -k 2 \\"$t\\"');
             expect(execCallBody).toContain('"cd \\"$1\\" && shift && exec \\"$@\\""');
 
             const stopped = await request(owner, "POST", `/sandboxes/${sandboxId}/stop`);
