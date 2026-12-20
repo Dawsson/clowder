@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anonymousContext, clientHeaders, ids, newAccount, sql, user } from "./fixtures";
+import { anonymousContext, clientHeaders, ids, member, newAccount, sql, user } from "./fixtures";
 
 test("the overview shows trouble and whether the worker runs", async ({ page }) => {
     await sql(
@@ -60,6 +60,9 @@ test("an admin sets a password, bans and deletes a user", async ({ page, browser
     await page.getByLabel("New password").fill("another-password-123");
     await page.getByRole("button", { name: "Set password" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // The session from signing up is gone too.
+    const session = await context.request.get("/api/auth/get-session");
+    expect(await session.json()).toBeNull();
     expect(await signIn(account.password)).toBe(401);
     expect(await signIn("another-password-123")).toBe(200);
 
@@ -79,4 +82,22 @@ test("an admin sets a password, bans and deletes a user", async ({ page, browser
     await page.goto("/admin/audit");
     await expect(page.getByText(`Deleted user ${account.email}`)).toBeVisible();
     await context.close();
+});
+
+test("another site can't delete a user with an admin's session", async ({ page }) => {
+    const [target] = await sql<{ id: string }>('SELECT id FROM "user" WHERE email = $1', [
+        member.email,
+    ]);
+
+    const response = await page.request.post("/api/auth/admin/remove-user", {
+        data: { userId: target!.id },
+        headers: { origin: "https://evil.example" },
+    });
+
+    expect(response.status()).toBe(403);
+
+    // Memberships go before the account does, so the refusal must come before that too.
+    const memberships = await sql("SELECT id FROM member WHERE user_id = $1", [target!.id]);
+
+    expect(memberships).toHaveLength(1);
 });

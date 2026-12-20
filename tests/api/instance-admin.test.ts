@@ -275,6 +275,8 @@ describe("instance admin (PostgreSQL)", () => {
         expect(stranded.status).toBe(400);
         expect(await stranded.text()).toContain("only owner of team");
 
+        expect(await lastEntry()).toMatchObject({ action: "user.delete", outcome: "failure" });
+
         const solo = await createOrganization(other, "solo");
         await db.insert(clusters).values({ id: randomUUID(), name: "prod", organizationId: solo });
 
@@ -284,6 +286,22 @@ describe("instance admin (PostgreSQL)", () => {
         expect(await exists(person)).toBe(true);
         expect(await exists(other)).toBe(true);
         expect(await organizationExists(solo)).toBe(true);
+    });
+
+    it("keeps an owner when both are deleted at once", async () => {
+        for (let round = 0; round < 5; round++) {
+            const owners = [await signUp(`left-${round}`), await signUp(`right-${round}`)];
+            const shared = await createOrganization(owners[0]!, "pair");
+            await join(owners[1]!, shared, "owner");
+            await join(boss, shared, "member");
+
+            const responses = await Promise.all(
+                owners.map(({ id }) => post("/admin/remove-user", { userId: id }, boss.headers)),
+            );
+
+            expect(responses.map(({ status }) => status).sort()).toEqual([200, 400]);
+            expect((await Promise.all(owners.map(exists))).filter(Boolean)).toHaveLength(1);
+        }
     });
 
     it("lists users and organizations with their counts, taking wildcards literally", async () => {

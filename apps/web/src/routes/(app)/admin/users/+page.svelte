@@ -107,9 +107,14 @@
         Math.max(1, Math.ceil(total / listPageSize)),
     );
 
-    // Deleting the last user of the last page would leave an empty one.
+    // Deleting the last user of the last page would leave an empty one. Kept rows don't count:
+    // they are another search's.
     $effect(() => {
-        if (usersQuery.data && list.page.current > totalPages)
+        if (
+            usersQuery.isSuccess &&
+            !usersQuery.isPlaceholderData &&
+            list.page.current > totalPages
+        )
             void list.set({ page: totalPages });
     });
 

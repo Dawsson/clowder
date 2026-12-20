@@ -36,7 +36,10 @@ export async function getOrganizationMembership(
  * those rows away without stopping their jobs or revoking provider keys, so they must be
  * removed first through their own guarded flows.
  */
-export async function organizationHasInfrastructure(db: Database, organizationId: string) {
+export async function organizationHasInfrastructure(
+    db: Pick<Database, "select">,
+    organizationId: string,
+) {
     const [cluster] = await db
         .select({ id: clusters.id })
         .from(clusters)
@@ -52,56 +55,80 @@ export async function organizationHasInfrastructure(db: Database, organizationId
     return Boolean(cluster ?? connection);
 }
 
-/** The organizations that only this user owns, which deleting their account would leave ownerless. */
-export async function listSolelyOwnedOrganizations(db: Database, userId: string) {
-    const rows = await db
-        .select({
-            id: organization.id,
-            name: organization.name,
-            userId: member.userId,
-            role: member.role,
-        })
-        .from(member)
-        .innerJoin(organization, eq(organization.id, member.organizationId))
-        .where(
-            inArray(
-                organization.id,
-                db
-                    .select({ id: member.organizationId })
-                    .from(member)
-                    .where(eq(member.userId, userId)),
-            ),
-        );
+/**
+ * Takes a user whose account is about to be deleted out of every organization, and deletes those
+ * only they belonged to. Changes nothing and returns the organization in the way when that would
+ * leave other members without an owner, or strand clusters or S3 connections.
+ */
+export function leaveAllOrganizations(db: Database, userId: string) {
+    return db.transaction(async (tx) => {
+        // Locked, so two owners deleted at once can't each count on the other staying.
+        const rows = await tx
+            .select({
+                id: organization.id,
+                name: organization.name,
+                userId: member.userId,
+                role: member.role,
+            })
+            .from(member)
+            .innerJoin(organization, eq(organization.id, member.organizationId))
+            .where(
+                inArray(
+                    member.organizationId,
+                    tx
+                        .select({ id: member.organizationId })
+                        .from(member)
+                        .where(eq(member.userId, userId)),
+                ),
+            )
+            .orderBy(member.id)
+            .for("update", { of: member });
 
-    return [...Map.groupBy(rows, (row) => row.id).values()].flatMap((members) => {
-        const owners = members.filter((row) => isOwner(row.role));
-        const [owner] = owners;
+        const abandoned: string[] = [];
 
-        return owner?.userId === userId && owners.length === 1
-            ? [{ id: owner.id, name: owner.name, hasOtherMembers: members.length > 1 }]
-            : [];
+        for (const [id, members] of Map.groupBy(rows, (row) => row.id)) {
+            const { name } = members[0]!;
+            const others = members.filter((row) => row.userId !== userId);
+
+            if (others.some((row) => isOwner(row.role))) continue;
+
+            const owned = members.some((row) => row.userId === userId && isOwner(row.role));
+
+            if (!owned) continue;
+
+            if (others.length) return { name, reason: "members" as const };
+
+            if (await organizationHasInfrastructure(tx, id))
+                return { name, reason: "infrastructure" as const };
+
+            abandoned.push(id);
+        }
+
+        await tx.delete(member).where(eq(member.userId, userId));
+        // Checked again: a cluster or connection added since would be deleted along.
+        await tx
+            .delete(organization)
+            .where(
+                and(
+                    inArray(organization.id, abandoned),
+                    notExists(
+                        tx.select().from(member).where(eq(member.organizationId, organization.id)),
+                    ),
+                    notExists(
+                        tx
+                            .select()
+                            .from(clusters)
+                            .where(eq(clusters.organizationId, organization.id)),
+                    ),
+                    notExists(
+                        tx
+                            .select()
+                            .from(s3Connections)
+                            .where(eq(s3Connections.organizationId, organization.id)),
+                    ),
+                ),
+            );
+
+        return null;
     });
-}
-
-/** Deletes those of the organizations that nobody belongs to and that own no infrastructure. */
-export async function deleteEmptyOrganizations(db: Database, ids: string[]) {
-    await db
-        .delete(organization)
-        .where(
-            and(
-                inArray(organization.id, ids),
-                notExists(
-                    db.select().from(member).where(eq(member.organizationId, organization.id)),
-                ),
-                notExists(
-                    db.select().from(clusters).where(eq(clusters.organizationId, organization.id)),
-                ),
-                notExists(
-                    db
-                        .select()
-                        .from(s3Connections)
-                        .where(eq(s3Connections.organizationId, organization.id)),
-                ),
-            ),
-        );
 }

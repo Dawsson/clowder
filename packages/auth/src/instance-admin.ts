@@ -3,11 +3,7 @@ import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "b
 import type { Database } from "@clowder/db";
 import { auditText, finishAudit, startAudit } from "@clowder/db/audit";
 import type { AuditAction } from "@clowder/db/audit-actions";
-import {
-    deleteEmptyOrganizations,
-    listSolelyOwnedOrganizations,
-    organizationHasInfrastructure,
-} from "@clowder/db/organizations";
+import { leaveAllOrganizations } from "@clowder/db/organizations";
 import { session as sessions, user } from "@clowder/db/schema/auth";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -59,10 +55,7 @@ function isAdmin(roles: string | null | undefined) {
     return (roles ?? "").split(",").some((item) => item.trim() === "admin");
 }
 
-const hookContext = z.object({
-    adminAuditIds: z.array(z.number()),
-    emptyOrganizationIds: z.array(z.string()),
-});
+const hookContext = z.object({ adminAuditIds: z.array(z.number()) });
 
 /** The role a call sets, read from the field its endpoint reads. */
 function roleSetBy(path: keyof typeof actions, body: z.infer<typeof bodySchema>) {
@@ -98,25 +91,20 @@ async function findTarget(
 }
 
 /**
- * The organizations that go away with a user: theirs alone and empty. Refuses when deleting the
- * user would strand other members or running infrastructure.
+ * Runs before Better Auth deletes the account, because it can't share a transaction with it. If
+ * that then fails, the user is left without organizations and can be deleted again.
  */
-async function organizationsToDelete(database: Database, userId: string) {
-    const owned = await listSolelyOwnedOrganizations(database, userId);
+async function leaveOrganizations(database: Database, userId: string) {
+    const blocked = await leaveAllOrganizations(database, userId);
 
-    for (const { id, name, hasOtherMembers } of owned) {
-        if (hasOtherMembers)
-            throw new APIError("BAD_REQUEST", {
-                message: `They are the only owner of ${name}. Make another member an owner first.`,
-            });
+    if (!blocked) return;
 
-        if (await organizationHasInfrastructure(database, id))
-            throw new APIError("BAD_REQUEST", {
-                message: `${name} belongs only to them and still has clusters or S3 connections. Delete those first.`,
-            });
-    }
-
-    return owned.map(({ id }) => id);
+    throw new APIError("BAD_REQUEST", {
+        message:
+            blocked.reason === "members"
+                ? `They are the only owner of ${blocked.name}. Make another member an owner first.`
+                : `${blocked.name} belongs only to them and still has clusters or S3 connections. Delete those first.`,
+    });
 }
 
 /**
@@ -152,11 +140,6 @@ export function instanceAdminPlugin(database: Database) {
                                 message: "You cannot ban yourself.",
                             });
 
-                        const emptyOrganizationIds =
-                            path === "/admin/remove-user" && !isSelf
-                                ? await organizationsToDelete(database, body.userId ?? "")
-                                : [];
-
                         const adminAuditIds = await startAudit(
                             database,
                             {
@@ -173,7 +156,22 @@ export function instanceAdminPlugin(database: Database) {
                             [await findTarget(database, path, body)],
                         );
 
-                        return { context: { adminAuditIds, emptyOrganizationIds } };
+                        if (path === "/admin/remove-user" && !isSelf)
+                            try {
+                                await leaveOrganizations(database, body.userId ?? "");
+                            } catch (error) {
+                                await finishAudit(
+                                    database,
+                                    adminAuditIds,
+                                    isAPIError(error)
+                                        ? String(error.status)
+                                        : "INTERNAL_SERVER_ERROR",
+                                );
+
+                                throw error;
+                            }
+
+                        return { context: { adminAuditIds } };
                     }),
                 },
             ],
@@ -188,20 +186,11 @@ export function instanceAdminPlugin(database: Database) {
 
                         const { returned } = ctx.context;
 
-                        if (isAPIError(returned)) {
-                            await finishAudit(
-                                database,
-                                data.adminAuditIds,
-                                String(returned.status),
-                            );
-
-                            return;
-                        }
-
-                        await finishAudit(database, data.adminAuditIds, null);
-
-                        if (data.emptyOrganizationIds.length)
-                            await deleteEmptyOrganizations(database, data.emptyOrganizationIds);
+                        await finishAudit(
+                            database,
+                            data.adminAuditIds,
+                            isAPIError(returned) ? String(returned.status) : null,
+                        );
                     }),
                 },
             ],
