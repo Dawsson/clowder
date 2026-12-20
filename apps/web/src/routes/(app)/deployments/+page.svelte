@@ -187,7 +187,13 @@
     </Frame>
 {/snippet}
 
-<div class="mx-auto w-full max-w-7xl space-y-4 pt-6">
+<div
+    class={[
+        "mx-auto w-full max-w-7xl space-y-4 pt-6 transition-opacity",
+        deploymentsQuery.isPlaceholderData && "opacity-60",
+    ]}
+    aria-busy={deploymentsQuery.isPlaceholderData}
+>
     {#if deploymentsQuery.isError}
         <Alert variant="error">
             <AlertDescription>
@@ -236,7 +242,11 @@
         <DataPagination
             bind:page={
                 () => params.page.current,
-                (page) => void params.set({ page })
+                (page) => {
+                    // Until a new filter's results arrive, the page count is still the old one's.
+                    if (!deploymentsQuery.isPlaceholderData)
+                        void params.set({ page });
+                }
             }
             totalPages={Math.ceil(
                 deploymentsQuery.data.total / listPageSize,
