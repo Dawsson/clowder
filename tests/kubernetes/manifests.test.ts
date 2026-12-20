@@ -578,16 +578,26 @@ describe("waitForRollout", () => {
             replicas: 1,
             updatedReplicas: state === "ready" ? 1 : 0,
             availableReplicas: state === "ready" ? 1 : 0,
-            conditions:
-                state === "failed"
+            conditions: [
+                ...(state === "failed"
                     ? [{ type: "Progressing", reason: "ProgressDeadlineExceeded" }]
-                    : [],
+                    : []),
+                ...(state === "refused"
+                    ? [{ type: "ReplicaFailure", status: "True", message: "violates PodSecurity" }]
+                    : []),
+            ],
         },
     });
 
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     // Answers each poll with the next of `states`, the last one from then on, and counts them.
+    // The clock moves 25 seconds per poll.
     async function rollout(states: string[]) {
         let polls = 0;
+        vi.useFakeTimers({ toFake: ["Date"], now: 0 });
 
         const client: KubernetesClient = {
             request: () => Promise.reject(new Error("not used")),
@@ -595,21 +605,27 @@ describe("waitForRollout", () => {
                 throw new Error("not used");
             },
             send: () => Promise.reject(new Error("not used")),
-            json: async (schema) =>
-                v.parse(schema, deployment(states[Math.min(polls++, states.length - 1)] ?? "")),
+            json: async (schema) => {
+                vi.setSystemTime(polls * 25_000);
+
+                return v.parse(
+                    schema,
+                    deployment(states[Math.min(polls++, states.length - 1)] ?? ""),
+                );
+            },
         };
 
-        const state = await waitForRollout(
+        const result = await waitForRollout(
             client,
             deployments,
             "clowder-p",
             "web",
-            60_000,
+            600_000,
             undefined,
             1,
         );
 
-        return { state, polls };
+        return { ...result, polls };
     }
 
     it("ignores a deadline condition the next poll no longer shows", async () => {
@@ -625,6 +641,20 @@ describe("waitForRollout", () => {
 
     it("fails when the deadline condition stays", async () => {
         expect(await rollout(["failed", "failed"])).toEqual({ state: "failed", polls: 2 });
+    });
+
+    it("fails with the reason when the API server keeps refusing the pods", async () => {
+        expect(await rollout(["refused"])).toEqual({
+            state: "failed",
+            reason: "violates PodSecurity",
+            polls: 4,
+        });
+    });
+
+    it("waits out a refusal that passes", async () => {
+        expect(
+            await rollout(["refused", "refused", "progressing", "refused", "refused", "ready"]),
+        ).toEqual({ state: "ready", polls: 6 });
     });
 });
 

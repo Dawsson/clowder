@@ -53,7 +53,7 @@ export async function checkAccess(client: KubernetesClient, namespaces: string[]
     if (namespaces && check.unlimited)
         throw new ORPCError("BAD_REQUEST", {
             message:
-                "The token still reaches every namespace, likely from connecting this cluster before. Run `kubectl delete clusterrolebinding clowder` and try again.",
+                "The token still reaches every namespace, likely from connecting this cluster before. Run `kubectl delete clusterrolebinding clowder` and try again. If that isn't it, `kubectl get clusterrolebindings -o wide` shows what else is bound to clowder-system/clowder.",
         });
 
     return check;

@@ -104,6 +104,15 @@ describe("connecting a Kubernetes cluster with one command", () => {
 
         expect(documents.some(({ kind }) => kind === "ClusterRoleBinding")).toBe(false);
 
+        // Patching its own namespace would let the token lift the Pod Security level.
+        expect(
+            documents
+                .find(({ kind }) => kind === "ClusterRole")
+                .rules.filter(({ resources }: { resources: string[] }) =>
+                    resources.includes("namespaces"),
+                ),
+        ).toEqual([{ apiGroups: [""], resources: ["namespaces"], verbs: ["get"] }]);
+
         const bindings = documents.filter(({ kind }) => kind === "RoleBinding");
 
         expect(bindings.map(({ metadata, roleRef }) => [metadata.namespace, roleRef.kind])).toEqual(

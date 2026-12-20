@@ -41,6 +41,15 @@ const CREATE_NAMESPACE_ACCESS: Access[] = [
     { verb: "patch", group: "", resource: "namespaces" },
 ];
 
+// A limited token has none of these without a namespace; any of them reaches every namespace.
+const CLUSTER_WIDE_ACCESS: Access[] = [
+    { verb: "get", group: "", resource: "secrets" },
+    { verb: "create", group: "", resource: "pods" },
+    { verb: "create", group: "", resource: "pods", subresource: "exec" },
+    ...CREATE_NAMESPACE_ACCESS,
+    ...MANAGED_KINDS.flatMap((kind) => ["create", "patch"].map((verb) => ({ verb, ...kind }))),
+];
+
 // What Clowder needs to deploy into a namespace, as checked when a cluster is added. Never add to
 // it: tokens from an older `service-account.yaml` would stop passing. New permissions go in
 // `OPTIONAL_ACCESS`.
@@ -154,7 +163,7 @@ export type ClusterCheck = {
     missingOptional: string[];
     /** Capabilities whose probe failed, so their `false` may be a passing error. */
     failed: KubernetesCapability[];
-    /** With `namespaces`: the token can read other namespaces' Secrets too, so nothing limits it. */
+    /** With `namespaces`: the token can read Secrets or change something in every namespace too. */
     unlimited: boolean;
 };
 
@@ -257,7 +266,11 @@ export async function checkCluster(
             namespaces
                 ? lackingIn(namespaces, OPTIONAL_ACCESS.exec)
                 : lacking(OPTIONAL_ACCESS.exec),
-            namespaces ? allowed({ verb: "get", group: "", resource: "secrets" }) : true,
+            namespaces
+                ? lacking(CLUSTER_WIDE_ACCESS).then(
+                      (names) => names.length < CLUSTER_WIDE_ACCESS.length,
+                  )
+                : true,
             lacking(OPTIONAL_ACCESS.volumes),
             // `LIMITED_ACCESS` has reading the namespaces.
             namespaces

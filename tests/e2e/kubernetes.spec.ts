@@ -187,6 +187,14 @@ test("a Kubernetes cluster limited to some namespaces offers only those", async 
     const output = await run("Run this where kubectl reaches the cluster");
 
     expect(output).toContain("token=");
+
+    // The kubeconfig's server is k3s's own loopback address.
+    await connect.getByLabel("Its output").evaluate((field, text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData("text", text);
+        field.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true }));
+    }, output);
+    await expect(connect.getByText("Change 127.0.0.1 or localhost")).toBeVisible();
     await connect.getByRole("textbox", { name: /^Name\b/u }).fill(name);
     await connect.getByLabel("API server URL").fill(server);
     await connect.getByLabel("CA certificate").fill(certificate);

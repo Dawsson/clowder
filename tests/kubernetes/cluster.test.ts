@@ -283,7 +283,12 @@ describe("cluster check", () => {
         const applyBeside = async (yaml: string) => {
             await k3s.copyContentToContainer([
                 {
-                    content: yaml.replaceAll("clowder-system", "scoped-system"),
+                    content: yaml
+                        .replaceAll("clowder-system", "scoped-system")
+                        .replace(
+                            /(kind: ClusterRole\n(?:metadata:\n)? +name: clowder)\n/gu,
+                            "$1-scoped\n",
+                        ),
                     target: "/tmp/scoped.yaml",
                 },
             ]);
@@ -333,7 +338,50 @@ describe("cluster check", () => {
             missingOptional: ["create services/proxy"],
         });
         expect(withReads.capabilities).toMatchObject({ volumes: true });
-    }, 30_000);
+
+        // Pod Security holds: the token can't lift it, and a refused deploy says why.
+        await kubectl("label", "namespace", nsB, "pod-security.kubernetes.io/enforce=restricted");
+        await expect(
+            scopedClient.send("PATCH", `/api/v1/namespaces/${nsB}`, {
+                contentType: "application/merge-patch+json",
+                body: JSON.stringify({
+                    metadata: { labels: { "pod-security.kubernetes.io/enforce": "privileged" } },
+                }),
+            }),
+        ).rejects.toMatchObject({ status: 403 });
+        await expect(
+            deployToKubernetes(
+                attempt(busybox("refused"), randomUUID()).attempt,
+                scopedClient,
+                nsB,
+            ),
+        ).rejects.toThrow(/Deployment\/refused didn't roll out: .*violates PodSecurity/u);
+
+        // A cluster-wide grant without Secrets still reaches every namespace.
+        await kubectl(
+            "create",
+            "clusterrole",
+            "scoped-leftover",
+            "--verb=create",
+            "--resource=deployments.apps",
+        );
+        await kubectl(
+            "create",
+            "clusterrolebinding",
+            "scoped-leftover",
+            "--clusterrole=scoped-leftover",
+            "--serviceaccount=scoped-system:clowder",
+        );
+        // The API server sees the binding a moment later.
+        await vi.waitFor(
+            async () =>
+                expect(await checkCluster(scopedClient, undefined, [nsA])).toMatchObject({
+                    missing: [],
+                    unlimited: true,
+                }),
+            { timeout: 10_000, interval: 500 },
+        );
+    }, 150_000);
 
     it("rejects a wrong token and an API server it can't verify", async () => {
         await expect(
@@ -644,9 +692,9 @@ describe("deploying manifests", () => {
 
         await ensureNamespace(client(), ownNamespace);
         await applyObject(client(), deployments, old);
-        expect(await waitForRollout(client(), deployments, ownNamespace, "old", 120_000)).toBe(
-            "ready",
-        );
+        expect(
+            await waitForRollout(client(), deployments, ownNamespace, "old", 120_000),
+        ).toMatchObject({ state: "ready" });
 
         const state = () =>
             kubectl(
@@ -729,9 +777,9 @@ spec:
 
         await ensureNamespace(client(), ownNamespace);
         await applyObject(client(), statefulSets, old);
-        expect(await waitForRollout(client(), statefulSets, ownNamespace, "db", 120_000)).toBe(
-            "ready",
-        );
+        expect(
+            await waitForRollout(client(), statefulSets, ownNamespace, "db", 120_000),
+        ).toMatchObject({ state: "ready" });
 
         const labels = async (kind: string, path: string) =>
             JSON.parse(
@@ -2725,18 +2773,22 @@ spec:
         const runConnectCommand = (namespaces: string[]) =>
             shell(connectCommand(limitServiceAccount(yaml, namespaces), namespaces));
 
-        const connect = (token = credentials.token) =>
+        const connect = (token = credentials.token, server = credentials.server) =>
             call(
                 clusterRouter.createKubernetesCluster,
                 {
                     name: "scoped-k3s",
-                    server: credentials.server,
+                    server,
                     token,
                     certificate: credentials.certificate ?? undefined,
                     namespaces: [nsProd, nsStaging],
                 },
                 { context },
             );
+
+        await expect(connect(undefined, "https://127.0.0.1:16443/")).rejects.toMatchObject({
+            message: expect.stringContaining("Use the server's address on the network"),
+        });
 
         // The first run's list had one more, which the second takes away.
         await runConnectCommand([nsProd, nsStaging, nsOther]);

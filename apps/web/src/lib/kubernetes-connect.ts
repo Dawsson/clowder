@@ -30,10 +30,14 @@ export function unbindNamespacesCommand(namespaces: string[]) {
         .join("\n");
 }
 
-/** `service-account.yaml` with its role bound in `namespaces` only, instead of cluster-wide. */
+/**
+ * `service-account.yaml` with its role bound in `namespaces` only, instead of cluster-wide. The role
+ * only reads them: patching one would let the token lift its Pod Security level.
+ */
 export function limitServiceAccount(serviceAccount: string, namespaces: string[]) {
     return serviceAccount
         .replace("so it applies cluster-wide.", `so it's only bound in ${namespaces.join(", ")}.`)
+        .replace("verbs: [get, create, patch]", "verbs: [get]")
         .split("\n---\n")
         .flatMap((document) =>
             document.includes("kind: ClusterRoleBinding")

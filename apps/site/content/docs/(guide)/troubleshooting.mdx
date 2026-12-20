@@ -92,7 +92,8 @@ Set up monitoring on the cluster's page if you haven't. Otherwise check that the
 - **"Kind/name sets namespace …"** Remove `metadata.namespace`; Clowder deploys into the project's namespace.
 - **"Kind/name is cluster-scoped"** Clowder only deploys namespaced objects. Apply cluster-wide objects yourself with `kubectl`.
 - **"The cluster doesn't serve Kind in apiVersion; install its CRD first."**
-- **"Kind/name didn't roll out"** The pods didn't become ready within 10 minutes. The message lists the pod problems; check the resource's **Logs** and **Pods**.
+- **"Kind/name didn't roll out"** The pods didn't become ready within 10 minutes, or the cluster refused to create a Deployment's pods for a minute, as Pod Security does. The message lists the problems; check the resource's **Logs** and **Pods**.
+- **"The API server host is not permitted"** `127.0.0.1` and `localhost` only work on the server itself. Use its address on the network, like `https://<server IP>:6443`.
 - **"The token can't …"** Apply Clowder's current `clowder.yaml` again and use its token; see [Kubernetes](/docs/clusters/kubernetes#connect).
 
 ## Still stuck

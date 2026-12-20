@@ -92,7 +92,11 @@
         }).flatMap(([label, value]) => (value ? [label] : []));
 
         pasted = filled.length
-            ? `Filled in ${new Intl.ListFormat("en").format(filled)}.`
+            ? `Filled in ${new Intl.ListFormat("en").format(filled)}.${
+                  isLoopbackServer(values.server ?? "")
+                      ? " Change 127.0.0.1 or localhost in the API server URL to the server's address on the network."
+                      : ""
+              }`
             : "Found no server=, ca= or token= line to fill in. Paste the command's whole output.";
     }
 
