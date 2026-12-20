@@ -33,6 +33,7 @@ import { loadBalancersWork } from "../../packages/kubernetes/src/databases";
 import {
     KubernetesApiError,
     kubernetesClient,
+    type KubernetesClient,
     type KubernetesCredentials,
 } from "../../packages/kubernetes/src/client";
 import { deployToKubernetes, removeFromKubernetes } from "../../packages/kubernetes/src/deploy";
@@ -356,6 +357,23 @@ describe("cluster check", () => {
                 nsB,
             ),
         ).rejects.toThrow(/Deployment\/refused didn't roll out: .*violates PodSecurity/u);
+
+        // A webhook authorizer, as on GKE and EKS, leaves its grants out of the rules list.
+        const unlisted = (client: KubernetesClient): KubernetesClient => ({
+            ...client,
+            json: async (schema, method, path, options) =>
+                path.endsWith("/selfsubjectrulesreviews")
+                    ? v.parse(schema, { status: { resourceRules: [], incomplete: true } })
+                    : client.json(schema, method, path, options),
+        });
+
+        expect(await checkCluster(unlisted(scopedClient), undefined, [nsA])).toMatchObject({
+            missing: [],
+            unlimited: false,
+        });
+        expect(
+            await checkCluster(unlisted(kubernetesClient(credentials)), undefined, [nsA]),
+        ).toMatchObject({ unlimited: true });
 
         // Any cluster-wide grant on what Clowder deploys still reaches every namespace.
         const unlimited = async (expected: boolean) => {

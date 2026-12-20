@@ -41,14 +41,17 @@ const CREATE_NAMESPACE_ACCESS: Access[] = [
     { verb: "patch", group: "", resource: "namespaces" },
 ];
 
-// What a limited token may only reach in its namespaces, as RBAC rules name it.
-const LIMITED_RESOURCES = [
-    ...["pods", "pods/log", "*/log", "pods/exec", "*/exec"].map((resource) => ({
-        group: "",
-        resource,
-    })),
+// What a limited token may only reach in its namespaces.
+const LIMITED_RESOURCES: Omit<Access, "verb">[] = [
+    { group: "", resource: "pods" },
+    { group: "", resource: "pods", subresource: "log" },
+    { group: "", resource: "pods", subresource: "exec" },
     ...MANAGED_KINDS,
 ];
+
+const READ_VERBS = ["get", "list", "watch"];
+
+const WRITE_VERBS = ["create", "update", "patch", "delete", "deletecollection"];
 
 // Clowder is never limited to a `clowder-` namespace, so only cluster-wide grants apply in this one.
 // It doesn't have to exist.
@@ -122,7 +125,9 @@ const ruleSchema = v.object({
     resources: v.optional(v.array(v.string()), []),
 });
 
-const rulesSchema = v.object({ status: v.object({ resourceRules: v.array(ruleSchema) }) });
+const rulesSchema = v.object({
+    status: v.object({ resourceRules: v.array(ruleSchema), incomplete: v.boolean() }),
+});
 
 const reviewSchema = v.object({ status: v.object({ allowed: v.boolean() }) });
 
@@ -133,13 +138,21 @@ function accessName(access: Access) {
 
 /** Whether a cluster-wide rule gives any access to `LIMITED_RESOURCES`, or more than reading namespaces. */
 function crossesLimit({ verbs, apiGroups, resources }: v.InferOutput<typeof ruleSchema>) {
-    const covers = (group: string, resource: string) =>
-        (apiGroups.includes("*") || apiGroups.includes(group)) &&
-        (resources.includes("*") || resources.includes(resource));
+    const covers = ({ group, resource, subresource }: Omit<Access, "verb">) => {
+        const names = subresource
+            ? ["*", `${resource}/${subresource}`, `*/${subresource}`]
+            : ["*", resource];
+
+        return (
+            (apiGroups.includes("*") || apiGroups.includes(group)) &&
+            names.some((name) => resources.includes(name))
+        );
+    };
 
     return (
-        LIMITED_RESOURCES.some(({ group, resource }) => covers(group, resource)) ||
-        (covers("", "namespaces") && verbs.some((verb) => !["get", "list", "watch"].includes(verb)))
+        LIMITED_RESOURCES.some(covers) ||
+        (covers({ group: "", resource: "namespaces" }) &&
+            verbs.some((verb) => !READ_VERBS.includes(verb)))
     );
 }
 
@@ -260,7 +273,25 @@ export async function checkCluster(
             },
         );
 
-        return status.resourceRules.some(crossesLimit);
+        if (status.resourceRules.some(crossesLimit)) return true;
+
+        if (!status.incomplete) return false;
+
+        // GKE's and EKS' webhook authorizers can't list what they grant, but do answer for each
+        // access. One verb at a time, as API servers limit bursts.
+        for (const verb of [...READ_VERBS, ...WRITE_VERBS]) {
+            const resources = WRITE_VERBS.includes(verb)
+                ? [...LIMITED_RESOURCES, { group: "", resource: "namespaces" }]
+                : LIMITED_RESOURCES;
+
+            const results = await Promise.all(
+                resources.map((resource) => allowed({ verb, ...resource })),
+            );
+
+            if (results.includes(true)) return true;
+        }
+
+        return false;
     };
 
     const lacking = async (accesses: Access[]) => {
