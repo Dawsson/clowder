@@ -7,19 +7,26 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
 import type { Providers } from "./Providers";
-import { ClowderApiError, orUndefined } from "./Client";
+import { ClowderApiError, namespaceOf, orUndefined, requireNamespace } from "./Client";
 
 export interface EnvironmentProps {
     /** The project's id. Changing it replaces the environment. */
     projectId: string;
     /** Lowercase letters, digits and dashes. Every project already has `production`. */
     name: string;
+    /**
+     * Its namespace, on a Kubernetes cluster. Generated when left out, and required on a cluster
+     * limited to some namespaces. Changing it replaces the environment.
+     */
+    namespace?: string;
 }
 
 export interface EnvironmentAttributes {
     environmentId: string;
     projectId: string;
     name: string;
+    /** The one it was created with; null for a generated one. */
+    namespace: string | null;
 }
 
 /**
@@ -50,13 +57,13 @@ export type Environment = Resource<
 
 export const Environment = Resource<Environment>("Clowder.Environment");
 
-type ApiEnvironment = { id: string; projectId: string; name: string };
+type ApiEnvironment = { id: string; projectId: string; name: string; namespace?: string | null };
 
 // shortcut: @distilled.cloud/clowder has no environment operations yet, and these lack its retries; use its own once it is generated from a spec that has them.
 const request = Effect.fn(function* (
     method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
-    body?: { name: string },
+    body?: { name: string; namespace?: string },
 ) {
     const { url, apiKey } = yield* Effect.flatten(Clowder.Credentials);
 
@@ -93,6 +100,7 @@ const attributes = (environment: ApiEnvironment): EnvironmentAttributes => ({
     environmentId: environment.id,
     projectId: environment.projectId,
     name: environment.name,
+    namespace: namespaceOf(environment),
 });
 
 const get = (environmentId: string) =>
@@ -107,19 +115,36 @@ export const EnvironmentProvider = () =>
                 Effect.sync(() => {
                     if (!isResolved(news)) return undefined;
 
-                    if (output && news.projectId !== output.projectId)
-                        return { action: "replace" } as const;
+                    if (
+                        output &&
+                        (news.projectId !== output.projectId ||
+                            namespaceOf(news) !== namespaceOf(output))
+                    )
+                        // The new one may need the old one's name or namespace, which are each taken once.
+                        return { action: "replace", deleteFirst: true } as const;
 
                     return undefined;
                 }),
             reconcile: Effect.fn(function* ({ news, output }) {
-                const { projectId, name } = news;
+                const { projectId, name, namespace } = news;
                 const observed = output && (yield* get(output.environmentId));
 
-                if (!observed)
-                    return attributes(
-                        yield* one("POST", `/projects/${projectId}/environments`, { name }),
+                if (!observed) {
+                    const created = attributes(
+                        yield* one("POST", `/projects/${projectId}/environments`, {
+                            name,
+                            namespace,
+                        }),
                     );
+
+                    yield* requireNamespace(
+                        news,
+                        created,
+                        request("DELETE", `/environments/${created.environmentId}`),
+                    );
+
+                    return created;
+                }
 
                 if (observed.name === name) return attributes(observed);
 

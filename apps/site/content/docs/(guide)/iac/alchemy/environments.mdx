@@ -20,6 +20,8 @@ const staging = yield* Clowder.Environment("staging", {
 
 This needs a Clowder version whose API has environments, so upgrade Clowder before you use it.
 
+On a [Kubernetes cluster](/docs/clusters/kubernetes), `namespace` picks its namespace, like a [project's](/docs/iac/alchemy/projects#create-a-project). No two environments on a cluster can share one.
+
 ## Put resources in it
 
 Pass both ids to everything that belongs there:
@@ -56,7 +58,7 @@ for (const [stage, environmentId] of [
 ## What a change does
 
 - `name` changes in place.
-- A different `projectId` replaces the environment.
+- A different `projectId` or `namespace` replaces the environment. The old one is destroyed first, with its volumes and their data.
 - A different `environmentId` on a resource or bucket replaces it. The new one starts without the old one's data.
 - Destroying an environment removes all of its resources from the cluster, then deletes the volumes they left behind, with their data.
 
@@ -64,6 +66,7 @@ for (const [stage, environmentId] of [
 
 - `environmentId`: the environment's id. Production's is the project's id.
 - `projectId`, `name`.
+- `namespace`: the one it was created with, or `null` for a generated one.
 
 ## Next
 

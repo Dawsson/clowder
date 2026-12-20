@@ -136,11 +136,17 @@ const gitConnectionSchema = v.object({
     updatedAt: v.date(),
 });
 
+const namespace = v.pipe(
+    v.nullable(v.string()),
+    v.description("The Kubernetes namespace picked when creating it; null for a generated one."),
+);
+
 const projectSchema = v.object({
     id,
     name: v.string(),
     description: v.nullable(v.string()),
     clusterId: id,
+    namespace,
     createdAt: v.date(),
     updatedAt: v.date(),
 });
@@ -150,6 +156,7 @@ const environmentSchema = v.object({
     id,
     projectId: id,
     name: v.string(),
+    namespace,
 });
 
 const gitSourceSchema = v.object({
@@ -546,12 +553,31 @@ function clusterRows(db: Database, organizationId: string, clusterId?: string) {
         .orderBy(asc(clusters.createdAt));
 }
 
+/** Adds each project's namespace, which is its production environment's. */
+async function withNamespaces<Project extends { id: string }>(db: Database, list: Project[]) {
+    const rows = await db
+        .select({ id: environments.id, namespace: environments.namespace })
+        .from(environments)
+        .where(
+            inArray(
+                environments.id,
+                list.map((project) => project.id),
+            ),
+        );
+
+    const namespaces = new Map(rows.map((row) => [row.id, row.namespace]));
+
+    return list.map((project) => ({ ...project, namespace: namespaces.get(project.id) ?? null }));
+}
+
 async function getPublicProject(context: Context, projectId: string) {
     const project = await call(projectsRouter.getProject, { projectId }, { context });
 
     if (project.isInternal) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
 
-    return project;
+    const [found] = await withNamespaces(context.db, [project]);
+
+    return found!;
 }
 
 async function getPublicEnvironment(db: Database, organizationId: string, environmentId: string) {
@@ -560,6 +586,7 @@ async function getPublicEnvironment(db: Database, organizationId: string, enviro
             id: environments.id,
             projectId: environments.projectId,
             name: environments.name,
+            namespace: environments.namespace,
         })
         .from(environments)
         .innerJoin(projects, eq(environments.projectId, projects.id))
@@ -680,7 +707,12 @@ export const publicRouter = {
                 }),
             )
             .output(v.array(projectSchema))
-            .handler(({ context }) => call(projectsRouter.listProjects, undefined, { context })),
+            .handler(async ({ context }) =>
+                withNamespaces(
+                    context.db,
+                    await call(projectsRouter.listProjects, undefined, { context }),
+                ),
+            ),
 
         create: organizationProcedure
             .meta(
@@ -793,7 +825,7 @@ export const publicRouter = {
                     { context },
                 );
 
-                return rows.map((row) => ({ id: row.id, projectId: project.id, name: row.name }));
+                return rows.map((row) => ({ ...row, projectId: project.id }));
             }),
 
         create: organizationProcedure

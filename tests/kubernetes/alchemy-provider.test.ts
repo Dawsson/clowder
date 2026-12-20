@@ -1,6 +1,6 @@
 import * as Test from "@alchemy.run/test/Vitest";
 import * as Clowder from "@clowder-run/alchemy";
-import { deployments, projects } from "@clowder/db/schema/index";
+import { deployments, kubernetesClusters, projects } from "@clowder/db/schema/index";
 import * as runtime from "@clowder/workflows/runtime";
 import { call } from "@orpc/server";
 import type { StartedK3sContainer } from "@testcontainers/k3s";
@@ -226,4 +226,80 @@ test.provider(
             yield* stack.destroy();
         }),
     { timeout: 300_000 },
+);
+
+const inNamespaces = (production: string | undefined, staging?: string) =>
+    Effect.gen(function* () {
+        const project = yield* Clowder.Project("app", {
+            name: "App",
+            clusterId,
+            namespace: production,
+        });
+
+        const { projectId } = project;
+
+        const environment = yield* Clowder.Environment("staging", {
+            projectId,
+            name: "staging",
+            namespace: staging,
+        });
+
+        const web = yield* Clowder.Resource("web", {
+            projectId,
+            environmentId: environment.environmentId,
+            name: "web",
+            spec: deployment("hello"),
+        });
+
+        return { project, environment, web };
+    });
+
+const deploymentsIn = (namespace: string) =>
+    Effect.promise(() => kubectl("-n", namespace, "get", "deployments", "-o", "name"));
+
+test.provider(
+    "projects and environments go to the namespaces they name, and moving one replaces it",
+    (stack) =>
+        Effect.gen(function* () {
+            const names = ["al-prod", "al-staging", "al-next"];
+
+            const limit = (namespaces: string[] | null) =>
+                Effect.promise(() =>
+                    api.db
+                        .update(kubernetesClusters)
+                        .set({ namespaces })
+                        .where(eq(kubernetesClusters.clusterId, clusterId)),
+                );
+
+            for (const name of names)
+                yield* Effect.promise(() => kubectl("create", "namespace", name));
+
+            yield* limit(names);
+
+            const refused = yield* stack.deploy(inNamespaces(undefined)).pipe(Effect.flip);
+
+            expect(String(refused)).toContain("Pick one of this cluster's namespaces");
+
+            const created = yield* stack.deploy(inNamespaces("al-prod", "al-staging"));
+
+            expect(created.project.namespace).toBe("al-prod");
+            expect(created.environment.namespace).toBe("al-staging");
+            expect(yield* deploymentsIn("al-staging")).toBe("deployment.apps/web");
+
+            // Nothing changed, so nothing is replaced.
+            const again = yield* stack.deploy(inNamespaces("al-prod", "al-staging"));
+
+            expect(again.environment.environmentId).toBe(created.environment.environmentId);
+
+            const moved = yield* stack.deploy(inNamespaces("al-prod", "al-next"));
+
+            expect(moved.project.projectId).toBe(created.project.projectId);
+            expect(moved.environment.environmentId).not.toBe(created.environment.environmentId);
+            expect(yield* deploymentsIn("al-next")).toBe("deployment.apps/web");
+            expect(yield* deploymentsIn("al-staging")).toBe("");
+
+            yield* stack.destroy();
+            yield* limit(null);
+        }),
+    { timeout: 240_000 },
 );

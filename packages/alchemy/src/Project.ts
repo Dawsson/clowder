@@ -4,13 +4,18 @@ import { Resource } from "alchemy/Resource";
 import * as Clowder from "@distilled.cloud/clowder";
 import * as Effect from "effect/Effect";
 import type { Providers } from "./Providers";
-import { orUndefined } from "./Client";
+import { namespaceOf, orUndefined, requireNamespace } from "./Client";
 
 export interface ProjectProps {
     name: string;
     description?: string;
     /** The cluster the project deploys to, from the dashboard. Changing it replaces the project. */
     clusterId: string;
+    /**
+     * The namespace of its `production` environment, on a Kubernetes cluster. Generated when left
+     * out, and required on a cluster limited to some namespaces. Changing it replaces the project.
+     */
+    namespace?: string;
 }
 
 export interface ProjectAttributes {
@@ -18,6 +23,8 @@ export interface ProjectAttributes {
     name: string;
     description: string | null;
     clusterId: string;
+    /** The one it was created with; null for a generated one. */
+    namespace: string | null;
 }
 
 /**
@@ -38,11 +45,15 @@ export type Project = Resource<
 
 export const Project = Resource<Project>("Clowder.Project");
 
-const attributes = (project: Clowder.GetProjectResponse): ProjectAttributes => ({
+// The SDK's types don't have `namespace` yet, though it passes the field through both ways.
+type ApiProject = Clowder.GetProjectResponse & { namespace?: string | null };
+
+const attributes = (project: ApiProject): ProjectAttributes => ({
     projectId: project.id,
     name: project.name,
     description: project.description,
     clusterId: project.clusterId,
+    namespace: namespaceOf(project),
 });
 
 const get = (projectId: string) => Clowder.getProject({ projectId }).pipe(orUndefined);
@@ -56,7 +67,11 @@ export const ProjectProvider = () =>
                 Effect.sync(() => {
                     if (!isResolved(news)) return undefined;
 
-                    if (output && news.clusterId !== output.clusterId)
+                    if (
+                        output &&
+                        (news.clusterId !== output.clusterId ||
+                            namespaceOf(news) !== namespaceOf(output))
+                    )
                         return { action: "replace" } as const;
 
                     return undefined;
@@ -64,14 +79,24 @@ export const ProjectProvider = () =>
             reconcile: Effect.fn(function* ({ news, output }) {
                 const observed = output && (yield* get(output.projectId));
 
-                if (!observed)
-                    return attributes(
-                        yield* Clowder.createProject({
-                            name: news.name,
-                            description: news.description,
-                            clusterId: news.clusterId,
-                        }),
+                if (!observed) {
+                    const request = {
+                        name: news.name,
+                        description: news.description,
+                        clusterId: news.clusterId,
+                        namespace: news.namespace,
+                    };
+
+                    const created = attributes(yield* Clowder.createProject(request));
+
+                    yield* requireNamespace(
+                        news,
+                        created,
+                        Clowder.deleteProject({ projectId: created.projectId }),
                     );
+
+                    return created;
+                }
 
                 if (
                     observed.name === news.name &&

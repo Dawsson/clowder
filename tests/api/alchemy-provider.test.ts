@@ -4,7 +4,7 @@ import * as Test from "@alchemy.run/test/Vitest";
 import * as Clowder from "@clowder-run/alchemy";
 import * as Drift from "alchemy/Drift";
 import * as ClowderSdk from "@distilled.cloud/clowder";
-import { environmentOf } from "@clowder-run/alchemy/Client";
+import { environmentOf, requireNamespace } from "@clowder-run/alchemy/Client";
 import { composeSpec } from "@clowder-run/alchemy/Container";
 import { clusters, deployments, projects, resources } from "@clowder/db/schema/index";
 import * as runtime from "@clowder/workflows/runtime";
@@ -177,6 +177,7 @@ test.provider(
                 name: "App",
                 description: "Shop front",
                 clusterId,
+                namespace: null,
             });
 
             const before = yield* projectRow(created.project.projectId);
@@ -371,7 +372,12 @@ test.provider(
             // Renamed in place, so what runs in it stays.
             const renamed = yield* stack.deploy(staged({ name: "qa" }));
 
-            expect(renamed.staging).toEqual({ environmentId, projectId, name: "qa" });
+            expect(renamed.staging).toEqual({
+                environmentId,
+                projectId,
+                name: "qa",
+                namespace: null,
+            });
             expect(renamed.web.resourceId).toBe(moved.web.resourceId);
             expect(yield* environmentNames(projectId)).toEqual(["production", "qa"]);
 
@@ -708,6 +714,25 @@ test.provider(
             yield* stack.destroy();
         }),
     { timeout: 60_000 },
+);
+
+plainTest(
+    "a Clowder that ignores the namespace fails the create and leaves nothing behind",
+    async () => {
+        const remove = vi.fn();
+
+        const check = (created: { namespace?: string | null }) =>
+            Effect.runPromise(
+                requireNamespace({ namespace: "prod\n" }, created, Effect.sync(remove)).pipe(
+                    Effect.match({ onSuccess: () => "kept", onFailure: ({ message }) => message }),
+                ),
+            );
+
+        expect(await check({ namespace: "prod" })).toBe("kept");
+        expect(remove).not.toHaveBeenCalled();
+        expect(await check({})).toContain("Upgrade it first");
+        expect(remove).toHaveBeenCalledOnce();
+    },
 );
 
 // Else upgrading the provider would replace everything deployed before environments.
