@@ -13,8 +13,24 @@ dither-field:not([style]) {
     visibility: hidden;
 }
 
+/* Dither whose light follows the pointer (components/lit-dither.ts), on a canvas with one pixel per square. */
+lit-dither {
+    --square: 16px;
+    position: absolute;
+    z-index: -1;
+    color: var(--color-fd-primary);
+    pointer-events: none;
+}
+lit-dither canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+}
+
 /* Across the whole window, past the page's column; the element around it clips the rest. */
-dither-field:is([pattern="hero"], [pattern="rise"], [pattern="climb"]) {
+dither-field[pattern="hero"],
+lit-dither:is([pattern="rise"], [pattern="climb"]) {
     left: 50%;
     width: calc(160 * var(--square));
     mask-size: 100% 100%;
@@ -22,13 +38,13 @@ dither-field:is([pattern="hero"], [pattern="rise"], [pattern="climb"]) {
 }
 
 /* As tall as the footer (site-footer.astro). */
-dither-field[pattern="rise"] {
+lit-dither[pattern="rise"] {
     bottom: 0;
     height: calc(20 * var(--square));
 }
 
 /* The footer and as much again above it (global.css). */
-dither-field[pattern="climb"] {
+lit-dither[pattern="climb"] {
     bottom: 0;
     height: calc(40 * var(--square));
 }

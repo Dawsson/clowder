@@ -18,7 +18,6 @@ import Hero from '@/components/hero/hero.astro';
 import Features from '@/components/features/features.svelte';
 import ClusterMap from '@/components/cluster-map/cluster-map.svelte';
 import InstallCommand from '@/components/install-command.svelte';
-import QuestionMark from '@/components/question-mark.astro';
 import FaqList from '@/components/faq-list.astro';
 import { faqSchema } from '@/lib/seo';
 
@@ -130,7 +129,7 @@ const faqs = [
     </section>
 
     <section class="grid gap-x-20 gap-y-8 border-t py-20 md:grid-cols-[15rem_1fr]">
-      <QuestionMark />
+      <lit-dither pattern="question" aria-hidden="true"></lit-dither>
       <div>
         <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">Before you install.</h2>
         <div class="mt-8"><FaqList faqs={faqs} /></div>

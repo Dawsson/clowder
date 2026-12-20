@@ -60,6 +60,19 @@ dither-field[pattern="free"] {
     mask-size: 100% 100%;
 }
 
+/* The "?" beside the landing page's questions, in the page's flow. */
+lit-dither[pattern="question"] {
+    --square: 10px;
+    position: static;
+    width: calc(24 * var(--square));
+    height: calc(39 * var(--square));
+}
+@media (width < 48rem) {
+    lit-dither[pattern="question"] {
+        --square: 5px;
+    }
+}
+
 /* Clowder's half of a comparison page, measured from the middle. */
 dither-field[pattern="split"] {
     top: 0;
