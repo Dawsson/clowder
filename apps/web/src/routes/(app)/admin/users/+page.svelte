@@ -107,17 +107,6 @@
         Math.max(1, Math.ceil(total / listPageSize)),
     );
 
-    // Deleting the last user of the last page would leave an empty one. Kept rows don't count:
-    // they are another search's.
-    $effect(() => {
-        if (
-            usersQuery.isSuccess &&
-            !usersQuery.isPlaceholderData &&
-            list.page.current > totalPages
-        )
-            void list.set({ page: totalPages });
-    });
-
     type Account = (typeof items)[number];
 
     // Stand-in values that give the skeleton a real row's shape.
@@ -208,6 +197,10 @@
             await queryClient.invalidateQueries({
                 queryKey: orpc.admin.key(),
             });
+
+            // Deleting or unbanning the only user of the last page leaves it empty.
+            if (items.length === 0 && list.page.current > 1)
+                void list.set({ page: list.page.current - 1 });
         },
     }));
 

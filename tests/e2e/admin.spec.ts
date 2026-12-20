@@ -101,3 +101,19 @@ test("another site can't delete a user with an admin's session", async ({ page }
 
     expect(memberships).toHaveLength(1);
 });
+
+test("deleting the only user of the last page goes back a page", async ({ page }) => {
+    await sql(
+        `INSERT INTO "user" (id, name, email, created_at)
+         SELECT 'pager-' || n, 'Pager ' || n, 'pager-' || n || '@example.test', now() - n * interval '1 day'
+         FROM generate_series(1, 26) n`,
+    );
+    await page.goto("/admin/users?q=pager-&page=2");
+    await page.getByRole("button", { name: "Actions for Pager 26" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+
+    await expect(page.getByText("pager-1@example.test")).toBeVisible();
+    await expect(page).not.toHaveURL(/page=2/u);
+    await sql(`DELETE FROM "user" WHERE id LIKE 'pager-%'`);
+});
