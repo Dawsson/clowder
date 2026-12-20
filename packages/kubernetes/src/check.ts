@@ -41,6 +41,22 @@ const CREATE_NAMESPACE_ACCESS: Access[] = [
     { verb: "patch", group: "", resource: "namespaces" },
 ];
 
+// What a limited token may only reach in its namespaces.
+const LIMITED_RESOURCES: Omit<Access, "verb">[] = [
+    { group: "", resource: "pods" },
+    { group: "", resource: "pods", subresource: "log" },
+    { group: "", resource: "pods", subresource: "exec" },
+    ...MANAGED_KINDS,
+];
+
+const READ_VERBS = ["get", "list", "watch"];
+
+const WRITE_VERBS = ["create", "update", "patch", "delete", "deletecollection"];
+
+// Clowder is never limited to a `clowder-` namespace, so only cluster-wide grants apply in this one.
+// It doesn't have to exist.
+const UNBOUND_NAMESPACE = "clowder-unbound";
+
 // What Clowder needs to deploy into a namespace, as checked when a cluster is added. Never add to
 // it: tokens from an older `service-account.yaml` would stop passing. New permissions go in
 // `OPTIONAL_ACCESS`.
@@ -103,11 +119,41 @@ const daemonSetSchema = v.object({
     status: v.optional(v.object({ numberReady: v.optional(v.number(), 0) }), {}),
 });
 
+const ruleSchema = v.object({
+    verbs: v.array(v.string()),
+    apiGroups: v.optional(v.array(v.string()), []),
+    resources: v.optional(v.array(v.string()), []),
+});
+
+const rulesSchema = v.object({
+    status: v.object({ resourceRules: v.array(ruleSchema), incomplete: v.boolean() }),
+});
+
 const reviewSchema = v.object({ status: v.object({ allowed: v.boolean() }) });
 
 /** `patch apps/deployments`, `create pods/exec`. */
 function accessName(access: Access) {
     return `${access.verb} ${access.group ? `${access.group}/` : ""}${access.resource}${access.subresource ? `/${access.subresource}` : ""}`;
+}
+
+/** Whether a cluster-wide rule gives any access to `LIMITED_RESOURCES`, or more than reading namespaces. */
+function crossesLimit({ verbs, apiGroups, resources }: v.InferOutput<typeof ruleSchema>) {
+    const covers = ({ group, resource, subresource }: Omit<Access, "verb">) => {
+        const names = subresource
+            ? ["*", `${resource}/${subresource}`, `*/${subresource}`]
+            : ["*", resource];
+
+        return (
+            (apiGroups.includes("*") || apiGroups.includes(group)) &&
+            names.some((name) => resources.includes(name))
+        );
+    };
+
+    return (
+        LIMITED_RESOURCES.some(covers) ||
+        (covers({ group: "", resource: "namespaces" }) &&
+            verbs.some((verb) => !READ_VERBS.includes(verb)))
+    );
 }
 
 /** Why a feature that needs `capability` is off, for errors and the cluster page. */
@@ -154,7 +200,7 @@ export type ClusterCheck = {
     missingOptional: string[];
     /** Capabilities whose probe failed, so their `false` may be a passing error. */
     failed: KubernetesCapability[];
-    /** With `namespaces`: the token can read other namespaces' Secrets too, so nothing limits it. */
+    /** With `namespaces`: the token reaches what Clowder deploys in every other namespace too. */
     unlimited: boolean;
 };
 
@@ -211,6 +257,43 @@ export async function checkCluster(
             })
             .then(({ status }) => status.allowed);
 
+    const reachesEveryNamespace = async () => {
+        const { status } = await client.json(
+            rulesSchema,
+            "POST",
+            "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews",
+            {
+                contentType: "application/json",
+                body: JSON.stringify({
+                    apiVersion: "authorization.k8s.io/v1",
+                    kind: "SelfSubjectRulesReview",
+                    spec: { namespace: UNBOUND_NAMESPACE },
+                }),
+                signal,
+            },
+        );
+
+        if (status.resourceRules.some(crossesLimit)) return true;
+
+        if (!status.incomplete) return false;
+
+        // GKE's and EKS' webhook authorizers can't list what they grant, but do answer for each
+        // access. One verb at a time, as API servers limit bursts.
+        for (const verb of [...READ_VERBS, ...WRITE_VERBS]) {
+            const resources = WRITE_VERBS.includes(verb)
+                ? [...LIMITED_RESOURCES, { group: "", resource: "namespaces" }]
+                : LIMITED_RESOURCES;
+
+            const results = await Promise.all(
+                resources.map((resource) => allowed({ verb, ...resource })),
+            );
+
+            if (results.includes(true)) return true;
+        }
+
+        return false;
+    };
+
     const lacking = async (accesses: Access[]) => {
         const results = await Promise.all(accesses.map(allowed));
 
@@ -257,7 +340,7 @@ export async function checkCluster(
             namespaces
                 ? lackingIn(namespaces, OPTIONAL_ACCESS.exec)
                 : lacking(OPTIONAL_ACCESS.exec),
-            namespaces ? allowed({ verb: "get", group: "", resource: "secrets" }) : true,
+            namespaces ? reachesEveryNamespace() : true,
             lacking(OPTIONAL_ACCESS.volumes),
             // `LIMITED_ACCESS` has reading the namespaces.
             namespaces

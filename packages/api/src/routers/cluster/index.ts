@@ -111,7 +111,11 @@ async function assertClusterUrl(value: string, label: string) {
     await pinnedAddress(url.hostname.replace(/^\[|\]$/gu, ""), `The ${label} host`).catch(
         (error) => {
             // A name that doesn't resolve from here (yet) reaches nothing; only blocked addresses are refused.
-            if (!(error instanceof ORPCError && error.code === "BAD_GATEWAY")) throw error;
+            if (error instanceof ORPCError && error.code === "BAD_GATEWAY") return;
+
+            throw new ORPCError("BAD_REQUEST", {
+                message: `${error.message}. Use the server's address on the network, not localhost or 127.0.0.1.`,
+            });
         },
     );
 }

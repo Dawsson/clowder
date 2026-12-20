@@ -32,11 +32,19 @@ To keep Clowder's token out of the rest of the cluster, create the namespaces it
 
 `Edit` under `Namespaces` on the cluster page adds and removes them later, with the `kubectl` commands that go with the change.
 
+The listed namespaces should enforce [Pod Security](https://kubernetes.io/docs/concepts/security/pod-security-standards/). Without it, anyone who can deploy can run a privileged pod or mount the node's files, and reach the rest of the cluster from there. Clowder's token can't change the label:
+
+```bash
+kubectl label namespace <namespace> pod-security.kubernetes.io/enforce=baseline
+```
+
+`baseline` blocks those pods and lets most images run. `restricted` is stricter, and also refuses images that run as root.
+
 Volumes and domains start off on such a cluster: StorageClasses and IngressClasses belong to no namespace, and the Gateway that serves a domain is often in another one. The cluster page has a command that lets Clowder read StorageClasses and IngressClasses, and Gateways in every namespace, including those you didn't list. It grants nothing else.
 
 A cluster can have up to 20. With [Alchemy](/docs/iac/alchemy/projects#create-a-project), set `namespace` on each project and environment.
 
-A cluster that's already connected can't be limited afterwards. To connect it again with a limit, first delete it in Clowder and run `kubectl delete clusterrolebinding clowder`: Clowder refuses a token that still reaches every namespace.
+A cluster that's already connected can't be limited afterwards. To connect it again with a limit, first delete it in Clowder and run `kubectl delete clusterrolebinding clowder`: Clowder refuses a token that can still read or change what it deploys in every namespace.
 
 ## Features
 

@@ -306,7 +306,7 @@ export async function deployToKubernetes(
         attempt.setStep(`Waiting for ${objectName(object)} to roll out.`);
         await log(`Waiting for ${objectName(object)} to roll out.`);
 
-        const state = await waitForRollout(
+        const { state, reason } = await waitForRollout(
             client,
             type,
             namespace,
@@ -316,9 +316,10 @@ export async function deployToKubernetes(
         );
 
         if (state === "failed") {
-            const problems = podProblems(
-                await resourcePods(client, namespace, [resourceId], signal),
-            );
+            const problems = [
+                ...(reason ? [reason] : []),
+                ...podProblems(await resourcePods(client, namespace, [resourceId], signal)),
+            ];
 
             return fail(
                 `${objectName(object)} didn't roll out${problems.length ? `: ${problems.join("; ")}` : "."}`,

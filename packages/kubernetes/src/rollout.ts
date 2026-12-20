@@ -30,7 +30,14 @@ const workloadSchema = v.object({
             updatedNumberScheduled: count,
             numberAvailable: count,
             conditions: v.optional(
-                v.array(v.object({ type: v.string(), reason: v.optional(v.string()) })),
+                v.array(
+                    v.object({
+                        type: v.string(),
+                        status: v.optional(v.string()),
+                        reason: v.optional(v.string()),
+                        message: v.optional(v.string()),
+                    }),
+                ),
                 [],
             ),
         }),
@@ -39,6 +46,10 @@ const workloadSchema = v.object({
 });
 
 type Workload = v.InferOutput<typeof workloadSchema>;
+
+// Long enough for what passes by itself: a new namespace's ServiceAccount, a webhook restarting, or
+// a quota still held by pods that are stopping.
+const REPLICA_FAILURE_MS = 60_000;
 
 export type RolloutState = "progressing" | "ready" | "failed";
 
@@ -113,7 +124,9 @@ export async function restartWorkload(
 }
 
 /**
- * Polls a workload until it is ready, its Deployment deadline passes, or `timeoutMs` runs out.
+ * Polls a workload until it is ready, its Deployment deadline passes, `timeoutMs` runs out, or the
+ * API server has refused every new pod of a Deployment for a minute, as Pod Security does. `reason`
+ * is why it refuses pods.
  * shortcut: polls every 2s instead of watching; switch to `?watch=1` if clusters get many deploys.
  */
 export async function waitForRollout(
@@ -125,9 +138,10 @@ export async function waitForRollout(
     signal?: AbortSignal,
     // Tests poll faster than the API server should be.
     pollMs = 2_000,
-): Promise<Exclude<RolloutState, "progressing">> {
+): Promise<{ state: Exclude<RolloutState, "progressing">; reason?: string }> {
     const deadline = Date.now() + timeoutMs;
     let failedBefore = false;
+    let refusedSince: number | undefined;
 
     for (;;) {
         const workload = await client.json(
@@ -138,14 +152,32 @@ export async function waitForRollout(
         );
 
         const state = rolloutState(type.kind, workload);
+        const { metadata, status } = workload;
+
+        const reason = status.conditions.find(
+            (condition) => condition.type === "ReplicaFailure" && condition.status === "True",
+        )?.message;
+
+        // With some new pods running, the rollout may still free what the others wait for.
+        const refused =
+            reason !== undefined &&
+            status.updatedReplicas === 0 &&
+            status.observedGeneration >= metadata.generation;
+
+        refusedSince = refused ? (refusedSince ?? Date.now()) : undefined;
 
         // Going back to a template whose ReplicaSet exists keeps the last rollout's deadline
         // condition until the controller's next sync, so a failure only counts when seen twice.
         if (state === "failed" && !failedBefore) failedBefore = true;
-        else if (state !== "progressing") return state;
+        else if (state !== "progressing") return { state, reason };
         else failedBefore = false;
 
-        if (Date.now() >= deadline) return "failed";
+        if (
+            Date.now() >= deadline ||
+            (refusedSince !== undefined && Date.now() - refusedSince >= REPLICA_FAILURE_MS)
+        )
+            return { state: "failed", reason };
+
         await delay(pollMs, undefined, { signal });
     }
 }

@@ -105,6 +105,7 @@ class LitDither extends HTMLElement {
         // The docs' pattern sits beside the footer it belongs to.
         const area =
             this.closest<HTMLElement>("section, footer") ?? document.querySelector("footer");
+
         this.listeners = new AbortController();
         const { signal } = this.listeners;
 

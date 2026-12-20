@@ -38,7 +38,8 @@ as the Uncloud deploy:
 4. **Apply:** server-side apply with field manager `clowder` (`force=true`, so hand edits are
    taken back).
 5. **Roll out:** polls Deployments, StatefulSets and DaemonSets until ready (`kubectl rollout status`
-   rules), a Deployment's progress deadline, or 10 minutes. A failure names the pods' reasons
+   rules), a Deployment's progress deadline, a minute of the API server refusing all its new pods (Pod
+   Security, quotas), or 10 minutes. A failure names that refusal and the pods' reasons
    (`ImagePullBackOff`, `Unschedulable`, ...).
 
 Failures the user can fix throw `DeploymentError` after logging them.
