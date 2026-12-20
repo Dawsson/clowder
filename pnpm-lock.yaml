@@ -433,9 +433,6 @@ importers:
 
   apps/web:
     dependencies:
-      '@battlefieldduck/xterm-svelte':
-        specifier: ^2.3.0
-        version: 2.3.0(svelte@5.61.1)
       '@better-auth/api-key':
         specifier: 'catalog:'
         version: 1.7.15(@better-auth/core@1.7.15(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.4(zod@4.6.7))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(better-auth@1.7.15(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.61.1))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.61.1)(typescript@6.0.3))(drizzle-kit@1.0.0-rc.5-5935859)(drizzle-orm@1.0.0-rc.5-5935859(@effect/sql-pg@4.2.1(effect@4.2.1))(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@6.0.3))(zod@4.6.7))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.21)(svelte@5.61.1)(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)))(better-call@1.4.4(zod@4.6.7))
@@ -514,9 +511,6 @@ importers:
       '@tanstack/charts':
         specifier: ^1.0.0
         version: 1.5.1(preact@11.0.0-beta.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.21)(svelte@5.61.1)(vue@3.5.47(typescript@6.0.3))
-      '@tanstack/svelte-db':
-        specifier: 1.0.0-rc.1.5
-        version: 1.0.0-rc.1.5(svelte@5.61.1)(typescript@6.0.3)
       '@tanstack/svelte-query':
         specifier: ^6.1.48
         version: 6.4.10(svelte@5.61.1)
@@ -529,6 +523,12 @@ importers:
       '@varlock/vite-integration':
         specifier: 1.5.1
         version: 1.5.1(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(varlock@1.18.0)
+      '@xterm/addon-fit':
+        specifier: ^0.11.0
+        version: 0.11.0
+      '@xterm/xterm':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@xyflow/svelte':
         specifier: 1.7.0
         version: 1.7.0(svelte@5.61.1)
@@ -1342,11 +1342,6 @@ packages:
     peerDependenciesMeta:
       '@types/react':
         optional: true
-
-  '@battlefieldduck/xterm-svelte@2.3.0':
-    resolution: {integrity: sha512-wkuZFZCM98ntyfzYCUOG0ZhnDfy9/svlHtXWw0XEXx5s52NFVk3REvw7kWJZFegha3UejFCDFBOxPNl3AU19hQ==}
-    peerDependencies:
-      svelte: ^5.55.7
 
   '@better-auth/api-key@1.7.15':
     resolution: {integrity: sha512-ilTWBv4RIRNpIh/5jz8crSi3rBfYvBv6+2jDKcEG83yuQ5SxfS+Szn6a4IDx6M4a0HbJf9wR4yR3gy+d3ZBJQg==}
@@ -3923,16 +3918,6 @@ packages:
       vue:
         optional: true
 
-  '@tanstack/db-ivm@1.0.0-rc.1.3':
-    resolution: {integrity: sha512-4LhRE/6nypOURscUzRyjqffaANVBK8TDv/011cLz79NMxNpZuNgjzwV3s9Z+Rb1d4je+ooRBfPt8hPmGp6dPMw==}
-    peerDependencies:
-      typescript: '>=4.7'
-
-  '@tanstack/db@1.0.0-rc.1.5':
-    resolution: {integrity: sha512-Cpbrc7e1ZcM5j+l/hltVB4IuA6P2i1Py7WRqUsbb0Whof/eylpEfJzx0wgw/2PiOF+s3wJlIXArmghe/zjZR/g==}
-    peerDependencies:
-      typescript: '>=4.7'
-
   '@tanstack/match-sorter-utils@9.2.6':
     resolution: {integrity: sha512-DIpUSOhPfQ7u/qfUi/Wgm0wBO56MyBYXGvnlI0NcauDRPqdBUlAZZjW2Dxm92m+k1UWVhKw8YJ4f47+75Aujyw==}
     engines: {node: '>=20'}
@@ -3944,10 +3929,6 @@ packages:
     peerDependencies:
       fast-check: ^4.0.0
       vitest: 5.1.2
-
-  '@tanstack/pacer-lite@0.3.0':
-    resolution: {integrity: sha512-+YeHKWX5Zd1Irga2smwAolGtzOcf8VVYhM2QI5XEA5TN58iKKufTjhvrbTCEgLLglR1ynHMGVT/l4m5PkwOdaw==}
-    engines: {node: '>=20'}
 
   '@tanstack/query-core@5.108.1':
     resolution: {integrity: sha512-GBX6Xsc9E+9eVLLxuM7orQNbssQjpruOCbocBYwT78MjxOWT5I+CWdvEo0N+UM6+oCZEKxuSud1oFLvE3OEmIg==}
@@ -3962,11 +3943,6 @@ packages:
     resolution: {integrity: sha512-/qbRhSr4VwNS5l1ew4KiXs48fOl/8KKGkXBWKVHuoGluxO99pjKSNQBWPMFCMnUOJci5IMii8+0390ob1Tt9qg==}
     peerDependencies:
       solid-js: ^1.3.0
-
-  '@tanstack/svelte-db@1.0.0-rc.1.5':
-    resolution: {integrity: sha512-OGRhHHLeC67ffJlTy8qQ1H8AG4OJQJ++64bN1CN8JCQvgMBX0C93sJsSEt3OJdFrtrtlYon8l8tNd3UgrWqGzA==}
-    peerDependencies:
-      svelte: ^5.0.0
 
   '@tanstack/svelte-query-devtools@6.4.10':
     resolution: {integrity: sha512-rkucDBc+2GGBcCqtZU+GAQcIZEkqLtWiJ9nIuGQ7t6XsbQsMrWAeQNwOfUQaAlKoM2Lt/0HBrRomEi+Ntv428w==}
@@ -4749,35 +4725,8 @@ packages:
   '@workflow/serde@4.1.0':
     resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
 
-  '@xterm/addon-attach@0.12.0':
-    resolution: {integrity: sha512-1lxvXM4JYSm60lbFmE8WMOy2oF2ip3Ye8jWorSAmwy7x8FiC53netEJ5RguL8+FSRj79MUQsNCb2hprY2QA2ig==}
-
-  '@xterm/addon-clipboard@0.2.0':
-    resolution: {integrity: sha512-Dl31BCtBhLaUEECUbEiVcCLvLBbaeGYdT7NofB8OJkGTD3MWgBsaLjXvfGAD4tQNHhm6mbKyYkR7XD8kiZsdNg==}
-
   '@xterm/addon-fit@0.11.0':
     resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
-
-  '@xterm/addon-image@0.9.0':
-    resolution: {integrity: sha512-oYWA8/QAr5/Emwl1xL7WCoOqeG3IZfpzEz/OVq1j4Oi9934TQmHiyubClikRf0D/jL3JNiNuz/Lsqx0kXQ02BA==}
-
-  '@xterm/addon-progress@0.2.0':
-    resolution: {integrity: sha512-94uxxYyv30z3+6QIqJhCgALrzZfH7z2ounuZWQvb5Lp8dA7bWZmsUZGi5V7lKsq3Fyif4hTbaxq8YoCsQRtXgg==}
-
-  '@xterm/addon-search@0.16.0':
-    resolution: {integrity: sha512-9OeuBFu0/uZJPu+9AHKY6g/w0Czyb/Ut0A5t79I4ULoU4IfU5BEpPFVGQxP4zTTMdfZEYkVIRYbHBX1xWwjeSA==}
-
-  '@xterm/addon-serialize@0.14.0':
-    resolution: {integrity: sha512-uteyTU1EkrQa2Ux6P/uFl2fzmXI46jy5uoQMKEOM0fKTyiW7cSn0WrFenHm5vO5uEXX/GpwW/FgILvv3r0WbkA==}
-
-  '@xterm/addon-unicode11@0.9.0':
-    resolution: {integrity: sha512-FxDnYcyuXhNl+XSqGZL/t0U9eiNb/q3EWT5rYkQT/zuig8Gz/VagnQANKHdDWFM2lTMk9ly0EFQxxxtZUoRetw==}
-
-  '@xterm/addon-web-links@0.12.0':
-    resolution: {integrity: sha512-4Smom3RPyVp7ZMYOYDoC/9eGJJJqYhnPLGGqJ6wOBfB8VxPViJNSKdgRYb8NpaM6YSelEKbA2SStD7lGyqaobw==}
-
-  '@xterm/addon-webgl@0.19.0':
-    resolution: {integrity: sha512-b3fMOsyLVuCeNJWxolACEUED0vm7qC0cy4wRvf3oURSzDTYVQiGPhTnhWZwIHdvC48Y+oLhvYXnY4XDXPoJo6A==}
 
   '@xterm/xterm@6.0.0':
     resolution: {integrity: sha512-TQwDdQGtwwDt+2cgKDLn0IRaSxYu1tSUjgKarSDkUM0ZNiSRXFpjxEsvc/Zgc5kq5omJ+V0a8/kIM2WD3sMOYg==}
@@ -5923,10 +5872,6 @@ packages:
   forges@0.4.1:
     resolution: {integrity: sha512-FFvFo0gSAGpR/MWs/Rr7p0a4sp+quMk2Ysbe4sbCbS7FVtTjzyjWynMIVV43V/AlLbQRZmynnaiOHF/7yEM23w==}
     engines: {node: '>=22.18'}
-
-  fractional-indexing@3.4.0:
-    resolution: {integrity: sha512-8J3glhz2rrpKG6KmI7wmJo3zH1VjeOpN+vTJSw1fOyO+Viqq3zX6/5NGh6oaZB2qIAYdOYuu5Dz9xp4faOO0Pg==}
-    engines: {node: ^14.13.1 || >=16.0.0}
 
   framer-motion@14.14.0:
     resolution: {integrity: sha512-fidRX0VzkZdA9OovFiBSzJtt9/jLcJpna78Z+KCqQQZIWoIpN3tOhEXAhhAw/FObUUh+o3Y18yx1F4BP0mVJ8Q==}
@@ -8555,21 +8500,6 @@ snapshots:
       use-sync-external-store: 1.7.0(react@19.3.1)
     optionalDependencies:
       '@types/react': 19.3.4
-
-  '@battlefieldduck/xterm-svelte@2.3.0(svelte@5.61.1)':
-    dependencies:
-      '@xterm/addon-attach': 0.12.0
-      '@xterm/addon-clipboard': 0.2.0
-      '@xterm/addon-fit': 0.11.0
-      '@xterm/addon-image': 0.9.0
-      '@xterm/addon-progress': 0.2.0
-      '@xterm/addon-search': 0.16.0
-      '@xterm/addon-serialize': 0.14.0
-      '@xterm/addon-unicode11': 0.9.0
-      '@xterm/addon-web-links': 0.12.0
-      '@xterm/addon-webgl': 0.19.0
-      '@xterm/xterm': 6.0.0
-      svelte: 5.61.1
 
   '@better-auth/api-key@1.7.15(@better-auth/core@1.7.15(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.9.1)(better-call@1.4.4(zod@4.6.2))(jose@6.3.1)(kysely@0.29.10)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(better-auth@1.7.15(@opentelemetry/api@1.9.1)(@sveltejs/kit@2.70.4(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.3.3(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.58.0))(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(svelte@5.58.0)(typescript@6.0.3))(drizzle-kit@1.0.0-rc.5-5935859)(drizzle-orm@1.0.0-rc.5-5935859(@effect/sql-pg@4.2.1(effect@4.2.1))(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(effect@4.2.1)(pg@8.23.1)(valibot@1.6.0(typescript@6.0.3))(zod@4.6.2))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(solid-js@1.9.21)(svelte@5.58.0)(vitest@5.1.2)(vue@3.5.47(typescript@6.0.3)))(better-call@1.4.4(zod@4.6.2))':
     dependencies:
@@ -11590,18 +11520,6 @@ snapshots:
       svelte: 5.61.1
       vue: 3.5.47(typescript@6.0.3)
 
-  '@tanstack/db-ivm@1.0.0-rc.1.3(typescript@6.0.3)':
-    dependencies:
-      fractional-indexing: 3.4.0
-      typescript: 6.0.3
-
-  '@tanstack/db@1.0.0-rc.1.5(typescript@6.0.3)':
-    dependencies:
-      '@standard-schema/spec': 1.1.0
-      '@tanstack/db-ivm': 1.0.0-rc.1.3(typescript@6.0.3)
-      '@tanstack/pacer-lite': 0.3.0
-      typescript: 6.0.3
-
   '@tanstack/match-sorter-utils@9.2.6':
     dependencies:
       remove-accents: 0.5.0
@@ -11611,8 +11529,6 @@ snapshots:
       fast-check: 4.11.1
       typescript-for-tanstack-oracles: typescript@5.9.3
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.2000(@types/node@26.6.12)(jiti@2.7.0)(typescript@6.0.3)(yaml@2.9.1))(jsdom@30.1.3(@noble/hashes@2.5.0))
-
-  '@tanstack/pacer-lite@0.3.0': {}
 
   '@tanstack/query-core@5.108.1': {}
 
@@ -11635,13 +11551,6 @@ snapshots:
     dependencies:
       '@tanstack/virtual-core': 3.22.1
       solid-js: 1.9.21
-
-  '@tanstack/svelte-db@1.0.0-rc.1.5(svelte@5.61.1)(typescript@6.0.3)':
-    dependencies:
-      '@tanstack/db': 1.0.0-rc.1.5(typescript@6.0.3)
-      svelte: 5.61.1
-    transitivePeerDependencies:
-      - typescript
 
   '@tanstack/svelte-query-devtools@6.4.10(@tanstack/svelte-query@6.4.10(svelte@5.61.1))(svelte@5.61.1)':
     dependencies:
@@ -12384,27 +12293,7 @@ snapshots:
 
   '@workflow/serde@4.1.0': {}
 
-  '@xterm/addon-attach@0.12.0': {}
-
-  '@xterm/addon-clipboard@0.2.0':
-    dependencies:
-      js-base64: 3.9.10
-
   '@xterm/addon-fit@0.11.0': {}
-
-  '@xterm/addon-image@0.9.0': {}
-
-  '@xterm/addon-progress@0.2.0': {}
-
-  '@xterm/addon-search@0.16.0': {}
-
-  '@xterm/addon-serialize@0.14.0': {}
-
-  '@xterm/addon-unicode11@0.9.0': {}
-
-  '@xterm/addon-web-links@0.12.0': {}
-
-  '@xterm/addon-webgl@0.19.0': {}
 
   '@xterm/xterm@6.0.0': {}
 
@@ -13392,8 +13281,6 @@ snapshots:
       tiny-inflate: 1.0.3
 
   forges@0.4.1: {}
-
-  fractional-indexing@3.4.0: {}
 
   framer-motion@14.14.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:

@@ -2,11 +2,11 @@
     import { page } from "$app/state";
     import AppShell from "$lib/components/sidebar/app-shell.svelte";
     import AppSidebar from "$lib/components/sidebar/sidebar.svelte";
-    import AdminSidebar from "$lib/components/sidebar/admin-sidebar.svelte";
-    import ProjectSidebar from "$lib/components/sidebar/project-sidebar.svelte";
     import { isProjectView } from "$lib/components/sidebar/nav-sections";
     import { restoreScroll } from "$lib/components/sidebar/restore-scroll";
-    import SearchPalette from "$lib/components/search/search-palette.svelte";
+    import SearchPaletteHost from "$lib/components/search/search-palette-host.svelte";
+    import type AdminSidebarType from "$lib/components/sidebar/admin-sidebar.svelte";
+    import type ProjectSidebarType from "$lib/components/sidebar/project-sidebar.svelte";
 
     const { children, data } = $props();
 
@@ -19,6 +19,37 @@
             if (scroller) restoreScroll(scroller, top);
         },
     };
+
+    const isAdminRoute = $derived(
+        page.url.pathname === "/admin" ||
+            page.url.pathname.startsWith("/admin/"),
+    );
+
+    const isProjectRoute = $derived(isProjectView(page.route.id));
+
+    let AdminSidebar = $state<typeof AdminSidebarType>();
+
+    let ProjectSidebar = $state<typeof ProjectSidebarType>();
+
+    $effect(() => {
+        if (isAdminRoute && !AdminSidebar) {
+            void import("$lib/components/sidebar/admin-sidebar.svelte").then(
+                (mod) => {
+                    AdminSidebar = mod.default;
+                },
+            );
+        }
+    });
+
+    $effect(() => {
+        if (isProjectRoute && !ProjectSidebar) {
+            void import("$lib/components/sidebar/project-sidebar.svelte").then(
+                (mod) => {
+                    ProjectSidebar = mod.default;
+                },
+            );
+        }
+    });
 
     const fullPage = $derived(
         page.route.id === "/(app)/deployments/[deploymentId]" ||
@@ -41,10 +72,14 @@
     bleed={page.route.id === "/(app)/projects/[projectId]/canvas"}
 >
     {#snippet sidebar()}
-        {#if page.url.pathname === "/admin" || page.url.pathname.startsWith("/admin/")}
-            <AdminSidebar user={data.user} />
-        {:else if isProjectView(page.route.id)}
-            <ProjectSidebar user={data.user} />
+        {#if isAdminRoute}
+            {#if AdminSidebar}
+                <AdminSidebar user={data.user} />
+            {/if}
+        {:else if isProjectRoute}
+            {#if ProjectSidebar}
+                <ProjectSidebar user={data.user} />
+            {/if}
         {:else}
             <AppSidebar
                 user={data.user}
@@ -55,4 +90,4 @@
     {/snippet}
 </AppShell>
 
-<SearchPalette />
+<SearchPaletteHost />

@@ -32,6 +32,43 @@ const gitCommit = process.env.APP_VERSION
     ? process.env.GIT_COMMIT?.slice(0, 7) || null
     : devCommit();
 
+// Collapse dozens of tiny 1–5 kB shared vendor chunks into a few cacheable client groups
+// without pulling route-only heavy libraries (xyflow, codemirror, xterm, charts, trees) into them.
+const clientChunkGroups = {
+    name: "client-chunk-groups",
+    configEnvironment(name: string) {
+        if (name !== "client") return;
+
+        return {
+            build: {
+                rolldownOptions: {
+                    output: {
+                        codeSplitting: {
+                            groups: [
+                                {
+                                    name: "vendor-ui",
+                                    test: /node_modules\/(@floating-ui|svelte-toolbelt)\//,
+                                    priority: 20,
+                                },
+                                {
+                                    name: "vendor-data",
+                                    test: /node_modules\/(@tanstack\/svelte-query|@tanstack\/query-core|@orpc\/client|@orpc\/tanstack-query|nuqs-svelte)\//,
+                                    priority: 20,
+                                },
+                                {
+                                    name: "vendor-style",
+                                    test: /node_modules\/(tailwind-merge|tailwind-variants|clsx)\//,
+                                    priority: 20,
+                                },
+                            ],
+                        },
+                    },
+                },
+            },
+        };
+    },
+};
+
 export default defineConfig({
     test: {
         // Vitest v4 compatibility: preserve mock call history.
@@ -49,6 +86,7 @@ export default defineConfig({
         alias: [{ find: /^@tanstack\/svelte-query$/, replacement: svelteQuery }],
     },
     plugins: [
+        clientChunkGroups,
         monitoringWorker(),
         rpcSocket(),
         varlockVitePlugin({ ssrInjectMode: "auto-load" }),

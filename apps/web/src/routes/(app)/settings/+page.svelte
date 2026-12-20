@@ -1,16 +1,5 @@
 <script lang="ts">
-    import OrganizationApiKeys from "$lib/components/settings/organization-api-keys.svelte";
-    import OrganizationAuditLog from "$lib/components/settings/organization-audit-log.svelte";
-    import OrganizationDanger from "$lib/components/settings/organization-danger.svelte";
-    import OrganizationGeneral from "$lib/components/settings/organization-general.svelte";
-    import OrganizationMembers from "$lib/components/settings/organization-members.svelte";
-    import OrganizationNotifications from "$lib/components/settings/organization-notifications.svelte";
-    import OrganizationSso from "$lib/components/settings/organization-sso.svelte";
-    import OrganizationSandboxImages from "$lib/components/settings/organization-sandbox-images.svelte";
-    import PasswordSettings from "$lib/components/settings/password-settings.svelte";
-    import PreferencesSettings from "$lib/components/settings/preferences-settings.svelte";
-    import ProfileSettings from "$lib/components/settings/profile-settings.svelte";
-    import SessionSettings from "$lib/components/settings/session-settings.svelte";
+    import { Lazy } from "$lib/lazy.svelte";
     import {
         activeSection,
         sectionParser,
@@ -40,40 +29,143 @@
             section.current,
         ),
     );
+
+    const profile = new Lazy(
+        () =>
+            import("$lib/components/settings/profile-settings.svelte"),
+    );
+
+    const preferences = new Lazy(
+        () =>
+            import("$lib/components/settings/preferences-settings.svelte"),
+    );
+
+    const password = new Lazy(
+        () =>
+            import("$lib/components/settings/password-settings.svelte"),
+    );
+
+    const sessions = new Lazy(
+        () =>
+            import("$lib/components/settings/session-settings.svelte"),
+    );
+
+    const orgGeneral = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-general.svelte"),
+    );
+
+    const orgMembers = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-members.svelte"),
+    );
+
+    const orgSandboxImages = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-sandbox-images.svelte"),
+    );
+
+    const orgNotifications = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-notifications.svelte"),
+    );
+
+    const orgSso = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-sso.svelte"),
+    );
+
+    const orgApiKeys = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-api-keys.svelte"),
+    );
+
+    const orgAuditLog = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-audit-log.svelte"),
+    );
+
+    const orgDanger = new Lazy(
+        () =>
+            import("$lib/components/settings/organization-danger.svelte"),
+    );
+
+    $effect(() => {
+        switch (active) {
+            case "profile":
+                profile.load();
+                break;
+            case "preferences":
+                preferences.load();
+                break;
+            case "security":
+                password.load();
+                sessions.load();
+                break;
+            case "organization":
+                orgGeneral.load();
+                break;
+            case "members":
+                orgMembers.load();
+                break;
+            case "sandbox-images":
+                orgSandboxImages.load();
+                break;
+            case "notifications":
+                orgNotifications.load();
+                break;
+            case "single-sign-on":
+                orgSso.load();
+                break;
+            case "api-keys":
+                orgApiKeys.load();
+                break;
+            case "audit-log":
+                orgAuditLog.load();
+                break;
+            case "danger":
+                orgDanger.load();
+                break;
+        }
+    });
 </script>
 
 <svelte:head><title>Settings / Clowder</title></svelte:head>
 <div class="mx-auto w-full max-w-2xl pt-6 sm:pt-8">
-    {#if active === "profile"}
-        <ProfileSettings user={data.user} />
-    {:else if active === "preferences"}
-        <PreferencesSettings />
+    {#if active === "profile" && profile.current}
+        <profile.current user={data.user} />
+    {:else if active === "preferences" && preferences.current}
+        <preferences.current />
     {:else if active === "security"}
         <div class="space-y-10">
-            <PasswordSettings />
-            <SessionSettings />
+            {#if password.current}
+                <password.current />
+            {/if}
+            {#if sessions.current}
+                <sessions.current />
+            {/if}
         </div>
     {:else if organization}
-        {#if active === "organization"}
-            <OrganizationGeneral {organization} {canManage} />
-        {:else if active === "members"}
-            <OrganizationMembers
+        {#if active === "organization" && orgGeneral.current}
+            <orgGeneral.current {organization} {canManage} />
+        {:else if active === "members" && orgMembers.current}
+            <orgMembers.current
                 organizationId={organization.id}
                 currentUserEmail={data.user.email}
                 {canManage}
             />
-        {:else if active === "sandbox-images"}
-            <OrganizationSandboxImages />
-        {:else if active === "notifications"}
-            <OrganizationNotifications />
-        {:else if active === "single-sign-on"}
-            <OrganizationSso />
-        {:else if active === "api-keys"}
-            <OrganizationApiKeys {organization} />
-        {:else if active === "audit-log"}
-            <OrganizationAuditLog />
-        {:else if active === "danger"}
-            <OrganizationDanger {organization} />
+        {:else if active === "sandbox-images" && orgSandboxImages.current}
+            <orgSandboxImages.current />
+        {:else if active === "notifications" && orgNotifications.current}
+            <orgNotifications.current />
+        {:else if active === "single-sign-on" && orgSso.current}
+            <orgSso.current />
+        {:else if active === "api-keys" && orgApiKeys.current}
+            <orgApiKeys.current {organization} />
+        {:else if active === "audit-log" && orgAuditLog.current}
+            <orgAuditLog.current />
+        {:else if active === "danger" && orgDanger.current}
+            <orgDanger.current {organization} />
         {/if}
     {/if}
 </div>

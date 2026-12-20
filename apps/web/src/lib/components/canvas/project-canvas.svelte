@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Lazy } from "$lib/lazy.svelte";
     import { client, orpc, queryClient } from "$lib/api/orpc";
     import { allExited } from "$lib/resources/container-info";
     import { useHeaderActions } from "$lib/components/sidebar/header-actions";
@@ -53,9 +54,7 @@
         edgeLayers,
         type EdgeLayer,
     } from "./controls/canvas-controls.svelte";
-    import GroupDialogs from "./controls/group-dialogs.svelte";
     import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
-    import MoveServiceDialog from "./controls/move-service-dialog.svelte";
     import {
         buildCanvas,
         buildEdges,
@@ -88,11 +87,28 @@
     } from "./graph";
     import CardNode from "./nodes/card-node.svelte";
     import StackNode from "./nodes/stack-node.svelte";
-    import CanvasConfigPanel from "./panel/canvas-config-panel.svelte";
-    import CanvasPanel from "./panel/canvas-panel.svelte";
-    import CanvasVolumePanel from "./panel/canvas-volume-panel.svelte";
     import PanelResizeHandle from "./panel/panel-resize-handle.svelte";
     import { PanelSize } from "./panel/panel-size.svelte";
+
+    const canvasPanel = new Lazy(
+        () => import("./panel/canvas-panel.svelte"),
+    );
+
+    const canvasConfigPanel = new Lazy(
+        () => import("./panel/canvas-config-panel.svelte"),
+    );
+
+    const canvasVolumePanel = new Lazy(
+        () => import("./panel/canvas-volume-panel.svelte"),
+    );
+
+    const groupDialogs = new Lazy(
+        () => import("./controls/group-dialogs.svelte"),
+    );
+
+    const moveServiceDialog = new Lazy(
+        () => import("./controls/move-service-dialog.svelte"),
+    );
 
     let {
         projectId,
@@ -1055,6 +1071,21 @@
     }
 
     useHeaderActions(headerActions);
+
+    $effect(() => {
+        if (!selectedResource) return;
+
+        if (selectedConfig) canvasConfigPanel.load();
+        else if (selectedVolume) canvasVolumePanel.load();
+        else canvasPanel.load();
+    });
+
+    $effect(() => {
+        if (editing.action === "move-service")
+            moveServiceDialog.load();
+        else if (editing.action && editing.action !== "delete-group")
+            groupDialogs.load();
+    });
 </script>
 
 {#snippet headerActions()}
@@ -1364,46 +1395,56 @@
 
     {#if selectedResource && selectedConfig}
         {#key selected.current}
-            <CanvasConfigPanel
-                resource={selectedResource}
-                config={selectedConfig}
-                services={selectedGraph?.services ?? []}
-                width={panel.width}
-                inset={panel.narrow}
-                full={panel.full}
-                onclose={() => select(null)}
-                onremove={() =>
-                    dialogs?.askRemoveConfig(selected.current ?? "")}
-            />
+            {#if canvasConfigPanel.current}
+                <canvasConfigPanel.current
+                    resource={selectedResource}
+                    config={selectedConfig}
+                    services={selectedGraph?.services ?? []}
+                    width={panel.width}
+                    inset={panel.narrow}
+                    full={panel.full}
+                    onclose={() => select(null)}
+                    onremove={() =>
+                        dialogs?.askRemoveConfig(
+                            selected.current ?? "",
+                        )}
+                />
+            {/if}
         {/key}
     {:else if selectedResource && selectedVolume}
         {#key selected.current}
-            <CanvasVolumePanel
-                resource={selectedResource}
-                volume={selectedVolume}
-                services={selectedGraph?.services ?? []}
-                width={panel.width}
-                inset={panel.narrow}
-                full={panel.full}
-                onclose={() => select(null)}
-                onremove={() =>
-                    dialogs?.askRemoveVolume(selected.current ?? "")}
-            />
+            {#if canvasVolumePanel.current}
+                <canvasVolumePanel.current
+                    resource={selectedResource}
+                    volume={selectedVolume}
+                    services={selectedGraph?.services ?? []}
+                    width={panel.width}
+                    inset={panel.narrow}
+                    full={panel.full}
+                    onclose={() => select(null)}
+                    onremove={() =>
+                        dialogs?.askRemoveVolume(
+                            selected.current ?? "",
+                        )}
+                />
+            {/if}
         {/key}
     {:else if selectedResource}
         {#key selectedResource.id}
-            <CanvasPanel
-                {clusterId}
-                resource={selectedResource}
-                services={selectedGraph?.services ?? []}
-                {selectedService}
-                icon={selectedIcon}
-                changed={selectedGraph?.changed ?? false}
-                width={panel.width}
-                inset={panel.narrow}
-                full={panel.full}
-                onclose={() => select(null)}
-            />
+            {#if canvasPanel.current}
+                <canvasPanel.current
+                    {clusterId}
+                    resource={selectedResource}
+                    services={selectedGraph?.services ?? []}
+                    {selectedService}
+                    icon={selectedIcon}
+                    changed={selectedGraph?.changed ?? false}
+                    width={panel.width}
+                    inset={panel.narrow}
+                    full={panel.full}
+                    onclose={() => select(null)}
+                />
+            {/if}
         {/key}
     {/if}
 
@@ -1433,16 +1474,18 @@
     onerror={(message) => (moveNotice = { message, warnings: [] })}
 />
 
-<GroupDialogs
-    {projectId}
-    group={editing.group}
-    resource={editing.resource}
-    members={resources.filter(
-        (resource) => resource.groupId === editing.group?.id,
-    )}
-    action={editing.action}
-    onclose={() => void edit.set(null)}
-/>
+{#if editing.action && groupDialogs.current}
+    <groupDialogs.current
+        {projectId}
+        group={editing.group}
+        resource={editing.resource}
+        members={resources.filter(
+            (resource) => resource.groupId === editing.group?.id,
+        )}
+        action={editing.action}
+        onclose={() => void edit.set(null)}
+    />
+{/if}
 
 <ConfirmDialog
     bind:open={
@@ -1464,9 +1507,9 @@
     }}
 />
 
-{#if editing.action === "move-service" && editing.resource}
+{#if editing.action === "move-service" && editing.resource && moveServiceDialog.current}
     {@const from = editing.resource}
-    <MoveServiceDialog
+    <moveServiceDialog.current
         resource={from}
         services={(
             graph.find((entry) => entry.id === from.id)?.services ??

@@ -54,18 +54,6 @@
     }
 </script>
 
-<svelte:window
-    onkeydown={(event) => {
-        if (
-            (event.ctrlKey || event.metaKey) &&
-            event.key.toLowerCase() === "k"
-        ) {
-            event.preventDefault();
-            void open.set(open.current ? null : true);
-        }
-    }}
-/>
-
 <CommandDialog
     bind:open={
         () => open.current, (value) => void open.set(value || null)

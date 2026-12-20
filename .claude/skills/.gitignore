@@ -23,7 +23,6 @@
 /oracles-setup
 /prepare-chart-data
 /ship-accessible-charts
-/svelte-db
 /update-and-animate-charts
 /varlock
 # pnpm end

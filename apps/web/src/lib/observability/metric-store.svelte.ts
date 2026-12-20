@@ -8,7 +8,6 @@ import {
     type ObservabilityRange,
     type PackedMetricSeries,
 } from "@clowder/api/observability";
-import { createCollection, inArray, useLiveQuery } from "@tanstack/svelte-db";
 
 /** One series of one fetched window (a cluster's metric over a range at a point budget). */
 export type StoredSeries = MetricSeries & { key: string; window: string };
@@ -32,36 +31,17 @@ export type MetricWindowState = {
     status: "ok" | "no-routes" | "not-collecting";
 };
 
-type Sync = {
-    begin: () => void;
-    write: (
-        message:
-            | { type: "insert" | "update"; value: StoredSeries }
-            | { type: "delete"; key: string },
-    ) => void;
-    commit: () => void;
-};
-
-let sync: Sync | undefined;
-
 /**
  * Every observability chart's series, kept in the browser like Grafana's data frames: pages fetch
  * only the newest samples and filter, sum and rank them here. Only the browser ever writes to it,
  * so a server render, shared between users, always sees it empty.
+ *
+ * Stored in plain Maps (unproxied) so summing thousands of samples doesn't pay Svelte proxy
+ * overhead; `revision` notifies subscribers once per response.
  */
-export const metricSeries = createCollection<StoredSeries, string>({
-    id: "metric-series",
-    getKey: (row) => row.key,
-    // Rows leave with their window's query (see below), never on their own.
-    gcTime: 0,
-    startSync: true,
-    sync: {
-        sync: (params) => {
-            sync = params;
-            params.markReady();
-        },
-    },
-});
+const byWindow = new Map<string, Map<string, StoredSeries>>();
+
+let revision = $state(0);
 
 export function windowKey(request: MetricRequest) {
     return JSON.stringify([slotKey(request), request.range]);
@@ -130,7 +110,7 @@ export function mergeWindow(
 }
 
 function rowsOf(window: string) {
-    return metricSeries.toArray.filter((row) => row.window === window);
+    return [...(byWindow.get(window)?.values() ?? [])];
 }
 
 /** Seconds of the newest sample stored for a window, or undefined when it has none. */
@@ -145,33 +125,35 @@ function newest(window: string) {
 }
 
 function apply(window: string, start: number, series: PackedMetricSeries[], full: boolean) {
-    if (!browser || !sync) throw new Error("Metric series are only stored in the browser.");
+    if (!browser) throw new Error("Metric series are only stored in the browser.");
 
     const rows = rowsOf(window);
     const { upserts, deletes } = mergeWindow(rows, window, start, series, full);
-    const existing = new Set(rows.map((row) => row.key));
 
-    // One transaction per response, so live queries recompute once.
-    sync.begin();
+    let map = byWindow.get(window);
 
-    for (const value of upserts)
-        sync.write({ type: existing.has(value.key) ? "update" : "insert", value });
+    if (!map && upserts.length > 0) {
+        map = new Map();
+        byWindow.set(window, map);
+    }
 
-    for (const key of deletes) sync.write({ type: "delete", key });
-    sync.commit();
+    if (map) {
+        for (const value of upserts) map.set(value.key, value);
+
+        for (const key of deletes) map.delete(key);
+
+        if (map.size === 0) byWindow.delete(window);
+    }
+
+    revision++;
 }
 
 function dropWindow(window: string) {
     steps.delete(window);
 
     for (const [slot, state] of lastShown) if (state.window === window) lastShown.delete(slot);
-    const rows = rowsOf(window);
 
-    if (!sync || !rows.length) return;
-    sync.begin();
-
-    for (const row of rows) sync.write({ type: "delete", key: row.key });
-    sync.commit();
+    if (byWindow.delete(window)) revision++;
 }
 
 const queryPrefix = "metric-series";
@@ -225,27 +207,14 @@ export function metricQueryOptions(request: MetricRequest) {
 
 /** The stored series of these windows, by window, kept current as fetches land. */
 export function useMetricSeries(windows: () => string[]) {
-    const query = useLiveQuery(
-        (q) =>
-            q
-                .from({ series: metricSeries })
-                .where(({ series }) => inArray(series.window, windows())),
-        [() => windows().join("\n")],
-    );
-
     const grouped = $derived.by(() => {
+        void revision;
         const result = new Map<string, MetricSeries[]>();
 
-        // The live query keeps its rows in deep $state; the collection's own objects aren't proxied,
-        // so the sums over thousands of samples don't pay for a proxy read each.
-        for (const { key } of query.data) {
-            const row = metricSeries.get(key);
+        for (const window of windows()) {
+            const rows = byWindow.get(window);
 
-            if (!row) continue;
-            const list = result.get(row.window);
-
-            if (list) list.push(row);
-            else result.set(row.window, [row]);
+            if (rows && rows.size > 0) result.set(window, [...rows.values()]);
         }
 
         return result;

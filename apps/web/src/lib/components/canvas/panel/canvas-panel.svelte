@@ -1,9 +1,5 @@
 <script lang="ts">
-    import { page } from "$app/state";
-    import CanvasDeploymentLogs from "./canvas-deployment-logs.svelte";
-    import CanvasResourceLogs from "./canvas-resource-logs.svelte";
-    import ResourceMetricsView from "$lib/components/projects/resource-metrics-view.svelte";
-    import BucketFiles from "$lib/components/s3/bucket-files.svelte";
+    import { Lazy } from "$lib/lazy.svelte";
     import BucketIcon from "$lib/components/shared/bucket-icon.svelte";
     import { Button } from "$lib/components/ui/button";
     import { Frame, FramePanel } from "$lib/components/ui/frame";
@@ -31,19 +27,7 @@
         type CanvasService,
     } from "../graph";
     import { queryClient } from "$lib/api/orpc";
-    import CanvasCompose from "./canvas-compose.svelte";
-    import { clusterImageSizes } from "./editor-image-sizes.svelte";
-    import CanvasSandboxCompose from "./canvas-sandbox-compose.svelte";
-    import DatabaseConfig from "./database/database-config.svelte";
-    import DatabaseData from "./database/database-data.svelte";
-    import DatabaseStats from "./database/database-stats.svelte";
-    import CanvasDeployments from "./canvas-deployments.svelte";
-    import CanvasPodsDialog from "./canvas-pods-dialog.svelte";
-    import CanvasSettings from "./canvas-settings.svelte";
-    import CanvasTerminal from "./canvas-terminal.svelte";
-    import CanvasBucketVariables from "./canvas-bucket-variables.svelte";
-    import CanvasManifestVariables from "./canvas-manifest-variables.svelte";
-    import CanvasVariables from "./canvas-variables.svelte";
+    import { clusterImageSizes } from "./cluster-image-sizes";
     import { getCanvasCluster } from "../context";
 
     let {
@@ -249,6 +233,119 @@
     const edge = $derived(
         inset ? "right-0" : "right-0 rounded-tl-xl",
     );
+
+    const bucketFiles = new Lazy(
+        () => import("$lib/components/s3/bucket-files.svelte"),
+    );
+
+    const deploymentsTab = new Lazy(
+        () => import("./canvas-deployments.svelte"),
+    );
+
+    const deploymentLogs = new Lazy(
+        () => import("./canvas-deployment-logs.svelte"),
+    );
+
+    const resourceLogs = new Lazy(
+        () => import("./canvas-resource-logs.svelte"),
+    );
+
+    const metricsView = new Lazy(
+        () =>
+            import("$lib/components/projects/resource-metrics-view.svelte"),
+    );
+
+    const composeTab = new Lazy(
+        () => import("./canvas-compose.svelte"),
+    );
+
+    const sandboxComposeTab = new Lazy(
+        () => import("./canvas-sandbox-compose.svelte"),
+    );
+
+    const databaseConfig = new Lazy(
+        () => import("./database/database-config.svelte"),
+    );
+
+    const databaseData = new Lazy(
+        () => import("./database/database-data.svelte"),
+    );
+
+    const databaseStats = new Lazy(
+        () => import("./database/database-stats.svelte"),
+    );
+
+    const podsDialog = new Lazy(
+        () => import("./canvas-pods-dialog.svelte"),
+    );
+
+    const settingsTab = new Lazy(
+        () => import("./canvas-settings.svelte"),
+    );
+
+    const terminalTab = new Lazy(
+        () => import("./canvas-terminal.svelte"),
+    );
+
+    const bucketVariables = new Lazy(
+        () => import("./canvas-bucket-variables.svelte"),
+    );
+
+    const manifestVariables = new Lazy(
+        () => import("./canvas-manifest-variables.svelte"),
+    );
+
+    const variablesTab = new Lazy(
+        () => import("./canvas-variables.svelte"),
+    );
+
+    $effect(() => {
+        if (describePods.current && isManifests) podsDialog.load();
+    });
+
+    $effect(() => {
+        if (deployment.current) deploymentLogs.load();
+    });
+
+    $effect(() => {
+        switch (active) {
+            case "files":
+                bucketFiles.load();
+                break;
+            case "deployments":
+                deploymentsTab.load();
+                break;
+            case "tables":
+                if (resource.deploymentId) databaseData.load();
+                break;
+            case "config":
+                databaseConfig.load();
+                break;
+            case "variables":
+                if (isBucket) bucketVariables.load();
+                else if (isManifests) manifestVariables.load();
+                else variablesTab.load();
+                break;
+            case "compose":
+                if (resource.type === "sandbox")
+                    sandboxComposeTab.load();
+                else composeTab.load();
+                break;
+            case "metrics":
+                if (isPostgres && !isManifests) databaseStats.load();
+                metricsView.load();
+                break;
+            case "logs":
+                resourceLogs.load();
+                break;
+            case "terminal":
+                terminalTab.load();
+                break;
+            default:
+                settingsTab.load();
+                break;
+        }
+    });
 </script>
 
 {#snippet resourceIcon()}
@@ -334,8 +431,8 @@
                 <X class="size-4" aria-hidden="true" />
             </Button>
         </header>
-        {#if isManifests}
-            <CanvasPodsDialog
+        {#if isManifests && describePods.current && podsDialog.current}
+            <podsDialog.current
                 bind:open={
                     () => describePods.current,
                     (open) => void describePods.set(open || null)
@@ -392,19 +489,23 @@
             role="tabpanel"
         >
             {#if active === "files"}
-                <BucketFiles
-                    projectId={resource.projectId}
-                    resourceId={resource.id}
-                />
+                {#if bucketFiles.current}
+                    <bucketFiles.current
+                        projectId={resource.projectId}
+                        resourceId={resource.id}
+                    />
+                {/if}
             {:else if active === "deployments"}
-                <CanvasDeployments
-                    {clusterId}
-                    {resource}
-                    {services}
-                    {selectedService}
-                    {icon}
-                    {changed}
-                />
+                {#if deploymentsTab.current}
+                    <deploymentsTab.current
+                        {clusterId}
+                        {resource}
+                        {services}
+                        {selectedService}
+                        {icon}
+                        {changed}
+                    />
+                {/if}
             {:else if active === "tables" && !resource.deploymentId}
                 <p
                     class="px-4 py-12 text-center text-sm text-muted-foreground"
@@ -412,51 +513,76 @@
                     Deploy this database to browse its tables.
                 </p>
             {:else if active === "tables"}
-                <DatabaseData input={databaseInput} />
+                {#if databaseData.current}
+                    <databaseData.current input={databaseInput} />
+                {/if}
             {:else if active === "config"}
-                <DatabaseConfig input={databaseInput} />
+                {#if databaseConfig.current}
+                    <databaseConfig.current input={databaseInput} />
+                {/if}
             {:else if active === "variables" && isBucket}
-                <CanvasBucketVariables {resource} />
+                {#if bucketVariables.current}
+                    <bucketVariables.current {resource} />
+                {/if}
             {:else if active === "variables" && isManifests}
-                <CanvasManifestVariables
-                    {resource}
-                    onraw={() => void tab.set("compose")}
-                />
+                {#if manifestVariables.current}
+                    <manifestVariables.current
+                        {resource}
+                        onraw={() => void tab.set("compose")}
+                    />
+                {/if}
             {:else if active === "variables"}
-                <CanvasVariables {resource} />
+                {#if variablesTab.current}
+                    <variablesTab.current {resource} />
+                {/if}
             {:else if active === "compose" && resource.type === "sandbox"}
-                <CanvasSandboxCompose {resource} {clusterId} />
+                {#if sandboxComposeTab.current}
+                    <sandboxComposeTab.current
+                        {resource}
+                        {clusterId}
+                    />
+                {/if}
             {:else if active === "compose"}
-                <CanvasCompose {resource} {clusterId} />
+                {#if composeTab.current}
+                    <composeTab.current {resource} {clusterId} />
+                {/if}
             {:else if active === "metrics"}
                 <!-- Its query statistics are a Compose edit. -->
-                {#if isPostgres && !isManifests}
+                {#if isPostgres && !isManifests && databaseStats.current}
                     <div class="@container mb-10">
-                        <DatabaseStats input={databaseInput} />
+                        <databaseStats.current
+                            input={databaseInput}
+                        />
                     </div>
                 {/if}
-                <ResourceMetricsView
-                    projectId={resource.projectId}
-                    resourceId={resource.id}
-                />
+                {#if metricsView.current}
+                    <metricsView.current
+                        projectId={resource.projectId}
+                        resourceId={resource.id}
+                    />
+                {/if}
             {:else if active === "logs"}
-                <CanvasResourceLogs
-                    projectId={resource.projectId}
-                    resourceId={resource.id}
-                    serviceName={selectedService}
-                    focused={!stacked}
-                />
+                {#if resourceLogs.current}
+                    <resourceLogs.current
+                        projectId={resource.projectId}
+                        resourceId={resource.id}
+                        serviceName={selectedService}
+                        focused={!stacked}
+                    />
+                {/if}
             {:else if active === "terminal"}
                 <!-- A new service gets its own shell. -->
                 {#key selectedService}
-                    <CanvasTerminal
-                        projectId={resource.projectId}
-                        resourceId={resource.id}
-                        service={selectedService}
-                    />
+                    {#if terminalTab.current}
+                        <terminalTab.current
+                            projectId={resource.projectId}
+                            resourceId={resource.id}
+                            service={selectedService}
+                        />
+                    {/if}
                 {/key}
-            {:else}
-                <CanvasSettings {resource} {services} />
+            {:else if settingsTab.current}
+                <settingsTab.current {resource} {services} />
             {/if}
         </FramePanel>
     </Frame>
@@ -478,19 +604,22 @@
         out:fly|global={leave}
     >
         {#key deployment.current}
-            <CanvasDeploymentLogs
-                deploymentId={deployment.current}
-                name={resource.name}
-                {icon}
-                redeploy={!changed && deploysFromSpec(resource.type)
-                    ? {
-                          projectId: resource.projectId,
-                          resourceId: resource.id,
-                      }
-                    : undefined}
-                onclose={() => void deployment.set(null)}
-                onopen={(id) => void deployment.set(id)}
-            />
+            {#if deploymentLogs.current}
+                <deploymentLogs.current
+                    deploymentId={deployment.current}
+                    name={resource.name}
+                    {icon}
+                    redeploy={!changed &&
+                    deploysFromSpec(resource.type)
+                        ? {
+                              projectId: resource.projectId,
+                              resourceId: resource.id,
+                          }
+                        : undefined}
+                    onclose={() => void deployment.set(null)}
+                    onopen={(id) => void deployment.set(id)}
+                />
+            {/if}
         {/key}
     </aside>
 {/if}

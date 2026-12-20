@@ -1,15 +1,10 @@
 <script lang="ts">
     import { syncMetricCharts } from "$lib/components/observability/chart-sync";
     import { browser } from "$app/environment";
-    import DnsView from "$lib/components/observability/dns-view.svelte";
-    import HealthView from "$lib/components/observability/health-view.svelte";
-    import MachinesView from "$lib/components/observability/machines-view.svelte";
-    import OverviewView from "$lib/components/observability/overview-view.svelte";
+    import { Lazy } from "$lib/lazy.svelte";
     import RangeControls from "$lib/components/observability/range-controls.svelte";
     import { useObservabilityRange } from "$lib/components/observability/range";
-    import ServicesView, {
-        type ServiceChart,
-    } from "$lib/components/observability/services-view.svelte";
+    import type { ServiceChart } from "$lib/components/observability/services-view.svelte";
     import { useHeaderActions } from "$lib/components/sidebar/header-actions";
     import {
         Alert,
@@ -89,6 +84,50 @@
     } from "nuqs-svelte";
 
     const { view }: { view: ObservabilityView } = $props();
+
+    const overviewView = new Lazy(
+        () =>
+            import("$lib/components/observability/overview-view.svelte"),
+    );
+
+    const machinesView = new Lazy(
+        () =>
+            import("$lib/components/observability/machines-view.svelte"),
+    );
+
+    const dnsView = new Lazy(
+        () => import("$lib/components/observability/dns-view.svelte"),
+    );
+
+    const servicesView = new Lazy(
+        () =>
+            import("$lib/components/observability/services-view.svelte"),
+    );
+
+    const healthView = new Lazy(
+        () =>
+            import("$lib/components/observability/health-view.svelte"),
+    );
+
+    $effect(() => {
+        switch (view) {
+            case "overview":
+                overviewView.load();
+                break;
+            case "machines":
+                machinesView.load();
+                break;
+            case "dns":
+                dnsView.load();
+                break;
+            case "services":
+                servicesView.load();
+                break;
+            case "health":
+                healthView.load();
+                break;
+        }
+    });
 
     const title = $derived(
         observabilityViews.find((item) => item.id === view)?.title,
@@ -735,8 +774,8 @@
             </AlertDescription>
         </Alert>{/if}
     {#if list.isPending || pending}
-        {#if view === "services"}
-            <ServicesView
+        {#if view === "services" && servicesView.current}
+            <servicesView.current
                 services={[]}
                 charts={nextServiceCharts}
                 loading
@@ -838,15 +877,15 @@
             </a>
         </Empty>
     {:else if data.some((cluster) => cluster.available)}
-        {#if view === "overview"}
-            <OverviewView
+        {#if view === "overview" && overviewView.current}
+            <overviewView.current
                 {visibleMachines}
                 {start}
                 {end}
                 {metricPending}
             />
-        {:else if view === "machines"}
-            <MachinesView
+        {:else if view === "machines" && machinesView.current}
+            <machinesView.current
                 {machines}
                 {start}
                 {end}
@@ -860,15 +899,15 @@
                     (value) => (filters.machine.current = value)
                 }
             />
-        {:else if view === "dns"}
-            <DnsView
+        {:else if view === "dns" && dnsView.current}
+            <dnsView.current
                 {visibleMachines}
                 {start}
                 {end}
                 loading={metricPending(["dnsQueries"])}
             />
-        {:else if view === "services"}
-            <ServicesView
+        {:else if view === "services" && servicesView.current}
+            <servicesView.current
                 {services}
                 charts={serviceCharts}
                 loading={showServiceSkeleton}
@@ -879,8 +918,8 @@
                     (value) => (filters.q.current = value)
                 }
             />
-        {:else if view === "health"}
-            <HealthView
+        {:else if view === "health" && healthView.current}
+            <healthView.current
                 {visibleMachines}
                 {start}
                 {end}
