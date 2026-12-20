@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
 import { watchChannel } from "@clowder/db/channel";
+import { getOrganizationMembership } from "@clowder/db/organizations";
 import {
     clusters,
     deployments,
@@ -413,7 +414,7 @@ export const environmentsRouter = {
     /** The list on subscribing, then again whenever one is created, renamed or deleted. */
     watchEnvironments: organizationProcedure
         .input(v.object({ projectId: uuid }))
-        .handler(({ context: { db, organizationId }, input: { projectId }, signal }) =>
+        .handler(({ context: { db, organizationId, session }, input: { projectId }, signal }) =>
             cancellableStream(async function* (signal) {
                 await assertProjectVisible(db, organizationId, projectId);
 
@@ -421,6 +422,15 @@ export const environmentsRouter = {
                     signal,
                     id: projectId,
                 })) {
+                    // The stream outlives the check made when it opened.
+                    if (
+                        session?.user &&
+                        !(await getOrganizationMembership(db, session.user.id, organizationId))
+                    )
+                        throw new ORPCError("FORBIDDEN", {
+                            message: "You no longer belong to this organization.",
+                        });
+
                     const list = await selectEnvironments(db, projectId);
 
                     // Only a deleted project has none, not even production.

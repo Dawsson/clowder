@@ -95,7 +95,7 @@
             const streamToast = streamErrorToast();
 
             // Kept across reconnects, so what changed meanwhile is noticed too.
-            let known: Map<string, string> | undefined;
+            let known: typeof environments | undefined;
 
             const stop = subscribeToStream(
                 (signal) =>
@@ -107,9 +107,7 @@
                     ),
                 (latest) => {
                     const previous = known;
-                    known = new Map(
-                        latest.map(({ id, name }) => [id, name]),
-                    );
+                    known = latest;
 
                     // A fetch still under way may predate this list.
                     void queryClient
@@ -121,21 +119,27 @@
                             ),
                         );
 
-                    if (!previous) return;
+                    const has = (list: typeof latest, id: string) =>
+                        list.some((item) => item.id === id);
 
-                    for (const [id, name] of known)
-                        if (!previous.has(id))
+                    for (const { id, name } of latest)
+                        if (previous && !has(previous, id))
                             toastManager.add({
                                 type: "success",
                                 title: `Environment ${name} created`,
                             });
 
+                    // On the first list too: it may be gone since the page loaded.
                     const shown = environment.current ?? projectId;
 
-                    if (previous.has(shown) && !known.has(shown)) {
+                    if (!has(latest, shown)) {
+                        const name = previous?.find(
+                            ({ id }) => id === shown,
+                        )?.name;
+
                         toastManager.add({
                             type: "info",
-                            title: `Environment ${previous.get(shown)} was deleted`,
+                            title: `${name ? `Environment ${name}` : "This environment"} no longer exists`,
                         });
                         void goto(hrefOf(projectId));
                     }

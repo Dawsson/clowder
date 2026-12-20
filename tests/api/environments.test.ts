@@ -5,9 +5,11 @@ import { createDb } from "@clowder/db";
 import {
     clusters,
     deployments,
+    member,
     projects,
     resourceDeploymentInputs,
     resources,
+    user,
 } from "@clowder/db/schema/index";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -363,7 +365,9 @@ describe("environments API (PostgreSQL)", () => {
         try {
             expect(await names()).toEqual(["production"]);
 
-            // Another project's environments never wake this stream.
+            // Already waiting, so a wake by another project would read the list before staging exists.
+            const created = names();
+
             await db.insert(projects).values({ id: randomUUID(), clusterId, name: "Other" });
 
             const { id: environmentId } = await call(
@@ -372,7 +376,7 @@ describe("environments API (PostgreSQL)", () => {
                 { context },
             );
 
-            expect(await names()).toEqual(["production", "staging"]);
+            expect(await created).toEqual(["production", "staging"]);
 
             await call(
                 environmentsRouter.renameEnvironment,
@@ -399,5 +403,46 @@ describe("environments API (PostgreSQL)", () => {
         );
 
         await expect(hidden.next()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
+
+    it("stops streaming to someone removed from the organization", async () => {
+        const project = randomUUID();
+
+        await db.insert(projects).values({ id: project, clusterId, name: "Left" });
+        await db
+            .insert(user)
+            .values({ id: "leaver", name: "Leaver", email: "leaver@example.test" });
+
+        const organizationId = context.session!.session.activeOrganizationId!;
+
+        await db.insert(member).values({
+            id: randomUUID(),
+            organizationId,
+            userId: "leaver",
+            role: "member",
+            createdAt: new Date(),
+        });
+
+        // SAFETY: as above, only identity and active organization are read.
+        const leaver = {
+            db,
+            session: { user: { id: "leaver" }, session: { activeOrganizationId: organizationId } },
+        } as Context;
+
+        const stream = await call(
+            environmentsRouter.watchEnvironments,
+            { projectId: project },
+            { context: leaver },
+        );
+
+        await stream.next();
+        await db.delete(member).where(eq(member.userId, "leaver"));
+        await call(
+            environmentsRouter.createEnvironment,
+            { projectId: project, name: "secret" },
+            { context },
+        );
+
+        await expect(stream.next()).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 });
