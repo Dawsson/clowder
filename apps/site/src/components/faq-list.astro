@@ -15,7 +15,7 @@ const { faqs } = Astro.props;
         {faq.question}
         <CaretDown
           weight="bold"
-          class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          class="size-4 shrink-0 text-muted-foreground transition duration-250 group-open:rotate-180 in-[summary:hover]:text-foreground"
           aria-hidden="true"
         />
       </summary>
@@ -23,3 +23,22 @@ const { faqs } = Astro.props;
     </details>
   ))}
 </div>
+
+<style>
+  /* Answers slide open; browsers without these properties show them at once. */
+  @media (prefers-reduced-motion: no-preference) {
+    details {
+      interpolate-size: allow-keywords;
+    }
+    details::details-content {
+      height: 0;
+      overflow: clip;
+      transition:
+        height 250ms ease,
+        content-visibility 250ms allow-discrete;
+    }
+    details[open]::details-content {
+      height: auto;
+    }
+  }
+</style>
