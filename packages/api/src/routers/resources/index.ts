@@ -566,6 +566,7 @@ export const resourcesRouter = {
                     target.kubernetes,
                     await namespaceOf(db, resource.environmentId),
                     [{ id: resource.id, objects }],
+                    AbortSignal.timeout(15_000),
                 ).catch(unreachableCluster);
 
                 return containers.get(resource.id) ?? [];
@@ -686,6 +687,7 @@ export const resourcesRouter = {
                             return { id: resource.id, objects: [] };
                         }
                     }),
+                    AbortSignal.timeout(15_000),
                 ).catch(unreachableCluster);
 
                 return Object.fromEntries(containers);
@@ -791,6 +793,7 @@ export const resourcesRouter = {
                     await namespaceOf(db, resource.environmentId),
                     objects,
                     input.running,
+                    AbortSignal.timeout(15_000),
                 ).catch(unreachableCluster);
 
                 return;

@@ -21,7 +21,7 @@ import { renderComponents } from "@clowder/kubernetes/monitoring";
 import { appSecret } from "@clowder/config/env";
 import { decryptMonitoringPassword, encryptMonitoringPassword } from "@clowder/uncloud/secrets";
 import { and, asc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, X509Certificate } from "node:crypto";
 import * as v from "valibot";
 import { queueClusterHealthCheck } from "@clowder/workflows/runtime";
 import { audit } from "../../audit";
@@ -108,16 +108,17 @@ async function assertClusterUrl(value: string, label: string) {
 
     // shortcut: checked when the cluster is added, not per request, so a name that later resolves
     // elsewhere (DNS rebinding) isn't caught; pin the address in the clients to close it.
-    await pinnedAddress(url.hostname.replace(/^\[|\]$/gu, ""), `The ${label} host`).catch(
-        (error) => {
-            // A name that doesn't resolve from here (yet) reaches nothing; only blocked addresses are refused.
-            if (error instanceof ORPCError && error.code === "BAD_GATEWAY") return;
+    await pinnedAddress(
+        url.hostname.replace(/^\[|\]$/gu, "").replace(/\.$/u, ""),
+        `The ${label} host`,
+    ).catch((error) => {
+        // A name that doesn't resolve from here (yet) reaches nothing; only blocked addresses are refused.
+        if (error instanceof ORPCError && error.code === "BAD_GATEWAY") return;
 
-            throw new ORPCError("BAD_REQUEST", {
-                message: `${error.message}. Use the server's address on the network, not localhost or 127.0.0.1.`,
-            });
-        },
-    );
+        throw new ORPCError("BAD_REQUEST", {
+            message: `${error.message}. Use the server's address on the network, not localhost or 127.0.0.1.`,
+        });
+    });
 }
 
 export const clusterRouter = {
@@ -385,9 +386,32 @@ export const clusterRouter = {
                     v.maxLength(500),
                     v.url("Enter a valid API server URL."),
                     v.regex(/^https:\/\//i, "The API server URL must start with https://."),
+                    v.check((value) => {
+                        if (!URL.canParse(value)) return true;
+                        const { search, hash } = new URL(value);
+
+                        return !search && !hash;
+                    }, "The API server URL can't have a query or fragment."),
                 ),
                 /** PEM CA bundle of the API server; omitted when a public CA signed it. */
-                certificate: v.optional(v.pipe(v.string(), v.trim(), v.maxLength(65_536))),
+                certificate: v.optional(
+                    v.pipe(
+                        v.string(),
+                        v.trim(),
+                        v.maxLength(65_536),
+                        v.check((value) => {
+                            if (!value) return true;
+
+                            try {
+                                new X509Certificate(value);
+
+                                return true;
+                            } catch {
+                                return false;
+                            }
+                        }, "Enter a valid PEM certificate."),
+                    ),
+                ),
                 token: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(8192)),
                 /** The only namespaces Clowder may use, which must exist; all when left out. */
                 namespaces: v.optional(namespacesInput),

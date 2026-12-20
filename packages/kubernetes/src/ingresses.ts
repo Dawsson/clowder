@@ -90,7 +90,7 @@ export async function resourceIngresses(
     const { items } = await client.json(
         v.object({ items: v.array(ingressSchema) }),
         "GET",
-        `${NETWORKING_API}/namespaces/${namespace}/ingresses?labelSelector=${selector}`,
+        `${NETWORKING_API}/namespaces/${encodeURIComponent(namespace)}/ingresses?labelSelector=${selector}`,
         { signal },
     );
 

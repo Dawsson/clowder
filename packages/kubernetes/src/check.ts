@@ -31,6 +31,7 @@ type Access = {
     group: string;
     resource: string;
     subresource?: string;
+    name?: string;
     /** For a grant that only a Role in that namespace gives. */
     namespace?: string;
 };
@@ -89,13 +90,14 @@ const OPTIONAL_ACCESS: Record<KubernetesCapability, Access[]> = {
     ],
     // Listing them, so Ingresses name a class the cluster has.
     ingress: [{ verb: "list", group: "networking.k8s.io", resource: "ingressclasses" }],
-    // Reading the monitoring database: a Role in clowder-system, so it reaches nothing else.
+    // Reading the monitoring database: a Role in clowder-system, scoped to greptime:4000.
     observability: [
         {
             verb: "create",
             group: "",
             resource: "services",
             subresource: "proxy",
+            name: "greptime:4000",
             namespace: "clowder-system",
         },
     ],
@@ -140,7 +142,7 @@ function accessName(access: Access) {
 function crossesLimit({ verbs, apiGroups, resources }: v.InferOutput<typeof ruleSchema>) {
     const covers = ({ group, resource, subresource }: Omit<Access, "verb">) => {
         const names = subresource
-            ? ["*", `${resource}/${subresource}`, `*/${subresource}`]
+            ? ["*", `${resource}/*`, `${resource}/${subresource}`, `*/${subresource}`]
             : ["*", resource];
 
         return (
@@ -280,9 +282,13 @@ export async function checkCluster(
         // GKE's and EKS' webhook authorizers can't list what they grant, but do answer for each
         // access. One verb at a time, as API servers limit bursts.
         for (const verb of [...READ_VERBS, ...WRITE_VERBS]) {
-            const resources = WRITE_VERBS.includes(verb)
-                ? [...LIMITED_RESOURCES, { group: "", resource: "namespaces" }]
-                : LIMITED_RESOURCES;
+            const resources: Omit<Access, "verb">[] = [
+                ...LIMITED_RESOURCES.map((resource) => ({
+                    ...resource,
+                    namespace: UNBOUND_NAMESPACE,
+                })),
+                ...(WRITE_VERBS.includes(verb) ? [{ group: "", resource: "namespaces" }] : []),
+            ];
 
             const results = await Promise.all(
                 resources.map((resource) => allowed({ verb, ...resource })),

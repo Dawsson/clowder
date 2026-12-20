@@ -145,6 +145,8 @@ export async function runtimeContainers(
     resources: { id: string; objects: KubernetesObject[] }[],
     signal?: AbortSignal,
 ) {
+    if (resources.length === 0) return new Map<string, RuntimeContainer[]>();
+
     const ids = resources.map((resource) => resource.id);
     const selector = encodeURIComponent(`${RESOURCE_LABEL} in (${ids.join(",")})`);
 

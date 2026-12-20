@@ -100,7 +100,7 @@ const labelledTemplatesSchema = v.looseObject({
             v.looseObject({
                 metadata: v.looseObject({
                     name: v.string(),
-                    labels: v.optional(v.record(v.string(), v.string())),
+                    labels: v.nullish(v.record(v.string(), v.string())),
                 }),
             }),
         ),
@@ -269,7 +269,7 @@ export async function claimUser(
     const { items } = await client.json(
         podListSchema,
         "GET",
-        `/api/v1/namespaces/${namespace}/pods`,
+        `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods`,
         { signal },
     );
 

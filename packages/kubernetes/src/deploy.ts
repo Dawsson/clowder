@@ -6,6 +6,7 @@ import {
     deleteObject,
     discovery,
     ensureNamespace,
+    keepJobTemplate,
     labelledNames,
     prunableTypes,
     resolveTypes,
@@ -57,8 +58,10 @@ const UNRECORDED: ClaimRecords = {
  * Every kind the cluster serves, not just those a resource's manifests name: a failed deploy may
  * have left any of them. PersistentVolumeClaims are left out.
  */
-async function removableTypes(client: KubernetesClient, signal?: AbortSignal) {
-    return (await prunableTypes(client, signal)).filter((type) => !KEPT_KINDS.has(type.kind));
+async function removableTypes(client: KubernetesClient, signal?: AbortSignal, namespace?: string) {
+    return (await prunableTypes(client, signal, namespace)).filter(
+        (type) => !KEPT_KINDS.has(type.kind),
+    );
 }
 
 /** The objects Clowder applied for a resource, by type. */
@@ -116,10 +119,17 @@ export async function removeFromKubernetes(
     removed: { namespace: string; resourceId: string }[],
     signal?: AbortSignal,
 ) {
-    const types = await removableTypes(client, signal);
+    const typesByNamespace = new Map<string, ResourceType[]>();
     const kept = new Map<string, string[]>();
 
     for (const { namespace, resourceId } of removed) {
+        let types = typesByNamespace.get(namespace);
+
+        if (!types) {
+            types = await removableTypes(client, signal, namespace);
+            typesByNamespace.set(namespace, types);
+        }
+
         // Listed first, so a claim is never left without anyone knowing it was this resource's.
         kept.set(
             resourceId,
@@ -179,9 +189,12 @@ export async function deployToKubernetes(
         );
         types = await resolveTypes(discover, objects);
     } catch (error) {
-        if (!(error instanceof ManifestError)) throw error;
+        if (error instanceof ManifestError) return fail(error.message);
 
-        return fail(error.message);
+        if (error instanceof KubernetesApiError)
+            return fail(`Couldn't discover the cluster's APIs: ${error.message}`);
+
+        throw error;
     }
 
     if (objects.length === 0) return fail("The manifests define no objects.");
@@ -196,7 +209,14 @@ export async function deployToKubernetes(
     );
 
     attempt.setStep("Creating the project's namespace.");
-    await ensureNamespace(client, namespace, signal);
+
+    try {
+        await ensureNamespace(client, namespace, signal);
+    } catch (error) {
+        if (!(error instanceof KubernetesApiError)) throw error;
+
+        return fail(`Couldn't prepare namespace ${namespace}: ${error.message}`);
+    }
 
     attempt.setStep("Checking who owns the objects.");
 
@@ -211,9 +231,12 @@ export async function deployToKubernetes(
                 signal,
             );
     } catch (error) {
-        if (!(error instanceof ManifestError)) throw error;
+        if (error instanceof ManifestError) return fail(error.message);
 
-        return fail(error.message);
+        if (error instanceof KubernetesApiError)
+            return fail(`Couldn't check object ownership: ${error.message}`);
+
+        throw error;
     }
 
     await attempt.setProgress(10);
@@ -235,7 +258,7 @@ export async function deployToKubernetes(
         objects.map((object, index) => `${resourceKey(types[index]!)}/${object.metadata.name}`),
     );
 
-    const removable = await removableTypes(client, signal);
+    const removable = await removableTypes(client, signal, namespace);
 
     for (const { type, names } of await appliedObjects(
         client,
@@ -263,14 +286,14 @@ export async function deployToKubernetes(
         signal.throwIfAborted();
 
         try {
-            await applyObject(
-                client,
-                types[index]!,
-                object.kind === "StatefulSet"
-                    ? await keepClaimTemplates(client, types[index]!, object, signal)
-                    : object,
-                signal,
-            );
+            let prepared = object;
+
+            if (object.kind === "StatefulSet")
+                prepared = await keepClaimTemplates(client, types[index]!, object, signal);
+            else if (object.kind === "Job")
+                prepared = await keepJobTemplate(client, types[index]!, object, signal);
+
+            await applyObject(client, types[index]!, prepared, signal);
         } catch (error) {
             if (!(error instanceof KubernetesApiError)) throw error;
 

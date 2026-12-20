@@ -182,7 +182,7 @@ export async function externalAddress(
         .json(
             liveServiceSchema,
             "GET",
-            `/api/v1/namespaces/${namespace}/services/${database.name}-external`,
+            `/api/v1/namespaces/${encodeURIComponent(namespace)}/services/${encodeURIComponent(`${database.name}-external`)}`,
             { signal },
         )
         .catch((error: Error) => {
