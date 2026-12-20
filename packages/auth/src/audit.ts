@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import type { Database } from "@clowder/db";
 import {
     auditText,
@@ -228,7 +228,7 @@ export function auditPlugin(database: Database) {
                         if (ctx.path === "/organization/create") {
                             const session = await getSessionFromCtx(ctx);
 
-                            if (!session || !created || returned instanceof APIError) return;
+                            if (!session || !created || isAPIError(returned)) return;
 
                             await startAudit(
                                 database,
@@ -245,7 +245,7 @@ export function auditPlugin(database: Database) {
 
                         if (!data) return;
 
-                        if (returned instanceof APIError)
+                        if (isAPIError(returned))
                             await finishAudit(database, data.auditIds, String(returned.status));
                         else
                             await finishAudit(

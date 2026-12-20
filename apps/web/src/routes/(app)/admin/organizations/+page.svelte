@@ -59,6 +59,10 @@
 
     const total = $derived(organizationsQuery.data?.total ?? 0);
 
+    const totalPages = $derived(
+        Math.max(1, Math.ceil(total / listPageSize)),
+    );
+
     // Stand-in values that give the skeleton a real row's shape.
     const placeholder: (typeof items)[number] = {
         id: "placeholder",
@@ -166,7 +170,7 @@
                     void list.set({ page }, { history: "push" });
                 }
             }
-            totalPages={Math.max(1, Math.ceil(total / listPageSize))}
+            {totalPages}
         >
             {#snippet header()}
                 <TableRow>

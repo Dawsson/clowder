@@ -103,6 +103,16 @@
 
     const total = $derived(usersQuery.data?.total ?? 0);
 
+    const totalPages = $derived(
+        Math.max(1, Math.ceil(total / listPageSize)),
+    );
+
+    // Deleting the last user of the last page would leave an empty one.
+    $effect(() => {
+        if (usersQuery.data && list.page.current > totalPages)
+            void list.set({ page: totalPages });
+    });
+
     type Account = (typeof items)[number];
 
     // Stand-in values that give the skeleton a real row's shape.
@@ -392,7 +402,7 @@
                     void list.set({ page }, { history: "push" });
                 }
             }
-            totalPages={Math.max(1, Math.ceil(total / listPageSize))}
+            {totalPages}
         >
             {#snippet header()}
                 <TableRow>

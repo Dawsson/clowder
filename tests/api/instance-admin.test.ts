@@ -145,6 +145,10 @@ describe("instance admin (PostgreSQL)", () => {
     it.each([
         ["/admin/set-role", { role: "user" }],
         ["/admin/update-user", { data: { role: "user" } }],
+        ["/admin/update-user", { role: "admin", data: { role: "user" } }],
+        ["/admin/set-role", { role: " admin" }],
+        ["/admin/set-role", { role: ["admin", "user"] }],
+        ["/admin/update-user", { data: { banned: "true" } }],
         ["/admin/ban-user", {}],
         ["/admin/update-user", { data: { banned: true } }],
         ["/admin/remove-user", {}],
@@ -185,6 +189,41 @@ describe("instance admin (PostgreSQL)", () => {
             outcome: "success",
         });
         expect(JSON.stringify(entry)).not.toContain("a-brand-new-password");
+    });
+
+    it("records the right person and outcome, whatever else a call carries", async () => {
+        const victim = await signUp("victim");
+
+        await post(
+            "/admin/create-user",
+            { userId: victim.id, email: "made@example.test", name: "Made", password },
+            boss.headers,
+        );
+        expect(await lastEntry()).toMatchObject({
+            action: "user.create",
+            targetId: null,
+            targetName: "made@example.test",
+        });
+
+        const invalid = await post(
+            "/admin/set-user-password",
+            { userId: victim.id, newPassword: "" },
+            boss.headers,
+        );
+
+        expect(invalid.status).toBe(400);
+        expect(await lastEntry()).toMatchObject({
+            action: "user.set_password",
+            outcome: "failure",
+        });
+
+        const sessionToken = victim.context.session!.session.token;
+        await post("/admin/revoke-user-session", { sessionToken }, boss.headers);
+
+        const entry = await lastEntry();
+
+        expect(entry).toMatchObject({ action: "user.sign_out", targetName: victim.email });
+        expect(JSON.stringify(entry)).not.toContain(sessionToken);
     });
 
     it("bans and unbans", async () => {

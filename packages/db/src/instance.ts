@@ -7,6 +7,7 @@ import {
     ilike,
     inArray,
     isNotNull,
+    isNull,
     lt,
     max,
     ne,
@@ -51,6 +52,19 @@ export async function countInstance(db: Database) {
 export function listTroubledDeployments(db: Database, limit: number) {
     const newer = alias(deployments, "newer");
 
+    const newerWith = (sameResource: SQL | undefined) =>
+        db
+            .select({ id: newer.id })
+            .from(newer)
+            .where(
+                and(
+                    sameResource,
+                    eq(newer.clusterId, deployments.clusterId),
+                    eq(newer.name, deployments.name),
+                    gt(newer.createdAt, deployments.createdAt),
+                ),
+            );
+
     return db
         .select({
             id: deployments.id,
@@ -77,19 +91,9 @@ export function listTroubledDeployments(db: Database, limit: number) {
                 ),
                 // A server that was given up on is no longer waiting for anyone.
                 or(ne(deployments.name, "AddMachine"), isNotNull(clusters.pendingMachine)),
-                notExists(
-                    db
-                        .select({ id: newer.id })
-                        .from(newer)
-                        .where(
-                            and(
-                                eq(newer.clusterId, deployments.clusterId),
-                                eq(newer.name, deployments.name),
-                                sql`${newer.resourceId} is not distinct from ${deployments.resourceId}`,
-                                gt(newer.createdAt, deployments.createdAt),
-                            ),
-                        ),
-                ),
+                // Two checks, because an index serves "=" and "is null" but not "is not distinct from".
+                notExists(newerWith(eq(newer.resourceId, deployments.resourceId))),
+                notExists(newerWith(and(isNull(deployments.resourceId), isNull(newer.resourceId)))),
             ),
         )
         .orderBy(desc(deployments.createdAt))

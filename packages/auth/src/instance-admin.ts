@@ -1,5 +1,5 @@
 import type { BetterAuthPlugin } from "better-auth";
-import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx, isAPIError } from "better-auth/api";
 import type { Database } from "@clowder/db";
 import { auditText, finishAudit, startAudit } from "@clowder/db/audit";
 import type { AuditAction } from "@clowder/db/audit-actions";
@@ -8,7 +8,7 @@ import {
     listSolelyOwnedOrganizations,
     organizationHasInfrastructure,
 } from "@clowder/db/organizations";
-import { user } from "@clowder/db/schema/auth";
+import { session as sessions, user } from "@clowder/db/schema/auth";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
@@ -22,6 +22,7 @@ const actions = {
     "/admin/set-user-password": "user.set_password",
     "/admin/ban-user": "user.ban",
     "/admin/unban-user": "user.unban",
+    "/admin/revoke-user-session": "user.sign_out",
     "/admin/revoke-user-sessions": "user.sign_out",
     "/admin/impersonate-user": "user.impersonate",
     "/admin/remove-user": "user.delete",
@@ -44,7 +45,12 @@ const bodySchema = z
         userId: z.coerce.string().transform(auditText).optional().catch(undefined),
         email: z.string().transform(auditText).optional().catch(undefined),
         role,
-        data: z.object({ role }).optional().catch(undefined),
+        sessionToken: z.string().optional().catch(undefined),
+        data: z
+            // Better Auth stores any `banned`, so whatever isn't a boolean counts as a ban.
+            .object({ role, banned: z.boolean().optional().catch(true) })
+            .optional()
+            .catch(undefined),
     })
     .catch({});
 
@@ -57,6 +63,39 @@ const hookContext = z.object({
     adminAuditIds: z.array(z.number()),
     emptyOrganizationIds: z.array(z.string()),
 });
+
+/** The role a call sets, read from the field its endpoint reads. */
+function roleSetBy(path: keyof typeof actions, body: z.infer<typeof bodySchema>) {
+    if (path === "/admin/update-user") return body.data?.role;
+
+    return path === "/admin/create-user" ? (body.role ?? body.data?.role) : body.role;
+}
+
+/** Who a call is about. A new user has no id yet, and a single session is named by its token. */
+async function findTarget(
+    database: Database,
+    path: keyof typeof actions,
+    body: z.infer<typeof bodySchema>,
+) {
+    if (path === "/admin/create-user") return { name: body.email };
+
+    if (path === "/admin/revoke-user-session") {
+        const [owner] = await database
+            .select({ id: user.id, name: user.email })
+            .from(sessions)
+            .innerJoin(user, eq(user.id, sessions.userId))
+            .where(eq(sessions.token, body.sessionToken ?? ""));
+
+        return owner ?? {};
+    }
+
+    const [target] = await database
+        .select({ id: user.id, name: user.email })
+        .from(user)
+        .where(eq(user.id, body.userId ?? ""));
+
+    return target ?? { id: body.userId };
+}
 
 /**
  * The organizations that go away with a user: theirs alone and empty. Refuses when deleting the
@@ -99,26 +138,24 @@ export function instanceAdminPlugin(database: Database) {
                         if (!session || !isAdmin(session.user.role)) return;
 
                         const body = bodySchema.parse(ctx.body);
-                        const newRole = body.role ?? body.data?.role;
+                        const newRole = roleSetBy(path, body);
+                        const isSelf = body.userId === session.user.id;
 
-                        if (
-                            body.userId === session.user.id &&
-                            newRole !== undefined &&
-                            !isAdmin(newRole)
-                        )
+                        // Exactly "admin": the admin area accepts no other spelling or list.
+                        if (isSelf && newRole !== undefined && newRole !== "admin")
                             throw new APIError("BAD_REQUEST", {
                                 message: "Ask another instance admin to remove your admin role.",
                             });
 
+                        if (isSelf && path === "/admin/update-user" && body.data?.banned)
+                            throw new APIError("BAD_REQUEST", {
+                                message: "You cannot ban yourself.",
+                            });
+
                         const emptyOrganizationIds =
-                            path === "/admin/remove-user" && body.userId !== session.user.id
+                            path === "/admin/remove-user" && !isSelf
                                 ? await organizationsToDelete(database, body.userId ?? "")
                                 : [];
-
-                        const [target] = await database
-                            .select({ email: user.email })
-                            .from(user)
-                            .where(eq(user.id, body.userId ?? ""));
 
                         const adminAuditIds = await startAudit(
                             database,
@@ -133,7 +170,7 @@ export function instanceAdminPlugin(database: Database) {
                                 targetType: "user",
                                 details: newRole ? { role: newRole } : null,
                             },
-                            [{ id: body.userId, name: target?.email ?? body.email }],
+                            [await findTarget(database, path, body)],
                         );
 
                         return { context: { adminAuditIds, emptyOrganizationIds } };
@@ -151,7 +188,7 @@ export function instanceAdminPlugin(database: Database) {
 
                         const { returned } = ctx.context;
 
-                        if (returned instanceof APIError) {
+                        if (isAPIError(returned)) {
                             await finishAudit(
                                 database,
                                 data.adminAuditIds,
