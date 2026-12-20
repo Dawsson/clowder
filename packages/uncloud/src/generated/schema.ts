@@ -775,6 +775,11 @@ export interface components {
         ExecContainerRequest: {
             command: string[];
             stdin?: string;
+            /**
+             * Format: int64
+             * @description Per-command deadline in seconds, capped at the sidecar's exec timeout.
+             */
+            timeoutSeconds?: number;
             tty?: boolean;
         };
         ExecContainerResponse: {

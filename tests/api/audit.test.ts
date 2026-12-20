@@ -63,6 +63,7 @@ const unaudited = [
     "sandboxes.compose",
     "sandboxes.get",
     "sandboxes.images.list",
+    "sandboxes.list",
     "terminal.send",
     "volumes.listUnused",
     "volumes.storageClasses",

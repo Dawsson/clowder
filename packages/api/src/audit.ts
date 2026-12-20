@@ -210,7 +210,7 @@ export async function runAudited<TOutput, TResult extends { output: TOutput }, T
         targets.length === 1 && target && (!target.id || !target.name)
             ? {
                   id: target.id ?? read(output.id, text),
-                  name: read(output.name, text) ?? target.name,
+                  name: read(output.name, text) ?? read(output.slug, text) ?? target.name,
               }
             : undefined;
 

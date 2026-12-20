@@ -68,6 +68,7 @@ type fakeBackend struct {
 	lastContainerAction string
 	containerActions    []string
 	lastExecOptions     api.ExecOptions
+	lastExecDeadline    time.Time
 	lastMachineExecID   string
 	lastMachineExecOpts api.ExecOptions
 
@@ -260,8 +261,11 @@ func (f *fakeBackend) RemoveContainer(_ context.Context, serviceID, containerID 
 	return f.containerErr
 }
 
-func (f *fakeBackend) ExecContainer(_ context.Context, serviceID, containerID string, opts api.ExecOptions) (int, error) {
+func (f *fakeBackend) ExecContainer(ctx context.Context, serviceID, containerID string, opts api.ExecOptions) (int, error) {
 	f.lastServiceID, f.lastContainerID, f.lastExecOptions = serviceID, containerID, opts
+	if deadline, ok := ctx.Deadline(); ok {
+		f.lastExecDeadline = deadline
+	}
 	if f.execErr != nil {
 		return -1, f.execErr
 	}
@@ -1471,6 +1475,33 @@ func doRequestWithToken(
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func TestExecContainerTimeoutSeconds(t *testing.T) {
+	backend := &fakeBackend{}
+	server, err := New(backend, Config{AuthToken: testAuthToken, ExecTimeout: 5 * time.Minute})
+	require.NoError(t, err)
+
+	// Even with a short parent HTTP request deadline (like the default 60s server timeout),
+	// execContainerContext drops it so longer per-command timeouts aren't cut short.
+	reqCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	before := time.Now()
+	execCtx, execCancel := server.execContainerContext(reqCtx, 120)
+	defer execCancel()
+	deadline, ok := execCtx.Deadline()
+	require.True(t, ok)
+	remaining := deadline.Sub(before)
+	assert.Greater(t, remaining, 100*time.Second)
+	assert.LessOrEqual(t, remaining, 126*time.Second)
+
+	response := doRequest(t, server, http.MethodPost, "/api/v1/services/sandbox-a/containers/ctr-1/exec", ExecContainerRequest{
+		Command:        []string{"echo", "hi"},
+		TimeoutSeconds: 120,
+	}, "")
+	require.Equal(t, http.StatusOK, response.StatusCode)
+	assert.Greater(t, backend.lastExecDeadline.Sub(before), 100*time.Second)
+}
 
 func (f roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
 	return f(request)

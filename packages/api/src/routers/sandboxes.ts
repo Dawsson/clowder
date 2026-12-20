@@ -1,19 +1,22 @@
 import { ORPCError } from "@orpc/server";
-import type { Database } from "@clowder/db";
+import { dbOnClient, type Database } from "@clowder/db";
 import {
     clusters,
     deployments,
+    projects,
     resources,
     sandboxes,
     sandboxImages,
     type SandboxStatus,
     volumes,
 } from "@clowder/db/schema/index";
-import { sandboxSpec } from "@clowder/uncloud/sandbox";
+import { unwrap } from "@clowder/uncloud";
+import { sandboxLock, sandboxSpec } from "@clowder/uncloud/sandbox";
 import {
     getSandboxWork,
     queueSandboxDeployment,
     sandboxServiceName,
+    setSandboxRunningState,
     type SandboxDeploymentName,
 } from "@clowder/db/sandboxes";
 import { enqueueSandboxJob } from "@clowder/workflows/runtime";
@@ -21,27 +24,27 @@ import { deleteEmptyGroups } from "@clowder/db/groups";
 import { resourceSlug } from "@clowder/db/slug";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { TransactionRollbackError } from "drizzle-orm/errors";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import * as v from "valibot";
 
 import { audit } from "../audit";
-import { organizationProcedure, uncloudMiddleware } from "..";
+import { organizationProcedure, readyCluster, uncloudClient } from "..";
 import { parseImageReference } from "../image-reference";
 import { pinImageDigest } from "../registry";
 import { environmentIdInput, projectEnvironment } from "../environments";
-import { editableProject } from "./resources/access";
+import { assertProjectVisible, editableProject } from "./resources/access";
 
 const id = v.pipe(v.string(), v.uuid());
 
 // Uncloud's service name rule, leaving room for the `sandbox-` prefix on its service and volume.
-const slug = v.pipe(
+export const sandboxSlug = v.pipe(
     v.string(),
     v.trim(),
     v.maxLength(55),
     v.regex(/^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/u, "Use lowercase letters, digits and hyphens."),
 );
 
-const imageReference = v.pipe(
+export const sandboxImageReference = v.pipe(
     v.string(),
     v.trim(),
     v.maxLength(255),
@@ -52,7 +55,7 @@ const SSH_KEY =
     /^(?:ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(?:256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}(?: [^\r\n]*)?$/u;
 
 // One public key per line, as in `authorized_keys`; blank lines are dropped.
-const authorizedKeys = v.pipe(
+export const sandboxAuthorizedKeys = v.pipe(
     v.string(),
     v.maxLength(16_384),
     v.transform((value) =>
@@ -68,7 +71,7 @@ const authorizedKeys = v.pipe(
     ),
 );
 
-const password = v.pipe(
+export const sandboxPassword = v.pipe(
     v.string(),
     v.minLength(8),
     v.maxLength(256),
@@ -82,6 +85,90 @@ export const runtimeName = v.pipe(
     v.maxLength(128),
     v.regex(/^(?:[A-Za-z0-9][A-Za-z0-9_.-]*)?$/u, "Enter a runtime name like kata or runsc."),
 );
+
+const RESERVED_SANDBOX_ENV = new Set(["SSH_AUTHORIZED_KEYS", "SANDBOX_PASSWORD"]);
+
+const sandboxEnvKey = v.pipe(
+    v.string(),
+    v.regex(
+        /^[A-Za-z_][A-Za-z0-9_]*$/u,
+        "Environment variable names must use letters, digits and underscores.",
+    ),
+    v.check(
+        (key) => !RESERVED_SANDBOX_ENV.has(key),
+        "SSH_AUTHORIZED_KEYS and SANDBOX_PASSWORD are managed by Clowder.",
+    ),
+);
+
+export const sandboxEnv = v.pipe(
+    v.record(sandboxEnvKey, v.pipe(v.string(), v.maxLength(16_384))),
+    v.check(
+        (record) => Object.keys(record).length <= 100,
+        "At most 100 environment variables are allowed.",
+    ),
+);
+
+export const sandboxCpus = v.pipe(v.number(), v.finite(), v.minValue(0.1), v.maxValue(128));
+
+export const sandboxMemory = v.pipe(
+    v.string(),
+    v.trim(),
+    v.regex(/^\d+(?:[bkmg]i?)?$/iu, "Enter a memory limit like 512m or 2g."),
+);
+
+// 1 minute to 30 days.
+export const sandboxTtlSeconds = v.pipe(
+    v.number(),
+    v.integer(),
+    v.minValue(60),
+    v.maxValue(30 * 24 * 60 * 60),
+);
+
+const containerSchema = v.object({
+    Id: v.string(),
+    State: v.optional(v.object({ Running: v.optional(v.boolean()) })),
+});
+
+function generateSandboxSlug() {
+    return `sb-${randomBytes(6).toString("hex")}`;
+}
+
+// Wraps `command` with optional `cwd`, `env`, and an in-container deadline using positional
+// arguments so there is no shell injection and processes are terminated (SIGTERM then SIGKILL)
+// even in minimal images without coreutils `timeout`.
+function buildExecCommand(
+    command: string[],
+    cwd: string | undefined,
+    env: Record<string, string> | undefined,
+    timeoutSeconds: number,
+) {
+    const entries = env ? Object.entries(env) : [];
+
+    const base = entries.length
+        ? ["env", "--", ...entries.map(([key, value]) => `${key}=${value}`), ...command]
+        : command;
+
+    const withCwd = cwd ? ["sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", cwd, ...base] : base;
+
+    return [
+        "sh",
+        "-c",
+        [
+            't="$1"; shift;',
+            'if command -v timeout >/dev/null 2>&1; then exec timeout -k 2 "$t" "$@"; fi;',
+            'exec 3<&0; set -m 2>/dev/null || true; "$@" <&3 3<&- & pid=$!; exec 3<&-;',
+            '(sp=""; trap \'kill "$sp" 2>/dev/null; exit 0\' TERM;',
+            'sleep "$t" & sp=$!; wait "$sp" || exit 0;',
+            'kill -TERM -- -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || exit 0;',
+            'sleep 2 & sp=$!; wait "$sp" || exit 0;',
+            'kill -KILL -- -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null) </dev/null >/dev/null 2>&1 & w=$!;',
+            'wait "$pid"; rc=$?; kill -TERM "$w" 2>/dev/null; wait "$w" 2>/dev/null; exit "$rc"',
+        ].join(" "),
+        "sh",
+        String(timeoutSeconds),
+        ...withCwd,
+    ];
+}
 
 /** Offered to every organization before its own images; it has no row, so it can't be removed. */
 export const BUILT_IN_IMAGE = {
@@ -98,9 +185,11 @@ const PORT_ATTEMPTS = 5;
 
 const resourceInput = { projectId: id, resourceId: id };
 
-// Everything about a sandbox except its password.
+// Everything about a sandbox except its password and custom env secrets.
 const sandboxColumns = {
     resourceId: sandboxes.resourceId,
+    projectId: resources.projectId,
+    environmentId: resources.environmentId,
     slug: sandboxes.slug,
     provider: sandboxes.provider,
     clusterId: sandboxes.clusterId,
@@ -114,11 +203,15 @@ const sandboxColumns = {
     authorizedKeys: sandboxes.authorizedKeys,
     hasPassword: sql<boolean>`${sandboxes.password} is not null`,
     runtime: sandboxes.runtime,
+    cpus: sandboxes.cpus,
+    memory: sandboxes.memory,
+    ephemeral: sandboxes.ephemeral,
+    expiresAt: sandboxes.expiresAt,
     createdAt: sandboxes.createdAt,
 };
 
 async function getSandbox(
-    db: Database,
+    db: Pick<Database, "select">,
     organizationId: string,
     projectId: string,
     resourceId: string,
@@ -141,6 +234,8 @@ async function getSandbox(
 
     return sandbox;
 }
+
+export type SandboxSummary = Awaited<ReturnType<typeof getSandbox>>;
 
 // The volume to reuse: one on the same cluster that stands on the canvas as a card, mounted by nothing.
 async function getFreeVolume(db: Database, clusterId: string, volumeId: string) {
@@ -224,13 +319,20 @@ async function request(
     resourceId: string,
     from: SandboxStatus[],
     name: SandboxDeploymentName,
+    deleteVolume = false,
 ) {
     const sandbox = await getSandbox(db, organizationId, projectId, resourceId);
 
     const deploymentId = await db.transaction(async (tx) => {
+        const values: Partial<typeof sandboxes.$inferInsert> = {
+            status: name === "ProvisionSandbox" ? "provisioning" : "destroying",
+        };
+
+        if (name === "DestroySandbox" && deleteVolume) values.ephemeral = true;
+
         const [moved] = await tx
             .update(sandboxes)
-            .set({ status: name === "ProvisionSandbox" ? "provisioning" : "destroying" })
+            .set(values)
             .where(and(eq(sandboxes.resourceId, resourceId), inArray(sandboxes.status, from)))
             .returning({ clusterId: sandboxes.clusterId });
 
@@ -273,7 +375,7 @@ const imagesRouter = {
     }),
     create: organizationProcedure
         .meta(audit("sandbox_image.create", "sandbox_image"))
-        .input(v.object({ provider: v.picklist(["uncloud"]), image: imageReference }))
+        .input(v.object({ provider: v.picklist(["uncloud"]), image: sandboxImageReference }))
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [created] = await db
                 .insert(sandboxImages)
@@ -307,6 +409,31 @@ const imagesRouter = {
 
 export const sandboxesRouter = {
     images: imagesRouter,
+    list: organizationProcedure
+        .input(v.object({ projectId: id, environmentId: environmentIdInput }))
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            await assertProjectVisible(db, organizationId, input.projectId);
+
+            const environmentId = await projectEnvironment(
+                db,
+                input.projectId,
+                input.environmentId,
+            );
+
+            return db
+                .select(sandboxColumns)
+                .from(sandboxes)
+                .innerJoin(resources, eq(resources.id, sandboxes.resourceId))
+                .leftJoin(clusters, eq(sandboxes.clusterId, clusters.id))
+                .where(
+                    and(
+                        eq(resources.projectId, input.projectId),
+                        eq(resources.environmentId, environmentId),
+                        eq(sandboxes.organizationId, organizationId),
+                    ),
+                )
+                .orderBy(desc(sandboxes.createdAt));
+        }),
     get: organizationProcedure
         .input(v.object(resourceInput))
         .handler(({ context: { db, organizationId }, input }) =>
@@ -345,17 +472,23 @@ export const sandboxesRouter = {
                 v.object({
                     projectId: id,
                     environmentId: environmentIdInput,
-                    slug,
-                    clusterId: id,
+                    slug: v.optional(sandboxSlug),
+                    clusterId: v.optional(id),
                     machine: v.optional(
                         v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(63)),
                     ),
-                    imageId: v.union([v.literal(BUILT_IN_IMAGE.id), id]),
+                    imageId: v.optional(v.union([v.literal(BUILT_IN_IMAGE.id), id])),
+                    image: v.optional(sandboxImageReference),
                     // A volume left by a destroyed sandbox; omitted creates a new one.
                     volumeId: v.optional(id),
-                    authorizedKeys: v.optional(authorizedKeys),
-                    password: v.optional(password),
+                    authorizedKeys: v.optional(sandboxAuthorizedKeys),
+                    password: v.optional(sandboxPassword),
                     runtime: v.optional(runtimeName),
+                    env: v.optional(sandboxEnv),
+                    cpus: v.optional(sandboxCpus),
+                    memory: v.optional(sandboxMemory),
+                    ephemeral: v.optional(v.boolean()),
+                    ttlSeconds: v.optional(sandboxTtlSeconds),
                 }),
                 v.check(
                     (input) => Boolean(input.authorizedKeys || input.password),
@@ -363,35 +496,51 @@ export const sandboxesRouter = {
                 ),
             ),
         )
-        .use(uncloudMiddleware)
         .handler(async ({ context: { db, organizationId }, input }) => {
             const [project] = await editableProject(db, organizationId, input.projectId);
 
             if (!project) throw new ORPCError("NOT_FOUND", { message: "Project not found." });
 
+            const [projectRow] = await db
+                .select({ clusterId: projects.clusterId })
+                .from(projects)
+                .where(eq(projects.id, project.id))
+                .limit(1);
+
+            const clusterId = input.clusterId ?? projectRow!.clusterId;
+
+            // Validates ownership, setup completion, and that it is an Uncloud cluster.
+            const cluster = await readyCluster(db, organizationId, clusterId);
+            uncloudClient(cluster);
+
             const environmentId = await projectEnvironment(db, project.id, input.environmentId);
 
-            const chosen =
-                input.imageId === BUILT_IN_IMAGE.id
-                    ? BUILT_IN_IMAGE
-                    : (
-                          await db
-                              .select({ image: sandboxImages.image })
-                              .from(sandboxImages)
-                              .where(
-                                  and(
-                                      eq(sandboxImages.id, input.imageId),
-                                      eq(sandboxImages.organizationId, organizationId),
-                                      eq(sandboxImages.provider, "uncloud"),
-                                  ),
-                              )
-                              .limit(1)
-                      )[0];
+            let chosenImage: string;
 
-            if (!chosen) throw new ORPCError("NOT_FOUND", { message: "Image not found." });
+            if (input.image) {
+                chosenImage = input.image;
+            } else if (!input.imageId || input.imageId === BUILT_IN_IMAGE.id) {
+                chosenImage = BUILT_IN_IMAGE.image;
+            } else {
+                const [foundImage] = await db
+                    .select({ image: sandboxImages.image })
+                    .from(sandboxImages)
+                    .where(
+                        and(
+                            eq(sandboxImages.id, input.imageId),
+                            eq(sandboxImages.organizationId, organizationId),
+                            eq(sandboxImages.provider, "uncloud"),
+                        ),
+                    )
+                    .limit(1);
+
+                if (!foundImage) throw new ORPCError("NOT_FOUND", { message: "Image not found." });
+
+                chosenImage = foundImage.image;
+            }
 
             const volume = input.volumeId
-                ? await getFreeVolume(db, input.clusterId, input.volumeId)
+                ? await getFreeVolume(db, clusterId, input.volumeId)
                 : null;
 
             // Uncloud volumes live on one machine, so a reused one decides where the sandbox runs.
@@ -400,14 +549,16 @@ export const sandboxesRouter = {
                     message: `This volume is on ${volume.machine}; pick that machine or none.`,
                 });
 
+            const sandboxName = input.slug ?? generateSandboxSlug();
+
             const check = () =>
-                assertSlugFree(db, organizationId, input.clusterId, input.slug, volume?.id).then(
-                    () => (volume ? getFreeVolume(db, input.clusterId, volume.id) : null),
+                assertSlugFree(db, organizationId, clusterId, sandboxName, volume?.id).then(() =>
+                    volume ? getFreeVolume(db, clusterId, volume.id) : null,
                 );
 
             await check();
 
-            const image = await pinImageDigest(chosen.image).catch((error) => {
+            const image = await pinImageDigest(chosenImage).catch((error) => {
                 throw new ORPCError("BAD_GATEWAY", {
                     message:
                         error instanceof Error ? error.message : "The registry is unreachable.",
@@ -416,8 +567,16 @@ export const sandboxesRouter = {
 
             const resourceId = randomUUID();
 
+            const envJson =
+                input.env && Object.keys(input.env).length ? JSON.stringify(input.env) : null;
+
+            const expiresAt =
+                input.ttlSeconds === undefined
+                    ? null
+                    : new Date(Date.now() + input.ttlSeconds * 1000);
+
             for (let attempt = 0; attempt < PORT_ATTEMPTS; attempt++) {
-                const sshPort = await freeSshPort(db, input.clusterId);
+                const sshPort = await freeSshPort(db, clusterId);
 
                 try {
                     const deploymentId = await db.transaction(async (tx) => {
@@ -425,8 +584,8 @@ export const sandboxesRouter = {
 
                         await tx.insert(resources).values({
                             id: resourceId,
-                            name: input.slug,
-                            slug: resourceSlug(input.slug),
+                            name: sandboxName,
+                            slug: resourceSlug(sandboxName),
                             type: "sandbox",
                             projectId: project.id,
                             environmentId,
@@ -438,8 +597,8 @@ export const sandboxesRouter = {
                                 .insert(volumes)
                                 .values({
                                     id: volumeId,
-                                    clusterId: input.clusterId,
-                                    name: `${sandboxServiceName(input.slug)}-data`,
+                                    clusterId,
+                                    name: `${sandboxServiceName(sandboxName)}-data`,
                                 })
                                 .onConflictDoNothing()
                                 .returning({ id: volumes.id });
@@ -469,9 +628,9 @@ export const sandboxesRouter = {
                             .values({
                                 resourceId,
                                 organizationId,
-                                slug: input.slug,
+                                slug: sandboxName,
                                 provider: "uncloud",
-                                clusterId: input.clusterId,
+                                clusterId,
                                 machine: input.machine ?? volume?.machine ?? null,
                                 sshPort,
                                 volumeId,
@@ -479,6 +638,11 @@ export const sandboxesRouter = {
                                 authorizedKeys: input.authorizedKeys || null,
                                 password: input.password ?? null,
                                 runtime: input.runtime || null,
+                                env: envJson,
+                                cpus: input.cpus ?? null,
+                                memory: input.memory ?? null,
+                                ephemeral: input.ephemeral ?? false,
+                                expiresAt,
                             })
                             .onConflictDoNothing()
                             .returning({ resourceId: sandboxes.resourceId });
@@ -488,14 +652,14 @@ export const sandboxesRouter = {
                         return queueSandboxDeployment(
                             tx,
                             resourceId,
-                            input.clusterId,
+                            clusterId,
                             "ProvisionSandbox",
                         );
                     });
 
                     await enqueueSandboxJob(deploymentId, "ProvisionSandbox").catch(() => {});
 
-                    return { id: resourceId, sshPort, deploymentId };
+                    return { id: resourceId, slug: sandboxName, sshPort, deploymentId };
                 } catch (error) {
                     if (!(error instanceof TransactionRollbackError)) throw error;
                 }
@@ -508,18 +672,205 @@ export const sandboxesRouter = {
                 message: "Other sandboxes are taking this cluster's SSH ports. Try again.",
             });
         }),
+    exec: organizationProcedure
+        .meta(audit("sandbox.exec", "resource"))
+        .input(
+            v.object({
+                ...resourceInput,
+                command: v.pipe(v.array(v.string()), v.minLength(1), v.maxLength(256)),
+                stdin: v.optional(v.pipe(v.string(), v.maxLength(1_048_576))),
+                cwd: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(4096))),
+                env: v.optional(sandboxEnv),
+                timeoutSeconds: v.optional(
+                    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(300)),
+                ),
+            }),
+        )
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            const sandbox = await getSandbox(db, organizationId, input.projectId, input.resourceId);
+
+            if (sandbox.status !== "running")
+                throw new ORPCError("PRECONDITION_FAILED", {
+                    message: "The sandbox isn't running.",
+                });
+
+            if (!sandbox.clusterId)
+                throw new ORPCError("PRECONDITION_FAILED", {
+                    message: "This sandbox has no Uncloud cluster.",
+                });
+
+            const cluster = await readyCluster(db, organizationId, sandbox.clusterId);
+            const uc = uncloudClient(cluster);
+            const service = sandboxServiceName(sandbox.slug);
+            const timeoutSeconds = input.timeoutSeconds ?? 60;
+            // Give the sidecar and in-container timeout a short grace window to return cleanly.
+            const signal = AbortSignal.timeout((timeoutSeconds + 10) * 1000);
+
+            let containerId: string | undefined;
+
+            try {
+                const { containers } = await unwrap(
+                    uc.GET("/api/v1/services/{id}", { params: { path: { id: service } }, signal }),
+                );
+
+                const running = containers
+                    .map(({ container }) => v.parse(containerSchema, container))
+                    .find(({ State }) => State?.Running);
+
+                containerId = running?.Id;
+            } catch (error) {
+                throw new ORPCError("BAD_GATEWAY", {
+                    message:
+                        error instanceof Error
+                            ? `Couldn't inspect the sandbox: ${error.message}`
+                            : "Couldn't reach the cluster's sidecar.",
+                });
+            }
+
+            if (!containerId)
+                throw new ORPCError("PRECONDITION_FAILED", {
+                    message: "The sandbox container isn't running.",
+                });
+
+            try {
+                return await unwrap(
+                    uc.POST("/api/v1/services/{id}/containers/{container}/exec", {
+                        params: { path: { id: service, container: containerId } },
+                        body: {
+                            command: buildExecCommand(
+                                input.command,
+                                input.cwd,
+                                input.env,
+                                timeoutSeconds,
+                            ),
+                            stdin: input.stdin,
+                            timeoutSeconds,
+                        },
+                        signal,
+                    }),
+                );
+            } catch (error) {
+                throw new ORPCError("BAD_GATEWAY", {
+                    message:
+                        error instanceof Error
+                            ? `Command failed to execute: ${error.message}`
+                            : "Couldn't run the command on the cluster.",
+                });
+            }
+        }),
+    setRunning: organizationProcedure
+        .meta(audit("sandbox.set_running", "resource", ["running"]))
+        .input(v.object({ ...resourceInput, running: v.boolean() }))
+        .handler(async ({ context: { db, organizationId }, input }) => {
+            // Fast ownership check before taking a dedicated lock connection.
+            await getSandbox(db, organizationId, input.projectId, input.resourceId);
+
+            const lock = await db.$client.connect();
+            let acquired = false;
+
+            try {
+                const locked = await lock.query<{ acquired: boolean }>(
+                    "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",
+                    [sandboxLock(input.resourceId)],
+                );
+
+                acquired = locked.rows[0]?.acquired === true;
+
+                if (!acquired)
+                    throw new ORPCError("CONFLICT", {
+                        message: "Another operation is already running on this sandbox.",
+                    });
+
+                // Run all queries on the connection already holding the lock so parallel requests
+                // can never exhaust the pool waiting for a second connection.
+                const lockedDb = dbOnClient(lock);
+
+                // Re-read under the same advisory lock DestroySandbox waits on, so a concurrent
+                // destroy cannot finish and free the slug before the sidecar call completes.
+                const sandbox = await getSandbox(
+                    lockedDb,
+                    organizationId,
+                    input.projectId,
+                    input.resourceId,
+                );
+
+                const expected = input.running ? "stopped" : "running";
+
+                if (sandbox.status !== expected)
+                    throw new ORPCError("CONFLICT", {
+                        message: `This sandbox is ${sandbox.status}.`,
+                    });
+
+                if (!sandbox.clusterId)
+                    throw new ORPCError("PRECONDITION_FAILED", {
+                        message: "This sandbox has no Uncloud cluster.",
+                    });
+
+                const cluster = await readyCluster(lockedDb, organizationId, sandbox.clusterId);
+                const uc = uncloudClient(cluster);
+                const service = sandboxServiceName(sandbox.slug);
+                const signal = AbortSignal.timeout(30_000);
+
+                try {
+                    if (input.running)
+                        await unwrap(
+                            uc.POST("/api/v1/services/{id}/start", {
+                                params: { path: { id: service } },
+                                signal,
+                            }),
+                        );
+                    else
+                        await unwrap(
+                            uc.POST("/api/v1/services/{id}/stop", {
+                                params: { path: { id: service } },
+                                signal,
+                            }),
+                        );
+                } catch (error) {
+                    throw new ORPCError("BAD_GATEWAY", {
+                        message:
+                            error instanceof Error
+                                ? `Couldn't ${input.running ? "start" : "stop"} the sandbox: ${error.message}`
+                                : "Couldn't reach the cluster's sidecar.",
+                    });
+                }
+
+                const moved = await setSandboxRunningState(
+                    lockedDb,
+                    input.resourceId,
+                    input.running,
+                );
+
+                if (!moved)
+                    throw new ORPCError("CONFLICT", {
+                        message: "The sandbox state changed while updating it.",
+                    });
+
+                return { status: input.running ? ("running" as const) : ("stopped" as const) };
+            } finally {
+                try {
+                    if (acquired)
+                        await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [
+                            sandboxLock(input.resourceId),
+                        ]);
+                } finally {
+                    lock.release();
+                }
+            }
+        }),
     // Applied from the canvas like a bucket's removal: the job removes the container, then the resource.
     destroy: organizationProcedure
         .meta(audit("sandbox.destroy", "resource"))
-        .input(v.object(resourceInput))
+        .input(v.object({ ...resourceInput, deleteVolume: v.optional(v.boolean()) }))
         .handler(({ context: { db, organizationId }, input }) =>
             request(
                 db,
                 organizationId,
                 input.projectId,
                 input.resourceId,
-                ["provisioning", "running", "failed"],
+                ["provisioning", "running", "stopped", "failed"],
                 "DestroySandbox",
+                input.deleteVolume ?? false,
             ),
         ),
     // Repeats whichever attempt failed last: provisioning deploys again, destroying removes again.

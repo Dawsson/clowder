@@ -30,7 +30,19 @@ type Log = (text: string, level?: "info" | "debug" | "error", event?: string) =>
 
 // Compose interpolates `$`, so a literal one is written `$$`.
 function literal(value: string) {
-    return value.replaceAll("$", "$$");
+    return value.replaceAll("$", () => "$$");
+}
+
+/** Parses the JSON-encoded custom env map stored on a sandbox row. */
+export function parseSandboxEnv(raw: string | null | undefined): Record<string, string> {
+    if (!raw) return {};
+
+    try {
+        // SAFETY: `sandboxes.env` is only written by JSON.stringify on validated Record<string, string>.
+        return JSON.parse(raw) as Record<string, string>;
+    } catch {
+        return {};
+    }
 }
 
 /**
@@ -53,11 +65,18 @@ exec /usr/sbin/sshd -D -e
 
 /** The Compose file that runs a sandbox on Uncloud: an image with SSH, nothing more. */
 export function sandboxCompose(sandbox: SandboxRow, volume: string) {
+    const customEnv = Object.fromEntries(
+        Object.entries(parseSandboxEnv(sandbox.env)).map(([key, value]) => [key, literal(value)]),
+    );
+
     // `stringify` drops undefined values, so unset options leave no key behind.
     const service = {
         image: sandbox.image,
         runtime: sandbox.runtime ?? undefined,
+        cpus: sandbox.cpus ?? undefined,
+        mem_limit: sandbox.memory ?? undefined,
         environment: {
+            ...customEnv,
             SSH_AUTHORIZED_KEYS: sandbox.authorizedKeys
                 ? literal(sandbox.authorizedKeys)
                 : undefined,
@@ -76,9 +95,20 @@ export function sandboxCompose(sandbox: SandboxRow, volume: string) {
     });
 }
 
-/** The Compose file as Clowder shows it, in deployments and the panel: the password stays hidden. */
+/** The Compose file as Clowder shows it, in deployments and the panel: secrets stay hidden. */
 export function sandboxSpec(sandbox: SandboxRow, volume: string) {
-    return sandboxCompose({ ...sandbox, password: sandbox.password && "********" }, volume);
+    const maskedEnv = sandbox.env
+        ? JSON.stringify(
+              Object.fromEntries(
+                  Object.keys(parseSandboxEnv(sandbox.env)).map((key) => [key, "********"]),
+              ),
+          )
+        : null;
+
+    return sandboxCompose(
+        { ...sandbox, password: sandbox.password && "********", env: maskedEnv },
+        volume,
+    );
 }
 
 // Where users SSH to: the public IP, else the address its WireGuard endpoint advertises.
@@ -100,6 +130,23 @@ async function removeService(uc: UcClient, service: string, signal: AbortSignal)
     ).catch((error) => {
         if (!(error instanceof UcApiError && error.status === 404)) throw error;
     });
+}
+
+async function removeVolume(uc: UcClient, volumeName: string, signal: AbortSignal) {
+    const found = await unwrap(
+        uc.GET("/api/v1/volumes", { params: { query: { names: volumeName } }, signal }),
+    );
+
+    for (const machine of new Set(found.items.map((item) => item.machineName))) {
+        await unwrap(
+            uc.DELETE("/api/v1/machines/{machine}/volumes/{volume}", {
+                params: { path: { machine, volume: volumeName } },
+                signal,
+            }),
+        ).catch((error) => {
+            if (!(error instanceof UcApiError && error.status === 404)) throw error;
+        });
+    }
 }
 
 /**
@@ -210,13 +257,19 @@ export function provisionSandbox(db: Database, deploymentId: string, signal: Abo
             sandboxSpec(sandbox, volume.name),
         ]);
         await log(`Deploying ${service} to ${cluster.name}.`);
+
+        const secrets = [
+            ...(sandbox.password ? [sandbox.password] : []),
+            ...Object.values(parseSandboxEnv(sandbox.env)).filter((value) => value.length > 0),
+        ];
+
         await deployCompose(
             uc,
             sandboxCompose(sandbox, volume.name),
             signal,
             log,
             [service],
-            sandbox.password ? [sandbox.password] : [],
+            secrets,
             async (percent) => {
                 await db.$client.query(
                     "UPDATE deployments SET progress = $2 WHERE id = $1 AND status = 'running' AND progress < $2",
@@ -266,12 +319,27 @@ export function provisionSandbox(db: Database, deploymentId: string, signal: Abo
 }
 
 export function destroySandbox(db: Database, deploymentId: string, signal: AbortSignal) {
-    return runAttempt(db, deploymentId, "DestroySandbox", signal, async ({ sandbox }, uc, log) => {
-        const service = sandboxServiceName(sandbox.slug);
+    return runAttempt(
+        db,
+        deploymentId,
+        "DestroySandbox",
+        signal,
+        async ({ sandbox, volume }, uc, log) => {
+            const service = sandboxServiceName(sandbox.slug);
 
-        await log(`Removing ${service}.`);
-        await removeService(uc, service, signal);
-        await log("Removed. Its volume was kept for reuse.");
-        await deleteSandboxResource(db, sandbox.resourceId);
-    });
+            await log(`Removing ${service}.`);
+            await removeService(uc, service, signal);
+
+            if (sandbox.ephemeral && volume) {
+                await removeVolume(uc, volume.name, signal);
+                await log("Removed along with its volume.");
+                await deleteSandboxResource(db, sandbox.resourceId, true);
+
+                return;
+            }
+
+            await log("Removed. Its volume was kept for reuse.");
+            await deleteSandboxResource(db, sandbox.resourceId, false);
+        },
+    );
 }

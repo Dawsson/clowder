@@ -11,6 +11,7 @@ import {
     projects,
     resourceDeploymentInputs,
     resources,
+    sandboxes,
     volumes,
 } from "@clowder/db/schema/index";
 import { eq } from "drizzle-orm";
@@ -24,7 +25,7 @@ import { isString } from "../../packages/uncloud/src/guards";
 import { dropTestDatabase } from "../database";
 import { insertUserWithOrganization } from "../users";
 
-type RequestBody = Record<string, string | Record<string, string>>;
+type RequestBody = Record<string, string | number | boolean | string[] | Record<string, string>>;
 
 describe("public API v1 (PostgreSQL)", () => {
     const databaseName = `clowder_public_api_${randomUUID().replaceAll("-", "")}`;
@@ -695,6 +696,176 @@ describe("public API v1 (PostgreSQL)", () => {
         });
 
         expect(created).toMatchObject({ status: 502, body: { code: "BAD_GATEWAY" } });
+    });
+
+    it("creates, lists, execs, stops, starts and destroys a sandbox over /api/v1", async () => {
+        const calls: { method: string; url: string; body?: string }[] = [];
+
+        const server = createServer(async (req, res) => {
+            const chunks: Buffer[] = [];
+
+            for await (const chunk of req) chunks.push(Buffer.from(chunk));
+
+            const body = Buffer.concat(chunks).toString();
+            calls.push({ method: req.method ?? "", url: req.url ?? "", body: body || undefined });
+
+            res.writeHead(200, { "Content-Type": "application/json" });
+
+            if (req.method === "GET" && req.url?.startsWith("/api/v1/services/")) {
+                res.end(
+                    JSON.stringify({
+                        id: "svc-1",
+                        name: "sandbox",
+                        mode: "replicated",
+                        containers: [
+                            {
+                                machineId: "m1",
+                                machineName: "hazel",
+                                container: { Id: "ctr-1", State: { Running: true } },
+                            },
+                        ],
+                        hookContainers: [],
+                    }),
+                );
+
+                return;
+            }
+
+            if (req.method === "POST" && req.url?.endsWith("/exec")) {
+                res.end(
+                    JSON.stringify({
+                        exitCode: 0,
+                        stdout: "ok\n",
+                        stderr: "",
+                        truncated: false,
+                    }),
+                );
+
+                return;
+            }
+
+            res.end(JSON.stringify({ status: "ok" }));
+        });
+
+        server.listen(0, "127.0.0.1");
+        await once(server, "listening");
+        const address = server.address();
+        const sidecarClusterId = randomUUID();
+        const pinnedImage = `pkg.bar/sandbox:latest@sha256:${"a".repeat(64)}`;
+        const publicKey = `ssh-ed25519 ${"A".repeat(68)} agent@ci`;
+
+        try {
+            if (!address || isString(address)) throw new Error("No test sidecar address");
+
+            await db.insert(clusters).values({
+                id: sidecarClusterId,
+                name: "Sandboxes",
+                organizationId: owner.apiKey!.organizationId,
+                sidecarUrl: `http://127.0.0.1:${address.port}`,
+                sidecarToken: "t",
+            });
+
+            const project = await request(owner, "POST", "/projects", {
+                name: "Agents",
+                clusterId: sidecarClusterId,
+            });
+
+            const created = await request(owner, "POST", `/projects/${project.body.id}/sandboxes`, {
+                image: pinnedImage,
+                authorizedKeys: publicKey,
+                cpus: 2,
+                memory: "1g",
+                ttlSeconds: 600,
+                env: { AGENT: "1" },
+            });
+
+            expect(created).toMatchObject({
+                status: 201,
+                body: {
+                    projectId: project.body.id,
+                    clusterId: sidecarClusterId,
+                    image: pinnedImage,
+                    status: "provisioning",
+                    sshHost: null,
+                    sshCommand: null,
+                    cpus: 2,
+                    memory: "1g",
+                    ephemeral: false,
+                },
+            });
+
+            const sandboxId: string = created.body.id;
+
+            expect(
+                (await request(owner, "GET", `/projects/${project.body.id}/sandboxes`)).body,
+            ).toHaveLength(1);
+            expect((await request(stranger, "GET", `/sandboxes/${sandboxId}`)).status).toBe(404);
+
+            // Simulate ProvisionSandbox finishing.
+            await db
+                .update(sandboxes)
+                .set({ status: "running", sshHost: "203.0.113.10" })
+                .where(eq(sandboxes.resourceId, sandboxId));
+
+            const running = await request(owner, "GET", `/sandboxes/${sandboxId}`);
+
+            expect(running.body.sshCommand).toBe(
+                `ssh -p ${created.body.sshPort} root@203.0.113.10`,
+            );
+
+            const execResult = await request(owner, "POST", `/sandboxes/${sandboxId}/exec`, {
+                command: ["echo", "ok"],
+                cwd: "/root",
+                env: { FOO: "bar" },
+                timeoutSeconds: 15,
+            });
+
+            expect(execResult).toMatchObject({
+                status: 200,
+                body: { exitCode: 0, stdout: "ok\n", stderr: "", truncated: false },
+            });
+
+            const execCallBody = calls.find((entry) => entry.url.endsWith("/exec"))?.body ?? "";
+
+            expect(execCallBody).toContain('"timeoutSeconds":15');
+            expect(execCallBody).toContain('timeout -k 2 \\"$t\\"');
+            expect(execCallBody).toContain('"cd \\"$1\\" && shift && exec \\"$@\\""');
+
+            const stopped = await request(owner, "POST", `/sandboxes/${sandboxId}/stop`);
+
+            expect(stopped).toMatchObject({ status: 200, body: { status: "stopped" } });
+            expect(
+                (
+                    await request(owner, "POST", `/sandboxes/${sandboxId}/exec`, {
+                        command: ["true"],
+                    })
+                ).status,
+            ).toBe(412);
+
+            const started = await request(owner, "POST", `/sandboxes/${sandboxId}/start`);
+
+            expect(started).toMatchObject({ status: 200, body: { status: "running" } });
+
+            const destroyed = await request(
+                owner,
+                "DELETE",
+                `/sandboxes/${sandboxId}?deleteVolume=true`,
+            );
+
+            expect(destroyed).toMatchObject({
+                status: 200,
+                body: { id: sandboxId, status: "destroying" },
+            });
+
+            const [row] = await db
+                .select({ ephemeral: sandboxes.ephemeral })
+                .from(sandboxes)
+                .where(eq(sandboxes.resourceId, sandboxId));
+
+            expect(row?.ephemeral).toBe(true);
+        } finally {
+            server.close();
+        }
     });
 
     // Providers are generated from this. Regenerate with `pnpm exec vp test run tests/api/public-api.test.ts -u`

@@ -1149,7 +1149,7 @@ func (s *Server) execContainer(ctx context.Context, input *execContainerInput) (
 
 	stdout := &cappedBuffer{limit: maxExecOutputBytes}
 	stderr := &cappedBuffer{limit: maxExecOutputBytes}
-	execCtx, cancel := s.execContext(ctx)
+	execCtx, cancel := s.execContainerContext(ctx, request.TimeoutSeconds)
 	defer cancel()
 
 	exitCode, err := s.backend.ExecContainer(execCtx, input.ID, input.Container, api.ExecOptions{
@@ -1320,6 +1320,16 @@ func streamContext(ctx context.Context) (context.Context, context.CancelFunc) {
 // than the shorter per-request deadline.
 func (s *Server) execContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.WithoutCancel(ctx), s.execTimeout)
+}
+
+func (s *Server) execContainerContext(ctx context.Context, timeoutSeconds int) (context.Context, context.CancelFunc) {
+	if timeoutSeconds <= 0 {
+		return s.execContext(ctx)
+	}
+	// Allow a short grace window past timeoutSeconds so an in-container timeout wrapper can
+	// finish SIGTERM/SIGKILL and return exit status 124 before the sidecar aborts the exec stream.
+	timeout := min(time.Duration(timeoutSeconds+5)*time.Second, s.execTimeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
 }
 
 func validateCommand(command []string) error {

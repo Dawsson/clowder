@@ -467,6 +467,13 @@
                     "stdin": {
                         "type": "string"
                     },
+                    "timeoutSeconds": {
+                        "description": "Per-command deadline in seconds, capped at the sidecar's exec timeout.",
+                        "format": "int64",
+                        "maximum": 300,
+                        "minimum": 1,
+                        "type": "integer"
+                    },
                     "tty": {
                         "type": "boolean"
                     }

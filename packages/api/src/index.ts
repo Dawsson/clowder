@@ -111,7 +111,11 @@ export function uncloudClient(cluster: SidecarColumns) {
 }
 
 /** An organization's cluster that has finished setting up. */
-async function readyCluster(db: Context["db"], organizationId: string, clusterId: string) {
+export async function readyCluster(
+    db: Pick<Context["db"], "select">,
+    organizationId: string,
+    clusterId: string,
+) {
     const [cluster] = await db
         .select({
             kind: clusters.kind,

@@ -155,6 +155,30 @@ export const DestroySandbox: Job.Job<
     defaults: sandboxDefaults,
 });
 
+const emptyPayload = Schema.Struct({});
+
+// Periodic check that queues `DestroySandbox` for sandboxes whose `expires_at` has passed.
+export const ReapSandboxes: Job.Job<
+    "ReapSandboxes",
+    typeof emptyPayload,
+    Schema.Void,
+    Schema.Never
+> = Job.make("ReapSandboxes", {
+    payload: emptyPayload,
+    success: Schema.Void,
+    // Separate from `sandboxes` so slow provision/destroy jobs never delay expiry checks.
+    queue: "sandbox-reap",
+    defaults: {
+        // The next tick is the retry.
+        attempts: 1,
+        timeout: "2 minutes",
+        keep: {
+            completed: { age: "1 hour" },
+            failed: { age: "7 days" },
+        },
+    },
+});
+
 // The hourly schedule checks everything; a manual run from the cluster page passes its cluster.
 const healthCheckPayload = Schema.Struct({ clusterId: Schema.optional(Schema.String) });
 

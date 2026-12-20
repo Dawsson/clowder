@@ -240,7 +240,7 @@ describe("sandbox deployments", () => {
             runtime: "kata",
             environment: {
                 // Escaped, so Compose doesn't expand `$HOME`.
-                SANDBOX_PASSWORD: PASSWORD.replaceAll("$", "$$"),
+                SANDBOX_PASSWORD: PASSWORD.replaceAll("$", () => "$$"),
             },
             entrypoint: ["sh", "-c"],
             volumes: [`sandbox-${sandbox.slug}-data:/root`],
@@ -309,6 +309,50 @@ describe("sandbox deployments", () => {
             .where(eq(resources.id, volume!.resourceId!));
 
         expect(card).toMatchObject({ type: "volume", name: volume!.name, projectId });
+    });
+
+    it("injects custom env, cpus and memory while masking secrets in the saved spec", async () => {
+        const { id, deploymentId } = await insertSandbox("ProvisionSandbox", null);
+
+        await db
+            .update(sandboxes)
+            .set({
+                env: JSON.stringify({ API_TOKEN: "tok-$SECRET-123" }),
+                cpus: 1.5,
+                memory: "2g",
+            })
+            .where(eq(sandboxes.resourceId, id));
+
+        await provisionSandbox(db, deploymentId, signal);
+
+        const { sandbox, deployment } = await load(id, deploymentId);
+        const service = parse(deployed[0]!).services[`sandbox-${sandbox.slug}`];
+
+        expect(service).toMatchObject({
+            cpus: 1.5,
+            mem_limit: "2g",
+            environment: {
+                API_TOKEN: "tok-$$SECRET-123",
+            },
+        });
+        expect(parse(deployment.spec!).services[`sandbox-${sandbox.slug}`].environment).toEqual({
+            API_TOKEN: "********",
+            SSH_AUTHORIZED_KEYS: sandbox.authorizedKeys,
+            SANDBOX_PASSWORD: "********",
+        });
+    });
+
+    it("deletes the Docker volume and skips creating a volume card when ephemeral", async () => {
+        const { id, volumeId, deploymentId } = await insertSandbox("DestroySandbox", "hazel");
+
+        await db.update(sandboxes).set({ ephemeral: true }).where(eq(sandboxes.resourceId, id));
+        await destroySandbox(db, deploymentId, signal);
+
+        const slug = `s-${id.slice(0, 8)}`;
+
+        expect(removed).toEqual([`sandbox-${slug}`, `hazel/sandbox-${slug}-data`]);
+        expect(await db.select().from(volumes).where(eq(volumes.id, volumeId))).toEqual([]);
+        expect(await db.select().from(resources).where(eq(resources.id, id))).toEqual([]);
     });
 
     it("keeps the name until an attempt still stopping, even a cancelled one, lets go", async () => {

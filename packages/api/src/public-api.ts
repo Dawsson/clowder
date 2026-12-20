@@ -26,6 +26,7 @@ import {
     resolveReferences,
 } from "@clowder/workflows/references";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { setTimeout as delay } from "node:timers/promises";
 import * as v from "valibot";
 import { s3ConnectionInput, s3BucketName } from "@clowder/s3";
 
@@ -40,6 +41,18 @@ import { editableResource } from "./routers/resources/access";
 import { gitSourceInput, gitTarget, validateSpec } from "./routers/resources/git";
 import { gitText } from "./routers/connections";
 import { s3Router } from "./routers/s3";
+import {
+    BUILT_IN_IMAGE,
+    runtimeName,
+    sandboxCpus,
+    sandboxEnv,
+    sandboxImageReference,
+    sandboxMemory,
+    sandboxesRouter,
+    sandboxSlug,
+    sandboxTtlSeconds,
+    type SandboxSummary,
+} from "./routers/sandboxes";
 
 /*
  * The versioned REST API for API keys, served at /api/v1. Its routes and response shapes are a
@@ -71,6 +84,10 @@ const PAYLOAD_TOO_LARGE = { message: "The Git repository exceeds Clowder's limit
 
 // Marks a secret for SDKs generated from the spec, which then redact it.
 const sensitive = v.metadata<Record<string, string>, { "x-sensitive": true }>({
+    "x-sensitive": true,
+});
+
+const sensitiveString = v.metadata<string, { "x-sensitive": true }>({
     "x-sensitive": true,
 });
 
@@ -111,6 +128,8 @@ const variables = v.optional(
 const deploymentStatus = v.picklist(["queued", "running", "ready", "failed", "cancelled"]);
 
 const bucketStatus = v.picklist(["provisioning", "ready", "failed", "deleting"]);
+
+const sandboxStatus = v.picklist(["provisioning", "running", "stopped", "failed", "destroying"]);
 
 const specNote =
     "A Compose `spec` without a Git source has its `environment` entries moved into `variables`, so the saved spec can differ from the one sent.";
@@ -233,6 +252,35 @@ const bucketSchema = v.object({
     status: bucketStatus,
     error: v.nullable(v.string()),
     quota: v.nullable(v.number()),
+});
+
+const sandboxSchema = v.object({
+    id,
+    projectId: id,
+    /** The project environment it belongs to; production's id is the project's. */
+    environmentId: id,
+    slug: v.string(),
+    clusterId: v.nullable(id),
+    machine: v.nullable(v.string()),
+    image: v.string(),
+    status: sandboxStatus,
+    sshHost: v.nullable(v.string()),
+    sshPort: v.nullable(v.number()),
+    sshCommand: v.nullable(v.string()),
+    hasPassword: v.boolean(),
+    runtime: v.nullable(v.string()),
+    cpus: v.nullable(v.number()),
+    memory: v.nullable(v.string()),
+    ephemeral: v.boolean(),
+    expiresAt: v.nullable(v.date()),
+    createdAt: v.date(),
+});
+
+const sandboxExecResultSchema = v.object({
+    exitCode: v.number(),
+    stdout: v.string(),
+    stderr: v.string(),
+    truncated: v.boolean(),
 });
 
 type Resource = typeof resources.$inferSelect;
@@ -634,6 +682,41 @@ async function getPublicBucket(context: Context, organizationId: string, bucketI
 
 async function getS3Connection(context: Context, connectionId: string) {
     return call(s3Router.get, { connectionId }, { context });
+}
+
+function formatPublicSandbox(row: SandboxSummary) {
+    return {
+        id: row.resourceId,
+        projectId: row.projectId,
+        environmentId: row.environmentId,
+        slug: row.slug,
+        clusterId: row.clusterId,
+        machine: row.machine,
+        image: row.image,
+        status: row.status,
+        sshHost: row.sshHost,
+        sshPort: row.sshPort,
+        sshCommand: row.sshHost && row.sshPort ? `ssh -p ${row.sshPort} root@${row.sshHost}` : null,
+        hasPassword: row.hasPassword,
+        runtime: row.runtime,
+        cpus: row.cpus,
+        memory: row.memory,
+        ephemeral: row.ephemeral,
+        expiresAt: row.expiresAt,
+        createdAt: row.createdAt,
+    };
+}
+
+async function getPublicSandbox(context: Context, organizationId: string, sandboxId: string) {
+    const resource = await ownedResource(context.db, organizationId, sandboxId, ["sandbox"]);
+
+    const sandbox = await call(
+        sandboxesRouter.get,
+        { projectId: resource.projectId, resourceId: resource.id },
+        { context },
+    );
+
+    return formatPublicSandbox(sandbox);
 }
 
 export const publicRouter = {
@@ -1521,6 +1604,279 @@ export const publicRouter = {
                     { projectId: bucket.projectId, resourceId: bucket.id },
                     { context },
                 );
+            }),
+    },
+
+    sandboxes: {
+        list: organizationProcedure
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/projects/{projectId}/sandboxes",
+                    summary: "List sandboxes",
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND })
+            .input(
+                v.object({
+                    projectId: id,
+                    /** Production when left out. */
+                    environmentId: v.optional(id),
+                }),
+            )
+            .output(v.array(sandboxSchema))
+            .handler(async ({ context, input }) => {
+                await getPublicProject(context, input.projectId);
+                const rows = await call(sandboxesRouter.list, input, { context });
+
+                return rows.map(formatPublicSandbox);
+            }),
+
+        // Provisioning runs in the background unless `waitSeconds` is set.
+        create: organizationProcedure
+            .meta(
+                openapi({
+                    method: "POST",
+                    path: "/projects/{projectId}/sandboxes",
+                    summary: "Create a sandbox",
+                    successStatus: 201,
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, PRECONDITION_FAILED, BAD_GATEWAY })
+            .input(
+                v.pipe(
+                    v.object({
+                        projectId: id,
+                        /** Production when left out. */
+                        environmentId: v.optional(id),
+                        /** Auto-generated when left out. */
+                        slug: v.optional(sandboxSlug),
+                        /** Defaults to the project's cluster when left out. */
+                        clusterId: v.optional(id),
+                        machine: v.optional(
+                            v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(63)),
+                        ),
+                        /** Organization sandbox image ID, or `"debian"`. */
+                        imageId: v.optional(v.union([v.literal(BUILT_IN_IMAGE.id), id])),
+                        /** Public OCI image reference (overrides `imageId`). */
+                        image: v.optional(sandboxImageReference),
+                        /** Existing unused volume ID to reuse for `/root`. */
+                        volumeId: v.optional(id),
+                        /** OpenSSH public keys, one per line. Required unless `password` is set. */
+                        authorizedKeys: v.optional(v.pipe(v.string(), v.maxLength(16_384))),
+                        /** Root SSH password (at least 8 characters). Required unless `authorizedKeys` is set. */
+                        password: v.optional(
+                            v.pipe(v.string(), v.minLength(8), v.maxLength(256), sensitiveString),
+                        ),
+                        runtime: v.optional(runtimeName),
+                        /** Custom environment variables injected into the sandbox container. */
+                        env: v.optional(v.pipe(sandboxEnv, sensitive)),
+                        /** CPU limit in cores, e.g. `0.5` or `2`. */
+                        cpus: v.optional(sandboxCpus),
+                        /** Memory limit in Compose format, e.g. `"512m"` or `"2g"`. */
+                        memory: v.optional(sandboxMemory),
+                        /** When true, destroying the sandbox also deletes its volume. */
+                        ephemeral: v.optional(v.boolean()),
+                        /** Automatically destroy the sandbox after this many seconds (60 to 2592000). */
+                        ttlSeconds: v.optional(sandboxTtlSeconds),
+                        /** Poll up to this many seconds (1–120) until provisioning finishes. */
+                        waitSeconds: v.optional(
+                            v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(120)),
+                        ),
+                    }),
+                    v.check(
+                        (input) => Boolean(input.authorizedKeys || input.password),
+                        "Add an SSH public key or a password.",
+                    ),
+                ),
+            )
+            .output(sandboxSchema)
+            .handler(async ({ context, input, signal }) => {
+                const { waitSeconds, ...createInput } = input;
+
+                const { id: sandboxId } = await call(sandboxesRouter.create, createInput, {
+                    context,
+                });
+
+                let sandbox = await getPublicSandbox(context, context.organizationId, sandboxId);
+
+                if (waitSeconds && sandbox.status === "provisioning") {
+                    const deadline = Date.now() + waitSeconds * 1000;
+
+                    while (
+                        sandbox.status === "provisioning" &&
+                        Date.now() < deadline &&
+                        !signal?.aborted
+                    ) {
+                        await delay(500, undefined, { signal }).catch(() => {});
+
+                        if (signal?.aborted) break;
+
+                        sandbox = await getPublicSandbox(
+                            context,
+                            context.organizationId,
+                            sandboxId,
+                        );
+                    }
+                }
+
+                return sandbox;
+            }),
+
+        get: organizationProcedure
+            .meta(
+                openapi({
+                    method: "GET",
+                    path: "/sandboxes/{sandboxId}",
+                    summary: "Get a sandbox",
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND })
+            .input(v.object({ sandboxId: id }))
+            .output(sandboxSchema)
+            .handler(({ context, input }) =>
+                getPublicSandbox(context, context.organizationId, input.sandboxId),
+            ),
+
+        // Destroys the sandbox in the background; it is gone once GET returns 404.
+        delete: organizationProcedure
+            .meta(
+                openapi({
+                    method: "DELETE",
+                    path: "/sandboxes/{sandboxId}",
+                    inputStructure: "detailed",
+                    summary: "Destroy a sandbox",
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT })
+            .input(
+                v.object({
+                    params: v.object({ sandboxId: id }),
+                    query: v.object({
+                        /** Also delete the sandbox's volume instead of keeping it for reuse. */
+                        deleteVolume: v.optional(
+                            v.union([v.boolean(), v.picklist(["true", "false"])]),
+                        ),
+                    }),
+                }),
+            )
+            .output(v.object({ id, status: v.literal("destroying") }))
+            .handler(async ({ context, input }) => {
+                const sandbox = await getPublicSandbox(
+                    context,
+                    context.organizationId,
+                    input.params.sandboxId,
+                );
+
+                await call(
+                    sandboxesRouter.destroy,
+                    {
+                        projectId: sandbox.projectId,
+                        resourceId: sandbox.id,
+                        deleteVolume:
+                            input.query.deleteVolume === true ||
+                            input.query.deleteVolume === "true",
+                    },
+                    { context },
+                );
+
+                return { id: sandbox.id, status: "destroying" as const };
+            }),
+
+        exec: organizationProcedure
+            .meta(
+                openapi({
+                    method: "POST",
+                    path: "/sandboxes/{sandboxId}/exec",
+                    summary: "Run a command in a sandbox",
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND, PRECONDITION_FAILED, BAD_GATEWAY })
+            .input(
+                v.object({
+                    sandboxId: id,
+                    /** Executable and arguments, e.g. `["sh", "-c", "ls -la"]`. */
+                    command: v.pipe(v.array(v.string()), v.minLength(1), v.maxLength(256)),
+                    stdin: v.optional(v.pipe(v.string(), v.maxLength(1_048_576))),
+                    cwd: v.optional(v.pipe(v.string(), v.minLength(1), v.maxLength(4096))),
+                    env: v.optional(v.pipe(sandboxEnv, sensitive)),
+                    timeoutSeconds: v.optional(
+                        v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(300)),
+                    ),
+                }),
+            )
+            .output(sandboxExecResultSchema)
+            .handler(async ({ context, input }) => {
+                const { sandboxId, ...execInput } = input;
+
+                const sandbox = await getPublicSandbox(context, context.organizationId, sandboxId);
+
+                return call(
+                    sandboxesRouter.exec,
+                    { projectId: sandbox.projectId, resourceId: sandbox.id, ...execInput },
+                    { context },
+                );
+            }),
+
+        start: organizationProcedure
+            .meta(
+                openapi({
+                    method: "POST",
+                    path: "/sandboxes/{sandboxId}/start",
+                    summary: "Start a stopped sandbox",
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, PRECONDITION_FAILED, BAD_GATEWAY })
+            .input(v.object({ sandboxId: id }))
+            .output(sandboxSchema)
+            .handler(async ({ context, input }) => {
+                const sandbox = await getPublicSandbox(
+                    context,
+                    context.organizationId,
+                    input.sandboxId,
+                );
+
+                await call(
+                    sandboxesRouter.setRunning,
+                    { projectId: sandbox.projectId, resourceId: sandbox.id, running: true },
+                    { context },
+                );
+
+                return getPublicSandbox(context, context.organizationId, sandbox.id);
+            }),
+
+        stop: organizationProcedure
+            .meta(
+                openapi({
+                    method: "POST",
+                    path: "/sandboxes/{sandboxId}/stop",
+                    summary: "Stop a running sandbox",
+                    tags: ["Sandboxes"],
+                }),
+            )
+            .errors({ BAD_REQUEST, NOT_FOUND, CONFLICT, PRECONDITION_FAILED, BAD_GATEWAY })
+            .input(v.object({ sandboxId: id }))
+            .output(sandboxSchema)
+            .handler(async ({ context, input }) => {
+                const sandbox = await getPublicSandbox(
+                    context,
+                    context.organizationId,
+                    input.sandboxId,
+                );
+
+                await call(
+                    sandboxesRouter.setRunning,
+                    { projectId: sandbox.projectId, resourceId: sandbox.id, running: false },
+                    { context },
+                );
+
+                return getPublicSandbox(context, context.organizationId, sandbox.id);
             }),
     },
 };

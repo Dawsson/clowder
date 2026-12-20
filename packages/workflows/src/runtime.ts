@@ -6,7 +6,7 @@ import {
     setDeploymentStatus,
 } from "@clowder/db/deployments";
 import { markBucketFailed, pendingBucketRequests } from "@clowder/db/buckets";
-import { markSandboxFailed } from "@clowder/db/sandboxes";
+import { markSandboxFailed, queueExpiredSandboxes } from "@clowder/db/sandboxes";
 import { listOutdatedMonitoring, setInitializationStatus } from "@clowder/db/initialization";
 import { s3FailureMessage } from "@clowder/s3";
 import { JobSchedules, JobStore, Worker } from "effect-mq";
@@ -26,6 +26,7 @@ import {
     ReconcileBucket,
     DestroySandbox,
     ProvisionSandbox,
+    ReapSandboxes,
     RollOutMonitoring,
     SendNotification,
     WatchGitSources,
@@ -225,6 +226,23 @@ function jobHandlersLive(db: Database, watchGitSources: GitWatcher, checkout: Ch
                 ),
             { concurrency: 2 },
         ),
+        ReapSandboxes.toLayer(
+            () =>
+                attempt(
+                    async () => {
+                        const { destroyDeploymentIds, cancelProvisionIds } =
+                            await queueExpiredSandboxes(db);
+
+                        for (const jobId of cancelProvisionIds)
+                            await cancelDeploymentJob(jobId, "ProvisionSandbox");
+
+                        for (const deploymentId of destroyDeploymentIds)
+                            await enqueueSandboxJob(deploymentId, "DestroySandbox").catch(() => {});
+                    },
+                    (error) => error,
+                ),
+            { concurrency: 1 },
+        ),
         RollOutMonitoring.toLayer(
             ({ clusterId, version }) =>
                 attempt(
@@ -273,6 +291,7 @@ export const SchedulesLive = JobSchedules.layer({
     schedules: [
         JobSchedules.schedule(HealthCheck, "hourly", { cron: HEALTH_CHECK_CRON, payload: {} }),
         JobSchedules.schedule(WatchGitSources, "minutely", { cron: GIT_WATCH_CRON, payload: {} }),
+        JobSchedules.schedule(ReapSandboxes, "minutely", { cron: GIT_WATCH_CRON, payload: {} }),
     ],
     // Schedules dropped from this list are removed after the grace window.
     removal: "group",
@@ -407,6 +426,7 @@ function workerLive(db: Database) {
             deploy: { concurrency: 4 },
             buckets: { concurrency: 2 },
             sandboxes: { concurrency: 2 },
+            "sandbox-reap": { concurrency: 1 },
             monitoring: { concurrency: 1 },
             health: { concurrency: 1 },
             git: { concurrency: 2 },
@@ -638,6 +658,7 @@ export {
     ReconcileBucket,
     DestroySandbox,
     ProvisionSandbox,
+    ReapSandboxes,
     RollOutMonitoring,
 };
 

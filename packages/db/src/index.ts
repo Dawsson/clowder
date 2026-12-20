@@ -1,4 +1,5 @@
 import { drizzle } from "drizzle-orm/node-postgres";
+import type { PoolClient } from "pg";
 
 import type { DatabaseConfig } from "./config";
 import { relations } from "./relations";
@@ -14,6 +15,11 @@ export function createDb(env: DatabaseConfig) {
         },
         relations,
     });
+}
+
+/** Wraps an already-checked-out PoolClient so queries reuse that connection instead of the pool. */
+export function dbOnClient(client: PoolClient) {
+    return drizzle({ client, relations });
 }
 
 export type Database = ReturnType<typeof createDb>;

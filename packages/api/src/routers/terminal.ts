@@ -211,7 +211,7 @@ async function sandboxShell(db: Database, resourceId: string, cols: number, rows
         client.connect({
             host: sandbox.sshHost ?? undefined,
             port: sandbox.sshPort ?? undefined,
-            username: "dev",
+            username: "root",
             password: sandbox.password ?? undefined,
             readyTimeout: 15_000,
         });
