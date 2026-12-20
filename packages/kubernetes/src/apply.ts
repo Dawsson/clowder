@@ -45,6 +45,16 @@ const existingSchema = v.object({
     metadata: v.object({ labels: v.optional(v.record(v.string(), v.string()), {}) }),
 });
 
+const jobTemplateSchema = v.looseObject({
+    spec: v.looseObject({
+        template: v.looseObject({
+            metadata: v.nullish(
+                v.looseObject({ labels: v.nullish(v.record(v.string(), v.string())) }),
+            ),
+        }),
+    }),
+});
+
 const rulesReviewSchema = v.object({
     status: v.object({
         incomplete: v.boolean(),
@@ -173,8 +183,8 @@ function ruleAllows(
  * Every namespaced kind the cluster serves that can be listed and deleted, in each API group's
  * preferred version. Pruning looks through all of them, so objects a failed deploy created are
  * found even when no manifest names their kind any more. When `namespace` is given and RBAC
- * reports the complete rule set, types the token can't list and delete are skipped to avoid
- * dozens of 403 requests on every deploy.
+ * reports the complete rule set, types the token can't list are skipped to avoid dozens of 403
+ * requests on every deploy while still letting delete fail if an owned object can't be deleted.
  */
 export async function prunableTypes(
     client: KubernetesClient,
@@ -208,7 +218,12 @@ export async function prunableTypes(
             : null,
     ]);
 
-    const versions = ["v1", ...groups.map((group) => group.preferredVersion.groupVersion)];
+    const versions = [
+        "v1",
+        ...groups
+            .map((group) => group.preferredVersion.groupVersion)
+            .filter((apiVersion) => API_VERSION.test(apiVersion)),
+    ];
 
     const lists = await Promise.all(
         versions.map((apiVersion) => {
@@ -222,9 +237,7 @@ export async function prunableTypes(
                         !resource.name.includes("/") &&
                         resource.verbs.includes("list") &&
                         resource.verbs.includes("delete") &&
-                        (!rules ||
-                            (ruleAllows(rules, group, resource.name, "list") &&
-                                ruleAllows(rules, group, resource.name, "delete")))
+                        (!rules || ruleAllows(rules, group, resource.name, "list"))
                             ? [
                                   {
                                       apiVersion,
@@ -246,6 +259,63 @@ export async function prunableTypes(
     );
 
     return lists.flat();
+}
+
+/**
+ * `job`, prepared, as it can be applied over an existing `Job` on the cluster: a Job's pod
+ * template is immutable, so a pre-upgrade Job applied without Clowder's pod labels (e.g. with
+ * `spec.template.metadata.labels: null`) keeps its template unlabelled on unchanged redeploys.
+ */
+export async function keepJobTemplate(
+    client: KubernetesClient,
+    type: ResourceType,
+    job: KubernetesObject,
+    signal?: AbortSignal,
+): Promise<KubernetesObject> {
+    const prepared = v.safeParse(jobTemplateSchema, job);
+
+    if (!prepared.success) return job;
+
+    let live: v.InferOutput<typeof jobTemplateSchema>;
+
+    try {
+        live = await client.json(
+            jobTemplateSchema,
+            "GET",
+            resourcePath(type, job.metadata.namespace ?? "", job.metadata.name),
+            { signal },
+        );
+    } catch (error) {
+        if (
+            (error instanceof KubernetesApiError && error.status === 404) ||
+            error instanceof v.ValiError
+        )
+            return job;
+
+        throw error;
+    }
+
+    if (live.spec.template.metadata?.labels?.[RESOURCE_LABEL]) return job;
+
+    const {
+        [MANAGED_BY_LABEL]: _managed,
+        [RESOURCE_LABEL]: _resource,
+        ...rest
+    } = prepared.output.spec.template.metadata?.labels ?? {};
+
+    return {
+        ...job,
+        spec: {
+            ...prepared.output.spec,
+            template: {
+                ...prepared.output.spec.template,
+                metadata: {
+                    ...prepared.output.spec.template.metadata,
+                    labels: Object.keys(rest).length ? rest : undefined,
+                },
+            },
+        },
+    };
 }
 
 /** Creates the project's namespace, or leaves it as it is. */

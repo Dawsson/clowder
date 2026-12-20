@@ -14,10 +14,10 @@ export class ManifestError extends Error {}
 
 const labelsSchema = v.record(v.string(), v.string());
 
-// A Kubernetes apiVersion: `v1`, `apps/v1`, `gateway.networking.k8s.io/v1beta1`.
+// A Kubernetes apiVersion: `v1`, `apps/v1`, `gateway.networking.k8s.io/v1beta1`, `example.com/v1-beta1`.
 // Strict so discovery can never traverse out of `/api/` or `/apis/`.
 export const API_VERSION =
-    /^(?:[a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)*\/)?[a-z0-9]+$/u;
+    /^(?:[a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)*\/)?[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/u;
 
 const objectSchema = v.looseObject({
     apiVersion: v.pipe(v.string(), v.nonEmpty()),

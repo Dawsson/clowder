@@ -6,6 +6,7 @@ import {
     deleteObject,
     discovery,
     ensureNamespace,
+    keepJobTemplate,
     labelledNames,
     prunableTypes,
     resolveTypes,
@@ -118,14 +119,14 @@ export async function removeFromKubernetes(
     removed: { namespace: string; resourceId: string }[],
     signal?: AbortSignal,
 ) {
-    const typesByNamespace = new Map<string, Promise<ResourceType[]>>();
+    const typesByNamespace = new Map<string, ResourceType[]>();
     const kept = new Map<string, string[]>();
 
     for (const { namespace, resourceId } of removed) {
         let types = typesByNamespace.get(namespace);
 
         if (!types) {
-            types = removableTypes(client, signal, namespace);
+            types = await removableTypes(client, signal, namespace);
             typesByNamespace.set(namespace, types);
         }
 
@@ -139,7 +140,7 @@ export async function removeFromKubernetes(
 
         for (const { type, names } of await appliedObjects(
             client,
-            await types,
+            types,
             namespace,
             resourceId,
             signal,
@@ -285,14 +286,14 @@ export async function deployToKubernetes(
         signal.throwIfAborted();
 
         try {
-            await applyObject(
-                client,
-                types[index]!,
-                object.kind === "StatefulSet"
-                    ? await keepClaimTemplates(client, types[index]!, object, signal)
-                    : object,
-                signal,
-            );
+            let prepared = object;
+
+            if (object.kind === "StatefulSet")
+                prepared = await keepClaimTemplates(client, types[index]!, object, signal);
+            else if (object.kind === "Job")
+                prepared = await keepJobTemplate(client, types[index]!, object, signal);
+
+            await applyObject(client, types[index]!, prepared, signal);
         } catch (error) {
             if (!(error instanceof KubernetesApiError)) throw error;
 

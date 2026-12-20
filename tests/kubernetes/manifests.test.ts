@@ -9,7 +9,7 @@ import {
     stopBlocker,
     type KubernetesObject,
 } from "../../packages/kubernetes/src/manifests";
-import { resolveTypes, resourceKey } from "../../packages/kubernetes/src/apply";
+import { keepJobTemplate, resolveTypes, resourceKey } from "../../packages/kubernetes/src/apply";
 import { definesClaim, manifestsUseClaim } from "../../packages/kubernetes/src/claims";
 import { kubernetesDistribution } from "../../packages/kubernetes/src/check";
 import {
@@ -1688,6 +1688,69 @@ describe("Ingresses", () => {
 });
 
 describe("manifest security and null YAML labels", () => {
+    it("accepts hyphenated custom API version names", () => {
+        const [object] = parseManifests(
+            `apiVersion: example.com/v1-beta1\nkind: Widget\nmetadata:\n  name: app\n`,
+        );
+
+        expect(object?.apiVersion).toBe("example.com/v1-beta1");
+    });
+
+    it("preserves an existing pre-upgrade Job's unlabelled pod template on redeploy", async () => {
+        const [job] = prepareObjects(
+            parseManifests(`
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+spec:
+  template:
+    metadata:
+      labels: null
+    spec:
+      containers:
+        - name: run
+          image: busybox
+`),
+            "app",
+            "res-1",
+        );
+
+        const jobType = {
+            apiVersion: "batch/v1",
+            kind: "Job",
+            plural: "jobs",
+            namespaced: true,
+        };
+
+        const client: KubernetesClient = {
+            request: () => Promise.reject(new Error("not used")),
+            websocket: () => {
+                throw new Error("not used");
+            },
+            send: () => Promise.reject(new Error("not used")),
+            json: async (schema) =>
+                v.parse(schema, {
+                    spec: { template: { metadata: { labels: { "job-name": "migrate" } } } },
+                }),
+        };
+
+        const kept = v.parse(
+            v.object({
+                spec: v.object({
+                    template: v.object({
+                        metadata: v.object({
+                            labels: v.optional(v.record(v.string(), v.string())),
+                        }),
+                    }),
+                }),
+            }),
+            await keepJobTemplate(client, jobType, job!),
+        );
+
+        expect(kept.spec.template.metadata.labels).toBeUndefined();
+    });
+
     it("rejects apiVersion values that could traverse API paths or carry queries", () => {
         for (const bad of [
             "v1/../../api/v1/namespaces/clowder-system/secrets",
