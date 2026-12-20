@@ -112,6 +112,7 @@
     // A sandbox is a running container, so it reads like a service; a bucket keeps its plain job text.
     const sandboxStates = {
         running: "online",
+        stopped: "stopped",
         provisioning: "provisioning",
         destroying: "destroying",
         failed: "failed",

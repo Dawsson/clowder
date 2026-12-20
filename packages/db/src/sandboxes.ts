@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, lte } from "drizzle-orm";
 import { deleteEmptyGroups } from "./groups";
 import type { Database } from "./index";
 import { clusters, deployments, resources, sandboxes, type SandboxStatus, volumes } from "./schema";
@@ -71,6 +71,63 @@ export function markSandboxRunning(db: Database, resourceId: string, sshHost: st
     return moveSandbox(db, resourceId, ["provisioning"], { status: "running", sshHost });
 }
 
+export function setSandboxRunningState(db: Database, resourceId: string, running: boolean) {
+    return moveSandbox(db, resourceId, [running ? "stopped" : "running"], {
+        status: running ? "running" : "stopped",
+    });
+}
+
+/**
+ * Queues `DestroySandbox` for every sandbox whose `expires_at` has passed.
+ * Returns the queued deployment ids so the caller can enqueue them right away.
+ */
+export async function queueExpiredSandboxes(db: Database, now = new Date()): Promise<string[]> {
+    const expired = await db
+        .select({
+            resourceId: sandboxes.resourceId,
+            clusterId: sandboxes.clusterId,
+        })
+        .from(sandboxes)
+        .where(
+            and(
+                lte(sandboxes.expiresAt, now),
+                inArray(sandboxes.status, ["running", "stopped", "failed"]),
+            ),
+        );
+
+    const deploymentIds: string[] = [];
+
+    for (const row of expired) {
+        if (!row.clusterId) continue;
+
+        const deploymentId = await db.transaction(async (tx) => {
+            const [moved] = await tx
+                .update(sandboxes)
+                .set({ status: "destroying" })
+                .where(
+                    and(
+                        eq(sandboxes.resourceId, row.resourceId),
+                        inArray(sandboxes.status, ["running", "stopped", "failed"]),
+                    ),
+                )
+                .returning({ clusterId: sandboxes.clusterId });
+
+            if (!moved?.clusterId) return null;
+
+            await tx
+                .update(resources)
+                .set({ pendingDelete: false })
+                .where(eq(resources.id, row.resourceId));
+
+            return queueSandboxDeployment(tx, row.resourceId, moved.clusterId, "DestroySandbox");
+        });
+
+        if (deploymentId) deploymentIds.push(deploymentId);
+    }
+
+    return deploymentIds;
+}
+
 /**
  * Its deployment carries why; a retry repeats whichever attempt failed. Only the state `name`
  * was started for moves, so a failed deploy never takes over a destroy requested meanwhile.
@@ -90,7 +147,11 @@ export function markSandboxFailed(db: Database, resourceId: string, name: Sandbo
  * Removes a destroyed sandbox from its project, like a deleted bucket. Its volume stays on the
  * machines and takes its place on the canvas, until it's reused or deleted.
  */
-export async function deleteSandboxResource(db: Database, resourceId: string) {
+export async function deleteSandboxResource(
+    db: Database,
+    resourceId: string,
+    removeVolume = false,
+) {
     await db.transaction(async (tx) => {
         const [locked] = await tx
             .select({
@@ -107,7 +168,10 @@ export async function deleteSandboxResource(db: Database, resourceId: string) {
 
         if (!locked) return;
 
-        if (locked.volume) await addVolumeCard(tx, locked, locked.volume.id, locked.volume.name);
+        if (locked.volume) {
+            if (removeVolume) await tx.delete(volumes).where(eq(volumes.id, locked.volume.id));
+            else await addVolumeCard(tx, locked, locked.volume.id, locked.volume.name);
+        }
 
         await tx.delete(resources).where(eq(resources.id, resourceId));
         await deleteEmptyGroups(tx, [locked.projectId]);

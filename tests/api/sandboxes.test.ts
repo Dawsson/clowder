@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { call } from "@orpc/server";
 import { createDb } from "@clowder/db";
-import { deleteSandboxResource } from "@clowder/db/sandboxes";
+import { deleteSandboxResource, queueExpiredSandboxes } from "@clowder/db/sandboxes";
 import { clusters, deployments, projects, resources, sandboxes } from "@clowder/db/schema/index";
 import { and, desc, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
@@ -344,5 +344,67 @@ describe("sandboxes API", () => {
         await expect(
             call(clusterRouter.deleteCluster, { clusterId: homeId }, { context: owner }),
         ).rejects.toThrow("Destroy the sandboxes on this cluster first.");
+    });
+
+    it("creates a sandbox with auto-generated slug, default cluster, direct image, limits and ttl, and lists it", async () => {
+        const created = await call(
+            sandboxesRouter.create,
+            {
+                projectId,
+                image: IMAGE,
+                authorizedKeys: publicKey,
+                env: { FOO: "bar" },
+                cpus: 2,
+                memory: "1g",
+                ephemeral: true,
+                ttlSeconds: 3600,
+            },
+            { context: owner },
+        );
+
+        expect(created.slug).toMatch(/^sb-[0-9a-f]{12}$/u);
+
+        const sandbox = await call(sandboxesRouter.get, sandboxInput(created.id), {
+            context: owner,
+        });
+
+        expect(sandbox).toMatchObject({
+            slug: created.slug,
+            clusterId,
+            image: IMAGE,
+            cpus: 2,
+            memory: "1g",
+            ephemeral: true,
+        });
+        expect(sandbox.expiresAt).toBeInstanceOf(Date);
+
+        const listed = await call(sandboxesRouter.list, { projectId }, { context: owner });
+
+        expect(listed.some((item) => item.resourceId === created.id)).toBe(true);
+    });
+
+    it("queues DestroySandbox for expired sandboxes only", async () => {
+        const expired = await create("expired-fox");
+        const active = await create("active-fox");
+
+        await db
+            .update(sandboxes)
+            .set({ status: "running", expiresAt: new Date(Date.now() - 60_000) })
+            .where(eq(sandboxes.resourceId, expired.id));
+        await db
+            .update(sandboxes)
+            .set({ status: "running", expiresAt: new Date(Date.now() + 600_000) })
+            .where(eq(sandboxes.resourceId, active.id));
+
+        const queued = await queueExpiredSandboxes(db);
+
+        expect(queued).toHaveLength(1);
+        expect((await attempts(expired.id))[0]).toMatchObject({
+            name: "DestroySandbox",
+            status: "queued",
+        });
+        expect(
+            (await call(sandboxesRouter.get, sandboxInput(active.id), { context: owner })).status,
+        ).toBe("running");
     });
 });

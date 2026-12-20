@@ -734,7 +734,7 @@ export const sandboxImages = t.pgTable(
     ],
 );
 
-export type SandboxStatus = "provisioning" | "running" | "failed" | "destroying";
+export type SandboxStatus = "provisioning" | "running" | "stopped" | "failed" | "destroying";
 
 // A sandbox's disk on an Uncloud cluster. It outlives its sandbox so a new one can reuse it.
 /**
@@ -807,6 +807,16 @@ export const sandboxes = t.pgTable(
         password: encryptedText("password", "sandbox-password"),
         // Docker runtime to run it with, such as `kata` or `runsc`; null uses the machine's default.
         runtime: t.text("runtime"),
+        // Custom environment variables serialized as encrypted JSON (Record<string, string>).
+        env: encryptedText("env", "sandbox-env"),
+        // CPU limit (number of cores, e.g. 0.5 or 2); null for no limit.
+        cpus: t.doublePrecision("cpus"),
+        // Memory limit in Compose format (e.g. "512m", "2g"); null for no limit.
+        memory: t.text("memory"),
+        // When true, destroying the sandbox also deletes its Docker volume instead of keeping a card.
+        ephemeral: t.boolean("ephemeral").notNull().default(false),
+        // When set, the reaper destroys the sandbox once this time passes.
+        expiresAt: t.timestamp("expires_at", { withTimezone: true }),
         createdAt: t
             .timestamp("created_at", { withTimezone: true })
             .notNull()
@@ -821,7 +831,7 @@ export const sandboxes = t.pgTable(
         t.check("sandboxes_provider_check", sql`${table.provider} in ('uncloud')`),
         t.check(
             "sandboxes_status_check",
-            sql`${table.status} in ('provisioning', 'running', 'failed', 'destroying')`,
+            sql`${table.status} in ('provisioning', 'running', 'stopped', 'failed', 'destroying')`,
         ),
         t.unique("sandboxes_organization_slug_uidx").on(table.organizationId, table.slug),
         // Uncloud's service name rule, with room for the `sandbox-` prefix.
