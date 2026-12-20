@@ -20,10 +20,12 @@ Organization owners create keys under **Settings → API keys → Create API key
 
 ## Use it
 
-Send the key in the `x-api-key` header:
+Send the key in the `x-api-key` header or as an `Authorization: Bearer` token:
 
 ```bash
 curl -H "x-api-key: $CLOWDER_API_KEY" https://clowder.example.com/api/v1/projects
+# or
+curl -H "Authorization: Bearer $CLOWDER_API_KEY" https://clowder.example.com/api/v1/projects
 ```
 
 `/api/v1` is the stable, versioned API: see the [API reference](/docs/api), or fetch its OpenAPI document from `/api/v1/openapi.json` on your install. The [MCP server](/docs/mcp) at `/mcp` serves the same routes as tools. Both only accept API keys, never session cookies.

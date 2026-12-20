@@ -4,11 +4,12 @@ import { onError } from "@orpc/server";
 import { appRouter } from "@clowder/api/routers/index";
 import type { RequestHandler } from "@sveltejs/kit";
 
+import { extractApiKey } from "$lib/server/api-key";
 import { logRpcError } from "$lib/server/rpc-errors";
 import { createContext } from "../../../context";
 
 // The browser talks RPC over the /rpc WebSocket ($lib/server/rpc-socket.ts). This route only
-// serves the REST API, since API key clients send an x-api-key header a WebSocket cannot carry.
+// serves the REST API, since API key clients send headers a WebSocket cannot carry.
 const apiHandler = new OpenAPIHandler(appRouter, {
     interceptors: [
         onError((error) =>
@@ -25,7 +26,7 @@ const handle: RequestHandler = async (event) => {
     // covers form content types. API keys are not ambient, so only cookie callers are checked.
     const origin = event.request.headers.get("origin");
 
-    if (!event.request.headers.has("x-api-key") && origin && origin !== event.url.origin)
+    if (!extractApiKey(event.request.headers) && origin && origin !== event.url.origin)
         return new Response("Cross-origin requests need an API key.", { status: 403 });
 
     const context = await createContext(event);

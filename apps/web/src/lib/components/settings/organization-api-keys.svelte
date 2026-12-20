@@ -311,7 +311,7 @@
             <DialogDescription>
                 {createdKey
                     ? "Copy this key now; it won't be shown again."
-                    : `Send it as the x-api-key header. It has admin access to ${organization.name}.`}
+                    : `Send it as the x-api-key header or Authorization: Bearer token. It has admin access to ${organization.name}.`}
             </DialogDescription>
         </DialogHeader>
         {#if createdKey}
