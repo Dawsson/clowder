@@ -1,0 +1,12 @@
+{
+    "name": "NocoDB",
+    "description": "Spreadsheet interface for your databases: browse, filter, and share tables like Airtable.",
+    "type": "compose",
+    "tags": ["productivity"],
+    "resources": {
+        "db": {
+            "name": "Database",
+            "engine": "postgresql"
+        }
+    }
+}
