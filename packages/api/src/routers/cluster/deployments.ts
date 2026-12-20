@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { cache, currentWindow, swr } from "@clowder/cache";
+import { cache } from "@clowder/cache";
 import type { Database } from "@clowder/db";
 import {
     cancelDeployment as cancelDeploymentRow,
@@ -303,77 +303,61 @@ export const deploymentsRouter = {
         .handler(async ({ context: { db, organizationId }, input }) => {
             const limit = input?.limit ?? 25;
             const offset = input?.offset ?? 0;
-            const status = input?.status ?? "all";
-            const resourceId = input?.resourceId ?? "";
-            const projectId = input?.projectId ?? "";
 
-            const load = async () => {
-                const where = and(
-                    eq(clusters.organizationId, organizationId),
-                    input?.status ? eq(deployments.status, input.status) : undefined,
-                    input?.resourceId ? eq(deployments.resourceId, input.resourceId) : undefined,
-                    input?.projectId ? eq(resources.projectId, input.projectId) : undefined,
-                );
+            const where = and(
+                eq(clusters.organizationId, organizationId),
+                input?.status ? eq(deployments.status, input.status) : undefined,
+                input?.resourceId ? eq(deployments.resourceId, input.resourceId) : undefined,
+                input?.projectId ? eq(resources.projectId, input.projectId) : undefined,
+            );
 
-                const items = await db
-                    .select({
-                        id: deployments.id,
-                        clusterId: deployments.clusterId,
-                        clusterName: clusters.name,
-                        name: deployments.name,
-                        status: deployments.status,
-                        spec: deployments.spec,
-                        metadata: deployments.metadata,
-                        createdAt: deployments.createdAt,
-                        updatedAt: deployments.updatedAt,
-                        finishedAt: deployments.finishedAt,
-                        resourceId: deployments.resourceId,
-                        resourceName: resources.name,
-                        resourceIcon: resources.icon,
-                        projectId: projects.id,
-                        projectName: projects.name,
-                        env: resourceDeploymentInputs.env,
-                    })
-                    .from(deployments)
-                    .innerJoin(clusters, eq(deployments.clusterId, clusters.id))
-                    .leftJoin(resources, eq(deployments.resourceId, resources.id))
-                    .leftJoin(projects, eq(resources.projectId, projects.id))
-                    .leftJoin(
-                        resourceDeploymentInputs,
-                        eq(resourceDeploymentInputs.deploymentId, deployments.id),
-                    )
-                    .where(where)
-                    .orderBy(desc(deployments.createdAt))
-                    .limit(limit)
-                    .offset(offset);
+            const items = await db
+                .select({
+                    id: deployments.id,
+                    clusterId: deployments.clusterId,
+                    clusterName: clusters.name,
+                    name: deployments.name,
+                    status: deployments.status,
+                    spec: deployments.spec,
+                    metadata: deployments.metadata,
+                    error: deployments.error,
+                    createdAt: deployments.createdAt,
+                    updatedAt: deployments.updatedAt,
+                    finishedAt: deployments.finishedAt,
+                    resourceId: deployments.resourceId,
+                    resourceName: resources.name,
+                    resourceIcon: resources.icon,
+                    projectId: projects.id,
+                    projectName: projects.name,
+                    env: resourceDeploymentInputs.env,
+                })
+                .from(deployments)
+                .innerJoin(clusters, eq(deployments.clusterId, clusters.id))
+                .leftJoin(resources, eq(deployments.resourceId, resources.id))
+                .leftJoin(projects, eq(resources.projectId, projects.id))
+                .leftJoin(
+                    resourceDeploymentInputs,
+                    eq(resourceDeploymentInputs.deploymentId, deployments.id),
+                )
+                .where(where)
+                .orderBy(desc(deployments.createdAt))
+                .limit(limit)
+                .offset(offset);
 
-                const [row] = await db
-                    .select({ count: sql<number>`count(*)::int` })
-                    .from(deployments)
-                    .innerJoin(clusters, eq(deployments.clusterId, clusters.id))
-                    .leftJoin(resources, eq(deployments.resourceId, resources.id))
-                    .where(where);
+            const [row] = await db
+                .select({ count: sql<number>`count(*)::int` })
+                .from(deployments)
+                .innerJoin(clusters, eq(deployments.clusterId, clusters.id))
+                .leftJoin(resources, eq(deployments.resourceId, resources.id))
+                .where(where);
 
-                // The Variables never leave the server; only the images they resolve do.
-                return {
-                    items: items.map(({ env, ...item }) => ({
-                        ...item,
-                        images: item.metadata?.images ?? deployedImages(item.spec, env),
-                    })),
-                    total: row?.count ?? 0,
-                };
+            // The Variables never leave the server; only the images they resolve do.
+            return {
+                items: items.map(({ env, ...item }) => ({
+                    ...item,
+                    images: item.metadata?.images ?? deployedImages(item.spec, env),
+                })),
+                total: row?.count ?? 0,
             };
-
-            // New deployments expire the 15s window on their own, but status changes do not, so a
-            // resource's list (the canvas panel, driven by live events) skips the cache.
-            const page = resourceId
-                ? await load()
-                : await swr(
-                      `deployments:list:${organizationId}:${status}:${limit}:${offset}:${projectId}`,
-                      currentWindow(),
-                      load,
-                  );
-
-            return page;
         }),
 };

@@ -124,6 +124,23 @@ test("a failing deploy shows the cluster's error and stays failed", async ({ pag
     await expect(page.getByText(`Unable to pull image ${FAILING_IMAGE}`).first()).toBeVisible();
     await expect(status(page)).toHaveText("Failed");
     await expect(page.getByRole("button", { name: "Cancel deployment" })).toHaveCount(0);
+
+    // The list says why, narrows to one project, and deletes the failed deployment.
+    await page.goto("/deployments");
+    await page.getByRole("combobox", { name: "Filter by project" }).click();
+    await page.getByRole("option", { name: target.projectName }).click();
+    await expect(page).toHaveURL(new RegExp(`project=${target.projectId}`, "u"));
+
+    const rows = page
+        .getByRole("listitem")
+        .filter({ has: page.locator('a[href^="/deployments/"]') });
+
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(`Unable to pull image ${FAILING_IMAGE}`);
+    await rows.getByRole("button", { name: `Actions for ${target.name}` }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete deployment" }).click();
+    await expect(page.getByText("No deployments here")).toBeVisible();
 });
 
 test("cancelling a stuck deploy stops it and allows the next one", async ({ page }) => {
