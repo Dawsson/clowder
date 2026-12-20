@@ -129,8 +129,6 @@ export const auditActions = {
     "s3_connection.update": "Updated S3 connection",
     "s3_connection.delete": "Deleted S3 connection",
     "sandbox.create": "Created sandbox",
-    "sandbox.exec": "Ran command in sandbox",
-    "sandbox.set_running": "Started or stopped sandbox",
     "sandbox.reveal_password": "Revealed sandbox password",
     "sandbox.retry": "Retried sandbox setup",
     "sandbox.destroy": "Destroyed sandbox",
