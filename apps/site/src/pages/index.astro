@@ -128,6 +128,14 @@ const faqs = [
       </p>
     </section>
 
+    <section class="grid gap-x-20 gap-y-8 border-t py-20 md:grid-cols-[15rem_1fr]">
+      <dither-field pattern="question"></dither-field>
+      <div>
+        <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">Before you install.</h2>
+        <div class="mt-8"><FaqList faqs={faqs} /></div>
+      </div>
+    </section>
+
     <section class="border-t pt-20 pb-16">
       <div class="mx-auto max-w-5xl">
         <h2 class="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">From a fresh server to your first deploy.</h2>
@@ -148,14 +156,6 @@ const faqs = [
           <Button href="/docs/quickstart" size="lg">Read the quickstart</Button>
           <Button href="/docs" variant="outline" size="lg">Browse the docs</Button>
         </div>
-      </div>
-    </section>
-
-    <section class="grid gap-x-20 gap-y-8 border-t py-20 md:grid-cols-[15rem_1fr]">
-      <dither-field pattern="question"></dither-field>
-      <div>
-        <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">Before you install.</h2>
-        <div class="mt-8"><FaqList faqs={faqs} /></div>
       </div>
     </section>
   </main>
