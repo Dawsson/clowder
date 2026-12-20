@@ -38,6 +38,7 @@ const unaudited = [
     "connections.testConnection",
     "connections.webhook",
     "environments.listEnvironments",
+    "environments.watchEnvironments",
     "healthCheck",
     "notifications.list",
     "notifications.test",

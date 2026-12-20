@@ -453,6 +453,17 @@ function snapshot(run: Run): Deployment {
     };
 }
 
+const environments = [
+    {
+        id: projectId,
+        name: "production",
+        namespace: null,
+        parentId: null,
+        isPreview: false,
+        hasPreviews: false,
+    },
+];
+
 const handlers: Handlers<AppRouterClient> = {
     projects: {
         getProject: () => project(),
@@ -587,6 +598,10 @@ const handlers: Handlers<AppRouterClient> = {
         },
         watchDeployments: (_input, signal) => changes(() => ({ deploymentId: null }), signal),
         ...observability(projectId, resources, runs),
+    },
+    environments: {
+        listEnvironments: async () => environments,
+        watchEnvironments: (_input, signal) => changes(() => environments, signal),
     },
     connections: {
         list: async () => {
