@@ -357,30 +357,46 @@ describe("cluster check", () => {
             ),
         ).rejects.toThrow(/Deployment\/refused didn't roll out: .*violates PodSecurity/u);
 
-        // A cluster-wide grant without Secrets still reaches every namespace.
-        await kubectl(
-            "create",
-            "clusterrole",
-            "scoped-leftover",
-            "--verb=create",
-            "--resource=deployments.apps",
-        );
-        await kubectl(
-            "create",
-            "clusterrolebinding",
-            "scoped-leftover",
-            "--clusterrole=scoped-leftover",
-            "--serviceaccount=scoped-system:clowder",
-        );
-        // The API server sees the binding a moment later.
-        await vi.waitFor(
-            async () =>
-                expect(await checkCluster(scopedClient, undefined, [nsA])).toMatchObject({
-                    missing: [],
-                    unlimited: true,
-                }),
-            { timeout: 10_000, interval: 500 },
-        );
+        // Any cluster-wide grant on what Clowder deploys still reaches every namespace.
+        const unlimited = async (expected: boolean) => {
+            // The API server sees a binding come or go a moment later.
+            await vi.waitFor(
+                async () =>
+                    expect(await checkCluster(scopedClient, undefined, [nsA])).toMatchObject({
+                        missing: [],
+                        unlimited: expected,
+                    }),
+                { timeout: 10_000, interval: 200 },
+            );
+        };
+
+        for (const [verb, resource, expected] of [
+            ["create", "deployments.apps", true],
+            ["list", "secrets", true],
+            ["get", "pods/exec", true],
+            ["update", "configmaps", true],
+            ["delete", "services", true],
+            ["patch", "namespaces", true],
+            ["list", "namespaces", false],
+        ] as const) {
+            await kubectl(
+                "create",
+                "clusterrole",
+                "scoped-leftover",
+                `--verb=${verb}`,
+                `--resource=${resource}`,
+            );
+            await kubectl(
+                "create",
+                "clusterrolebinding",
+                "scoped-leftover",
+                "--clusterrole=scoped-leftover",
+                "--serviceaccount=scoped-system:clowder",
+            );
+            await unlimited(expected);
+            await kubectl("delete", "clusterrolebinding,clusterrole", "scoped-leftover");
+            await unlimited(false);
+        }
     }, 150_000);
 
     it("rejects a wrong token and an API server it can't verify", async () => {

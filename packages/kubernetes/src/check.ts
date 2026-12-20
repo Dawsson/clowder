@@ -41,14 +41,18 @@ const CREATE_NAMESPACE_ACCESS: Access[] = [
     { verb: "patch", group: "", resource: "namespaces" },
 ];
 
-// A limited token has none of these without a namespace; any of them reaches every namespace.
-const CLUSTER_WIDE_ACCESS: Access[] = [
-    { verb: "get", group: "", resource: "secrets" },
-    { verb: "create", group: "", resource: "pods" },
-    { verb: "create", group: "", resource: "pods", subresource: "exec" },
-    ...CREATE_NAMESPACE_ACCESS,
-    ...MANAGED_KINDS.flatMap((kind) => ["create", "patch"].map((verb) => ({ verb, ...kind }))),
+// What a limited token may only reach in its namespaces, as RBAC rules name it.
+const LIMITED_RESOURCES = [
+    ...["pods", "pods/log", "*/log", "pods/exec", "*/exec"].map((resource) => ({
+        group: "",
+        resource,
+    })),
+    ...MANAGED_KINDS,
 ];
+
+// Clowder is never limited to a `clowder-` namespace, so only cluster-wide grants apply in this one.
+// It doesn't have to exist.
+const UNBOUND_NAMESPACE = "clowder-unbound";
 
 // What Clowder needs to deploy into a namespace, as checked when a cluster is added. Never add to
 // it: tokens from an older `service-account.yaml` would stop passing. New permissions go in
@@ -112,11 +116,31 @@ const daemonSetSchema = v.object({
     status: v.optional(v.object({ numberReady: v.optional(v.number(), 0) }), {}),
 });
 
+const ruleSchema = v.object({
+    verbs: v.array(v.string()),
+    apiGroups: v.optional(v.array(v.string()), []),
+    resources: v.optional(v.array(v.string()), []),
+});
+
+const rulesSchema = v.object({ status: v.object({ resourceRules: v.array(ruleSchema) }) });
+
 const reviewSchema = v.object({ status: v.object({ allowed: v.boolean() }) });
 
 /** `patch apps/deployments`, `create pods/exec`. */
 function accessName(access: Access) {
     return `${access.verb} ${access.group ? `${access.group}/` : ""}${access.resource}${access.subresource ? `/${access.subresource}` : ""}`;
+}
+
+/** Whether a cluster-wide rule gives any access to `LIMITED_RESOURCES`, or more than reading namespaces. */
+function crossesLimit({ verbs, apiGroups, resources }: v.InferOutput<typeof ruleSchema>) {
+    const covers = (group: string, resource: string) =>
+        (apiGroups.includes("*") || apiGroups.includes(group)) &&
+        (resources.includes("*") || resources.includes(resource));
+
+    return (
+        LIMITED_RESOURCES.some(({ group, resource }) => covers(group, resource)) ||
+        (covers("", "namespaces") && verbs.some((verb) => !["get", "list", "watch"].includes(verb)))
+    );
 }
 
 /** Why a feature that needs `capability` is off, for errors and the cluster page. */
@@ -163,7 +187,7 @@ export type ClusterCheck = {
     missingOptional: string[];
     /** Capabilities whose probe failed, so their `false` may be a passing error. */
     failed: KubernetesCapability[];
-    /** With `namespaces`: the token can read Secrets or change something in every namespace too. */
+    /** With `namespaces`: the token reaches what Clowder deploys in every other namespace too. */
     unlimited: boolean;
 };
 
@@ -220,6 +244,25 @@ export async function checkCluster(
             })
             .then(({ status }) => status.allowed);
 
+    const reachesEveryNamespace = async () => {
+        const { status } = await client.json(
+            rulesSchema,
+            "POST",
+            "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews",
+            {
+                contentType: "application/json",
+                body: JSON.stringify({
+                    apiVersion: "authorization.k8s.io/v1",
+                    kind: "SelfSubjectRulesReview",
+                    spec: { namespace: UNBOUND_NAMESPACE },
+                }),
+                signal,
+            },
+        );
+
+        return status.resourceRules.some(crossesLimit);
+    };
+
     const lacking = async (accesses: Access[]) => {
         const results = await Promise.all(accesses.map(allowed));
 
@@ -266,11 +309,7 @@ export async function checkCluster(
             namespaces
                 ? lackingIn(namespaces, OPTIONAL_ACCESS.exec)
                 : lacking(OPTIONAL_ACCESS.exec),
-            namespaces
-                ? lacking(CLUSTER_WIDE_ACCESS).then(
-                      (names) => names.length < CLUSTER_WIDE_ACCESS.length,
-                  )
-                : true,
+            namespaces ? reachesEveryNamespace() : true,
             lacking(OPTIONAL_ACCESS.volumes),
             // `LIMITED_ACCESS` has reading the namespaces.
             namespaces

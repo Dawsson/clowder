@@ -44,7 +44,7 @@ Volumes and domains start off on such a cluster: StorageClasses and IngressClass
 
 A cluster can have up to 20. With [Alchemy](/docs/iac/alchemy/projects#create-a-project), set `namespace` on each project and environment.
 
-A cluster that's already connected can't be limited afterwards. To connect it again with a limit, first delete it in Clowder and run `kubectl delete clusterrolebinding clowder`: Clowder refuses a token that can still read Secrets or change something in every namespace.
+A cluster that's already connected can't be limited afterwards. To connect it again with a limit, first delete it in Clowder and run `kubectl delete clusterrolebinding clowder`: Clowder refuses a token that can still read or change what it deploys in every namespace.
 
 ## Features
 
