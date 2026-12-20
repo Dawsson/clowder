@@ -39,6 +39,9 @@ export function kubernetesClient(credentials: KubernetesCredentials) {
 
     if (server.protocol !== "https:") throw new TypeError("The API server must use https.");
 
+    if (server.username || server.password || server.search || server.hash)
+        throw new TypeError("The API server URL can't include credentials, a query or a fragment.");
+
     const base = server.href.replace(/\/+$/u, "");
 
     async function request(method: string, path: string, options: RequestOptions = {}) {

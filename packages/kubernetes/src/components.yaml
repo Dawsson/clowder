@@ -77,10 +77,17 @@ spec:
             labels:
                 app.kubernetes.io/name: greptime
         spec:
+            automountServiceAccountToken: false
             containers:
                 - name: greptime
                   image: greptime/greptimedb:v1.2.1
                   args: [standalone, start, -c, /etc/greptime/greptimedb.toml]
+                  securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                          drop: [ALL]
+                      seccompProfile:
+                          type: RuntimeDefault
                   env:
                       # Return freed memory to the OS; also replaces the image's heap profiling.
                       - name: MALLOC_CONF
@@ -194,6 +201,10 @@ spec:
                       runAsUser: 65534
                       readOnlyRootFilesystem: true
                       allowPrivilegeEscalation: false
+                      capabilities:
+                          drop: [ALL]
+                      seccompProfile:
+                          type: RuntimeDefault
 ---
 apiVersion: v1
 kind: ServiceAccount
@@ -471,6 +482,13 @@ spec:
             containers:
                 - name: alloy
                   image: grafana/alloy:v1.19.2
+                  securityContext:
+                      allowPrivilegeEscalation: false
+                      capabilities:
+                          drop: [ALL]
+                          add: [DAC_OVERRIDE, DAC_READ_SEARCH]
+                      seccompProfile:
+                          type: RuntimeDefault
                   args:
                       - run
                       - --server.http.listen-addr=127.0.0.1:12345

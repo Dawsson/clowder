@@ -14,13 +14,18 @@ export class ManifestError extends Error {}
 
 const labelsSchema = v.record(v.string(), v.string());
 
+// A Kubernetes apiVersion: `v1`, `apps/v1`, `gateway.networking.k8s.io/v1beta1`.
+// Strict so discovery can never traverse out of `/api/` or `/apis/`.
+export const API_VERSION =
+    /^(?:[a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)*\/)?[a-z0-9]+$/u;
+
 const objectSchema = v.looseObject({
     apiVersion: v.pipe(v.string(), v.nonEmpty()),
     kind: v.pipe(v.string(), v.nonEmpty()),
     metadata: v.looseObject({
         name: v.pipe(v.string(), v.nonEmpty()),
         namespace: v.optional(v.string()),
-        labels: v.optional(labelsSchema),
+        labels: v.nullish(labelsSchema),
     }),
 });
 
@@ -33,7 +38,7 @@ export const WORKLOAD_KINDS = new Set(["Deployment", "StatefulSet", "DaemonSet"]
 // A spec holding a pod template, like a Deployment's or a CronJob's `jobTemplate.spec`.
 const podSpecSchema = v.looseObject({
     template: v.looseObject({
-        metadata: v.optional(v.looseObject({ labels: v.optional(labelsSchema) }), {}),
+        metadata: v.nullish(v.looseObject({ labels: v.nullish(labelsSchema) }), {}),
     }),
 });
 
@@ -87,13 +92,13 @@ const cronJobSchema = v.looseObject({
 
 // A StatefulSet's claim templates, and whether its controller may delete the claims they make.
 const statefulSetSchema = v.looseObject({
-    persistentVolumeClaimRetentionPolicy: v.optional(
-        v.looseObject({ whenDeleted: v.optional(v.string()), whenScaled: v.optional(v.string()) }),
+    persistentVolumeClaimRetentionPolicy: v.nullish(
+        v.looseObject({ whenDeleted: v.nullish(v.string()), whenScaled: v.nullish(v.string()) }),
     ),
-    volumeClaimTemplates: v.optional(
+    volumeClaimTemplates: v.nullish(
         v.array(
             v.looseObject({
-                metadata: v.optional(v.looseObject({ labels: v.optional(labelsSchema) }), {}),
+                metadata: v.nullish(v.looseObject({ labels: v.nullish(labelsSchema) }), {}),
             }),
         ),
     ),
@@ -194,6 +199,20 @@ export function parseManifests(text: string): KubernetesObject[] {
             );
 
         const object = parsed.output;
+
+        if (!API_VERSION.test(object.apiVersion))
+            throw new ManifestError(
+                `${objectName(object)} has an invalid apiVersion "${object.apiVersion}".`,
+            );
+
+        if (
+            object.metadata.name === "." ||
+            object.metadata.name === ".." ||
+            /[/\\?#\s\p{Cc}]/u.test(object.metadata.name)
+        )
+            throw new ManifestError(
+                `${objectName(object)} has an invalid metadata.name "${object.metadata.name}".`,
+            );
 
         if (object.kind.endsWith("List"))
             throw new ManifestError(

@@ -180,6 +180,9 @@ export async function* kubernetesLogEvents(
                 signal,
             })) {
                 const space = line.indexOf(" ");
+
+                if (space === -1) continue;
+
                 const timestamp = line.slice(0, space);
 
                 // `sinceTime` may round down, so a reopened stream repeats lines it already sent.

@@ -126,7 +126,7 @@ export async function namespaceLabels(
         const { metadata } = await client.json(
             namespaceSchema,
             "GET",
-            `/api/v1/namespaces/${namespace}`,
+            `/api/v1/namespaces/${encodeURIComponent(namespace)}`,
             { signal },
         );
 
@@ -248,7 +248,7 @@ export async function resourceRoutes(
         const { items } = await client.json(
             routeListSchema,
             "GET",
-            `${GATEWAY_API}/namespaces/${namespace}/httproutes?labelSelector=${selector}`,
+            `${GATEWAY_API}/namespaces/${encodeURIComponent(namespace)}/httproutes?labelSelector=${selector}`,
             { signal },
         );
 

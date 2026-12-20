@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import * as v from "valibot";
 import { KubernetesApiError, type KubernetesClient } from "./client";
 import {
+    API_VERSION,
     MANAGED_BY_LABEL,
     ManifestError,
     objectName,
@@ -42,6 +43,19 @@ const listSchema = v.object({
 
 const existingSchema = v.object({
     metadata: v.object({ labels: v.optional(v.record(v.string(), v.string()), {}) }),
+});
+
+const rulesReviewSchema = v.object({
+    status: v.object({
+        incomplete: v.boolean(),
+        resourceRules: v.array(
+            v.object({
+                verbs: v.array(v.string()),
+                apiGroups: v.optional(v.array(v.string()), []),
+                resources: v.optional(v.array(v.string()), []),
+            }),
+        ),
+    }),
 });
 
 /** Where the API serves one kind: `/apis/apps/v1/namespaces/<ns>/deployments`. */
@@ -97,12 +111,15 @@ export function resourceKey(type: ResourceType) {
 }
 
 function groupPath(apiVersion: string) {
+    if (!API_VERSION.test(apiVersion))
+        throw new ManifestError(`Invalid apiVersion "${apiVersion}".`);
+
     return apiVersion.includes("/") ? `/apis/${apiVersion}` : `/api/${apiVersion}`;
 }
 
 /** The collection path for a type in `namespace`, or the object's path when `name` is given. */
 export function resourcePath(type: ResourceType, namespace: string, name?: string) {
-    const collection = `${groupPath(type.apiVersion)}/namespaces/${namespace}/${type.plural}`;
+    const collection = `${groupPath(type.apiVersion)}/namespaces/${encodeURIComponent(namespace)}/${type.plural}`;
 
     return name ? `${collection}/${encodeURIComponent(name)}` : collection;
 }
@@ -138,25 +155,76 @@ export async function resolveTypes(discover: Discovery, objects: KubernetesObjec
     return types;
 }
 
+function ruleAllows(
+    rules: v.InferOutput<typeof rulesReviewSchema>["status"]["resourceRules"],
+    group: string,
+    plural: string,
+    verb: string,
+) {
+    return rules.some(
+        (rule) =>
+            (rule.verbs.includes("*") || rule.verbs.includes(verb)) &&
+            (rule.apiGroups.includes("*") || rule.apiGroups.includes(group)) &&
+            (rule.resources.includes("*") || rule.resources.includes(plural)),
+    );
+}
+
 /**
  * Every namespaced kind the cluster serves that can be listed and deleted, in each API group's
  * preferred version. Pruning looks through all of them, so objects a failed deploy created are
- * found even when no manifest names their kind any more.
+ * found even when no manifest names their kind any more. When `namespace` is given and RBAC
+ * reports the complete rule set, types the token can't list and delete are skipped to avoid
+ * dozens of 403 requests on every deploy.
  */
-export async function prunableTypes(client: KubernetesClient, signal?: AbortSignal) {
-    const { groups } = await client.json(groupListSchema, "GET", "/apis", { signal });
+export async function prunableTypes(
+    client: KubernetesClient,
+    signal?: AbortSignal,
+    namespace?: string,
+) {
+    const [{ groups }, rules] = await Promise.all([
+        client.json(groupListSchema, "GET", "/apis", { signal }),
+        namespace
+            ? client
+                  .json(
+                      rulesReviewSchema,
+                      "POST",
+                      "/apis/authorization.k8s.io/v1/selfsubjectrulesreviews",
+                      {
+                          contentType: "application/json",
+                          body: JSON.stringify({
+                              apiVersion: "authorization.k8s.io/v1",
+                              kind: "SelfSubjectRulesReview",
+                              spec: { namespace },
+                          }),
+                          signal,
+                      },
+                  )
+                  .then(({ status }) => (status.incomplete ? null : status.resourceRules))
+                  .catch((error: Error) => {
+                      if (error instanceof KubernetesApiError) return null;
+
+                      throw error;
+                  })
+            : null,
+    ]);
+
     const versions = ["v1", ...groups.map((group) => group.preferredVersion.groupVersion)];
 
     const lists = await Promise.all(
-        versions.map((apiVersion) =>
-            client
+        versions.map((apiVersion) => {
+            const group = apiVersion.includes("/") ? apiVersion.split("/")[0]! : "";
+
+            return client
                 .json(resourceListSchema, "GET", groupPath(apiVersion), { signal })
                 .then(({ resources }) =>
                     resources.flatMap((resource): ResourceType[] =>
                         resource.namespaced &&
                         !resource.name.includes("/") &&
                         resource.verbs.includes("list") &&
-                        resource.verbs.includes("delete")
+                        resource.verbs.includes("delete") &&
+                        (!rules ||
+                            (ruleAllows(rules, group, resource.name, "list") &&
+                                ruleAllows(rules, group, resource.name, "delete")))
                             ? [
                                   {
                                       apiVersion,
@@ -173,8 +241,8 @@ export async function prunableTypes(client: KubernetesClient, signal?: AbortSign
                     if (error instanceof KubernetesApiError) return [];
 
                     throw error;
-                }),
-        ),
+                });
+        }),
     );
 
     return lists.flat();

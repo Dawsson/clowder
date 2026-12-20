@@ -88,6 +88,8 @@ async function openExec(
     handle: (channel: number, payload: Uint8Array) => void,
     signal?: AbortSignal,
 ) {
+    signal?.throwIfAborted();
+
     const query = new URLSearchParams({
         container,
         stdin: "true",
@@ -100,7 +102,7 @@ async function openExec(
     for (const arg of command) query.append("command", arg);
 
     const socket = client.websocket(
-        `/api/v1/namespaces/${namespace}/pods/${pod}/exec?${query}`,
+        `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}/exec?${query}`,
         PROTOCOLS,
     );
 
@@ -115,25 +117,53 @@ async function openExec(
         }
     });
 
+    const onAbort = () => socket.close();
+
     const closed = new Promise<void>((resolve) =>
-        socket.addEventListener("close", () => resolve(), { once: true }),
+        socket.addEventListener(
+            "close",
+            () => {
+                signal?.removeEventListener("abort", onAbort);
+                resolve();
+            },
+            { once: true },
+        ),
     );
 
-    signal?.addEventListener("abort", () => socket.close(), { once: true });
+    signal?.addEventListener("abort", onAbort, { once: true });
 
     await new Promise<void>((resolve, reject) => {
-        socket.addEventListener("open", () => resolve(), { once: true });
+        const onOpen = () => {
+            cleanup();
+            resolve();
+        };
+
+        const onError = () => {
+            cleanup();
+            reject(
+                new Error(`The API server refused to exec in ${pod}, or dropped the connection.`),
+            );
+        };
+
+        const onClose = () => {
+            cleanup();
+            reject(
+                signal?.aborted
+                    ? signal.reason
+                    : new Error(`The API server closed the exec connection to ${pod}.`),
+            );
+        };
+
+        const cleanup = () => {
+            socket.removeEventListener("open", onOpen);
+            socket.removeEventListener("error", onError);
+            socket.removeEventListener("close", onClose);
+        };
+
+        socket.addEventListener("open", onOpen, { once: true });
         // A refused upgrade comes without the API server's reason.
-        socket.addEventListener(
-            "error",
-            () =>
-                reject(
-                    new Error(
-                        `The API server refused to exec in ${pod}, or dropped the connection.`,
-                    ),
-                ),
-            { once: true },
-        );
+        socket.addEventListener("error", onError, { once: true });
+        socket.addEventListener("close", onClose, { once: true });
     });
 
     const send = (frame: Uint8Array) => {

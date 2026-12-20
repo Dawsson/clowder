@@ -164,13 +164,18 @@ async function workloadShell(
     const client = kubernetesClient(credentials);
     const namespace = await namespaceOf(db, resource.environmentId);
 
-    const pod = await runningPod(client, namespace, resource.id, workloads, workload).catch(
-        (error: Error) => {
-            throw new ORPCError("BAD_GATEWAY", {
-                message: `Couldn't list the pods: ${error.message}`,
-            });
-        },
-    );
+    const pod = await runningPod(
+        client,
+        namespace,
+        resource.id,
+        workloads,
+        workload,
+        AbortSignal.timeout(15_000),
+    ).catch((error: Error) => {
+        throw new ORPCError("BAD_GATEWAY", {
+            message: `Couldn't list the pods: ${error.message}`,
+        });
+    });
 
     const container = pod?.spec.containers[0]?.name;
 

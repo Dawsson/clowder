@@ -99,7 +99,7 @@ export type Pod = v.InferOutput<typeof podSchema>;
 function podsPath(namespace: string, resourceIds: string[]) {
     const selector = encodeURIComponent(`${RESOURCE_LABEL} in (${resourceIds.join(",")})`);
 
-    return `/api/v1/namespaces/${namespace}/pods?labelSelector=${selector}`;
+    return `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods?labelSelector=${selector}`;
 }
 
 /** The pods the resources run, and the list's `resourceVersion` to watch them from. */
@@ -109,6 +109,8 @@ export async function listResourcePods(
     resourceIds: string[],
     signal?: AbortSignal,
 ) {
+    if (resourceIds.length === 0) return { items: [], resourceVersion: undefined };
+
     const { metadata, items } = await client.json(
         podListSchema,
         "GET",
@@ -148,6 +150,8 @@ export async function* watchResourcePods(
     resourceVersion: string | undefined,
     signal?: AbortSignal,
 ): AsyncGenerator<PodEvent> {
+    if (resourceIds.length === 0) return;
+
     const query = new URLSearchParams({ watch: "1" });
 
     if (resourceVersion) query.set("resourceVersion", resourceVersion);
@@ -431,7 +435,7 @@ export async function* podLogLines(
 
     const response = await client.request(
         "GET",
-        `/api/v1/namespaces/${namespace}/pods/${encodeURIComponent(pod)}/log?${query}`,
+        `/api/v1/namespaces/${encodeURIComponent(namespace)}/pods/${encodeURIComponent(pod)}/log?${query}`,
         { signal: options.signal },
     );
 
@@ -451,6 +455,8 @@ async function* bodyLines(response: Awaited<ReturnType<KubernetesClient["request
         pending = lines.pop() ?? "";
         yield* lines;
     }
+
+    pending += decoder.decode();
 
     if (pending) yield pending;
 }

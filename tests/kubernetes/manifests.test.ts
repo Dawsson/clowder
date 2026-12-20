@@ -5,6 +5,7 @@ import {
     parseManifests,
     prepareObjects,
     environmentNamespace,
+    RESOURCE_LABEL,
     stopBlocker,
     type KubernetesObject,
 } from "../../packages/kubernetes/src/manifests";
@@ -1683,5 +1684,134 @@ describe("Ingresses", () => {
         expect(() => capabilityMissing(null, "ingress")).toThrow(
             "This needs an Ingress controller with an IngressClass and permission to list networking.k8s.io/ingressclasses. The cluster's page has the command that grants it.",
         );
+    });
+});
+
+describe("manifest security and null YAML labels", () => {
+    it("rejects apiVersion values that could traverse API paths or carry queries", () => {
+        for (const bad of [
+            "v1/../../api/v1/namespaces/clowder-system/secrets",
+            "apps/v1?watch=1",
+            "apps/v1#frag",
+            "a/b/v1",
+            "Apps/v1",
+        ]) {
+            expect(() =>
+                parseManifests(`apiVersion: "${bad}"\nkind: ConfigMap\nmetadata:\n  name: app\n`),
+            ).toThrow(ManifestError);
+        }
+    });
+
+    it("rejects metadata.name values with path separators, queries or traversal segments", () => {
+        for (const bad of [".", "..", "../secret", "foo/bar", "foo?bar=1", "foo#bar", "foo bar"]) {
+            expect(() =>
+                parseManifests(`apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: "${bad}"\n`),
+            ).toThrow(ManifestError);
+        }
+    });
+
+    it("labels objects, Job pods and StatefulSet claim templates even when YAML labels are null", () => {
+        const objects = parseManifests(`
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  labels: null
+spec:
+  template:
+    metadata:
+      labels: null
+    spec:
+      containers:
+        - name: run
+          image: busybox
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: pg
+          image: postgres:16
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: null
+      spec:
+        accessModes: [ReadWriteOnce]
+`);
+
+        const prepared = prepareObjects(objects, "app", "res-1");
+
+        const job = v.parse(
+            v.object({
+                metadata: v.object({ labels: v.record(v.string(), v.string()) }),
+                spec: v.object({
+                    template: v.object({
+                        metadata: v.object({ labels: v.record(v.string(), v.string()) }),
+                    }),
+                }),
+            }),
+            prepared[0],
+        );
+
+        const sts = v.parse(
+            v.object({
+                spec: v.object({
+                    volumeClaimTemplates: v.array(
+                        v.object({
+                            metadata: v.object({ labels: v.record(v.string(), v.string()) }),
+                        }),
+                    ),
+                }),
+            }),
+            prepared[1],
+        );
+
+        expect(job.metadata.labels[RESOURCE_LABEL]).toBe("res-1");
+        expect(job.spec.template.metadata.labels[RESOURCE_LABEL]).toBe("res-1");
+        expect(sts.spec.volumeClaimTemplates[0]!.metadata.labels[RESOURCE_LABEL]).toBe("res-1");
+    });
+
+    it("still refuses StatefulSet retention policy Delete when claim template labels are null", () => {
+        const objects = parseManifests(`
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db
+  persistentVolumeClaimRetentionPolicy:
+    whenDeleted: Delete
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: pg
+          image: postgres:16
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels: null
+      spec:
+        accessModes: [ReadWriteOnce]
+`);
+
+        expect(() => prepareObjects(objects, "app", "res-1")).toThrow(ManifestError);
     });
 });

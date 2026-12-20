@@ -1,6 +1,7 @@
 import { createServer } from "node:net";
 import { expect, it } from "vite-plus/test";
 import { KubernetesApiError, kubernetesClient } from "../../packages/kubernetes/src/client";
+import { podRun } from "../../packages/kubernetes/src/exec";
 
 it("says which API server it can't reach and why, instead of undici's bare 'fetch failed'", async () => {
     // A port that was just free: nothing listens on it.
@@ -38,4 +39,32 @@ it("still reports a cancelled request as a cancellation", async () => {
     await expect(
         client.send("GET", "/version", { signal: controller.signal }),
     ).rejects.not.toBeInstanceOf(KubernetesApiError);
+});
+
+it("refuses API server URLs with credentials, a query or a fragment", () => {
+    for (const server of [
+        "https://user:pass@k8s.example.com:6443",
+        "https://k8s.example.com:6443?foo=bar",
+        "https://k8s.example.com:6443#frag",
+    ]) {
+        expect(() => kubernetesClient({ server, token: "t", certificate: null })).toThrow(
+            TypeError,
+        );
+    }
+});
+
+it("rejects podRun immediately when the AbortSignal is already aborted", async () => {
+    const client = kubernetesClient({
+        server: "https://127.0.0.1:1",
+        token: "t",
+        certificate: null,
+    });
+
+    const controller = new AbortController();
+
+    controller.abort(new Error("cancelled"));
+
+    await expect(
+        podRun(client, "default", "web-0", "web", ["true"], "", controller.signal),
+    ).rejects.toThrow("cancelled");
 });
