@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { anonymousContext, clientHeaders, ids, newAccount, sql, user } from "./fixtures";
+
+test("the overview shows trouble and whether the worker runs", async ({ page }) => {
+    await sql(
+        `INSERT INTO deployments (id, cluster_id, name, status, job_id, created_at, updated_at)
+         VALUES (gen_random_uuid(), $1, 'DeployCaddy', 'failed', gen_random_uuid()::text, now(), now())`,
+        [ids.mainCluster],
+    );
+    await page.goto("/admin");
+
+    const trouble = page.getByRole("listitem").filter({ hasText: "Caddy deployment" });
+
+    await expect(trouble.getByText("Failed")).toBeVisible();
+    await expect(trouble.getByRole("link")).toHaveAttribute("href", /^\/deployments\//u);
+    await expect(page.getByText("Running", { exact: true })).toBeVisible();
+    await sql("DELETE FROM deployments WHERE name = 'DeployCaddy'");
+
+    await page.getByRole("link", { name: /^Organizations \d+$/u }).click();
+    await expect(page).toHaveURL(/\/admin\/organizations$/u);
+    await expect(page.getByRole("row", { name: /Acme/u })).toContainText(user.email);
+    await page.goto("/admin/settings");
+    await expect(page.getByRole("switch", { name: "Allow user signups" })).toBeEnabled();
+});
+
+test("an admin sets a password, bans and deletes a user", async ({ page, browser }) => {
+    const account = newAccount();
+    const context = await anonymousContext(browser);
+
+    const signIn = async (password: string) => {
+        const response = await context.request.post("/api/auth/sign-in/email", {
+            data: { email: account.email, password },
+            headers: { origin: process.env.E2E_BASE_URL!, ...clientHeaders() },
+        });
+
+        return response.status();
+    };
+
+    const signedUp = await context.request.post("/api/auth/sign-up/email", {
+        data: account,
+        headers: { origin: process.env.E2E_BASE_URL! },
+    });
+
+    expect(signedUp.ok()).toBe(true);
+
+    await page.goto("/admin/users");
+    await page.getByRole("searchbox", { name: "Search users" }).fill(account.email);
+
+    const row = page.getByRole("row", { name: new RegExp(account.email, "u") });
+
+    const act = async (name: string) => {
+        await row.getByRole("button", { name: /^Actions for/u }).click();
+        await page.getByRole("menuitem", { name }).click();
+    };
+
+    await expect(page.getByText("1 total")).toBeVisible();
+    await expect(page).toHaveURL(/[?&]q=/u);
+
+    await act("Set password");
+    await page.getByLabel("New password").fill("another-password-123");
+    await page.getByRole("button", { name: "Set password" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(await signIn(account.password)).toBe(401);
+    expect(await signIn("another-password-123")).toBe(200);
+
+    await act("Ban");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Ban" }).click();
+    await expect(row.getByText("Banned")).toBeVisible();
+    expect(await signIn("another-password-123")).toBe(403);
+    await page.getByRole("searchbox", { name: "Search users" }).fill("");
+    await expect(page.getByText(user.email)).toBeVisible();
+    await page.getByRole("searchbox", { name: "Search users" }).fill(account.email);
+    await expect(page.getByText("1 total")).toBeVisible();
+
+    await act("Delete");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("No matching users")).toBeVisible();
+
+    await page.goto("/admin/audit");
+    await expect(page.getByText(`Deleted user ${account.email}`)).toBeVisible();
+    await context.close();
+});

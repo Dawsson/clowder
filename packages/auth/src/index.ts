@@ -14,6 +14,7 @@ import { listUserOrganizations, organizationHasInfrastructure } from "@clowder/d
 
 import { auditPlugin } from "./audit";
 import { CLIENT_IP_HEADER } from "./client-ip";
+import { instanceAdminPlugin } from "./instance-admin";
 import { oidcProviderRowId, oidcPlugin } from "./oidc";
 import { createSessionStorage } from "./session-storage";
 // Lets tsc name the zod types in createAuth's inferred return type (TS2883).
@@ -145,6 +146,7 @@ export function createAuth(env: AuthConfig, database: Database, cookiePlugin?: B
             admin(),
             oidcPlugin(database),
             auditPlugin(database),
+            instanceAdminPlugin(database),
             // Org-owned keys, sent as `x-api-key`. Only org owners can manage them by default.
             // SAFETY: ApiKeyPlugin extends apiKey's return type without adding members.
             apiKey({

@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import type { AuditAction, AuditTargetType } from "./audit-actions";
 import type { Database } from "./index";
 import {
@@ -229,16 +229,18 @@ export function auditTargetNames(
                 .select({ id: organization.id, name: organization.name })
                 .from(organization)
                 .where(and(inArray(organization.id, ids), eq(organization.id, organizationId)));
-        // Only ever created, so there is nothing to look up.
+        // Nothing to look up: only ever created, or outside any organization.
         case "git_oauth_provider":
+        case "instance":
+        case "user":
             return Promise.resolve([]);
     }
 }
 
-/** Newest first; `before` is the last id of the previous page. */
+/** Newest first; `before` is the last id of the previous page. A null organization lists the install's own log. */
 export function listAuditLogs(
     db: Database,
-    organizationId: string,
+    organizationId: string | null,
     filter: { before?: number; actorId?: string; action?: AuditAction; limit: number },
 ) {
     return db
@@ -246,7 +248,9 @@ export function listAuditLogs(
         .from(auditLogs)
         .where(
             and(
-                eq(auditLogs.organizationId, organizationId),
+                organizationId === null
+                    ? isNull(auditLogs.organizationId)
+                    : eq(auditLogs.organizationId, organizationId),
                 filter.before === undefined ? undefined : lt(auditLogs.id, filter.before),
                 filter.actorId === undefined ? undefined : eq(auditLogs.actorId, filter.actorId),
                 filter.action === undefined ? undefined : eq(auditLogs.action, filter.action),

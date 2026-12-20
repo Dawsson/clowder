@@ -8,6 +8,7 @@ export type AuditTargetType =
     | "git_connection"
     | "git_oauth_provider"
     | "group"
+    | "instance"
     | "invitation"
     | "member"
     | "notification_channel"
@@ -16,7 +17,8 @@ export type AuditTargetType =
     | "project"
     | "resource"
     | "s3_connection"
-    | "sandbox_image";
+    | "sandbox_image"
+    | "user";
 
 /** Every action the audit log records, with its label. Client-safe. Stored, so never rename a key. */
 export const auditActions = {
@@ -62,6 +64,7 @@ export const auditActions = {
     "group.move": "Moved group",
     "group.copy": "Copied group",
     "group.delete": "Deleted group",
+    "instance.update_settings": "Changed instance settings",
     "invitation.create": "Invited member",
     "invitation.accept": "Accepted invitation",
     "invitation.reject": "Declined invitation",
@@ -131,7 +134,23 @@ export const auditActions = {
     "sandbox.destroy": "Destroyed sandbox",
     "sandbox_image.create": "Added sandbox image",
     "sandbox_image.delete": "Removed sandbox image",
+    "user.create": "Created user",
+    "user.update": "Updated user",
+    "user.set_role": "Changed instance role of",
+    "user.set_password": "Set password for",
+    "user.ban": "Banned user",
+    "user.unban": "Unbanned user",
+    "user.sign_out": "Signed out user",
+    "user.impersonate": "Impersonated user",
+    "user.delete": "Deleted user",
     "volume.delete": "Deleted volume",
 } as const;
 
 export type AuditAction = keyof typeof auditActions;
+
+/** What an organization's log can hold. The rest belongs to the install and has no organization. */
+export const organizationAuditActions =
+    // SAFETY: Object.keys returns exactly the keys of this literal.
+    (Object.keys(auditActions) as AuditAction[]).filter(
+        (action) => !/^(?:instance|user)\./u.test(action),
+    );

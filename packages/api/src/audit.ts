@@ -103,7 +103,7 @@ function read(value: Fields[string], schema: typeof text | typeof uuid) {
 
 async function readTargets(
     db: Context["db"],
-    organizationId: string,
+    organizationId: string | null,
     type: AuditTargetType,
     input: Fields,
 ): Promise<AuditTarget[]> {
@@ -115,6 +115,8 @@ async function readTargets(
     if (ids.length > MAX_TARGETS) return [{ name: `${ids.length} resources` }];
 
     if (!ids.length) return [{ name: read(input.name ?? input.slug ?? input.image, text) }];
+
+    if (organizationId === null) return ids.map((id) => ({ id }));
 
     const names = new Map(
         (await auditTargetNames(db, type, organizationId, ids)).map(({ id, name }) => [id, name]),
@@ -148,12 +150,13 @@ function actor({ apiKey, session }: Context) {
 }
 
 /**
- * Runs a call, recording it when its procedure is tagged with `audit`. The entry is written first:
+ * Runs a call, recording it when its procedure is tagged with `audit`. A null organization
+ * records it in the install's own log. The entry is written first:
  * most actions reach clusters, Git hosts or S3, which no database transaction covers.
  */
 export async function runAudited<TOutput, TResult extends { output: TOutput }, TInput>(
     context: Context,
-    organizationId: string,
+    organizationId: string | null,
     procedure: AnyProcedure,
     rawInput: TInput,
     run: () => Promise<TResult>,

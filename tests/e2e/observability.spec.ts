@@ -129,9 +129,3 @@ test.describe("with monitoring", () => {
         ).toBeVisible({ timeout: 45_000 });
     });
 });
-
-test("the admin area shows system settings", async ({ page }) => {
-    await page.goto("/admin");
-    await expect(page.getByText("System settings")).toBeVisible();
-    await expect(page.getByRole("switch", { name: "Allow user signups" })).toBeVisible();
-});

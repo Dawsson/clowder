@@ -114,13 +114,15 @@ export function redisLayer(url: string): CacheLayer {
     });
 }
 
+const configuredLayer = sharedLayer();
+
 /**
  * With REDIS_URL set, the cache is Redis only unless APP_USE_INTERNAL_CACHE adds the per-replica
  * memory layer in front of it (faster, but replicas can serve stale entries). Without Redis,
  * memory is the only cache.
  */
 export function createCache(
-    shared = sharedLayer(),
+    shared = configuredLayer,
     useInternal = process.env.APP_USE_INTERNAL_CACHE === "true",
 ) {
     return shared && !useInternal ? createSharedOnly(shared) : createTwoLevel(shared);
@@ -128,6 +130,19 @@ export function createCache(
 
 // ponytail: single Dragonfly instance is the ceiling; add cluster options if it becomes the bottleneck.
 export const cache: CacheLayer = createCache();
+
+/** Whether the shared Redis/Dragonfly layer answers, for the admin overview. */
+export async function sharedCacheStatus(): Promise<"connected" | "unreachable" | "unused"> {
+    if (!configuredLayer) return "unused";
+
+    const answered = await bestEffort(async () => {
+        await configuredLayer.getItem("health");
+
+        return true;
+    });
+
+    return answered ? "connected" : "unreachable";
+}
 
 const inflight = new Map<string, Promise<unknown>>();
 

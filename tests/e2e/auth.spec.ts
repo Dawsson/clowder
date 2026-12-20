@@ -178,17 +178,14 @@ test.describe("instance sign-up setting", () => {
     });
 
     test("an admin can turn sign-ups off and on again", async ({ page, browser }) => {
-        await page.goto("/admin");
+        await page.goto("/admin/settings");
         const toggle = page.getByRole("switch", { name: "Allow user signups" });
-        // The page has a second form (private network access) with the same button label.
-        const signupsForm = page.locator("form").filter({ has: toggle });
-        const save = signupsForm.getByRole("button", { name: "Save changes" });
-        const saved = signupsForm.getByText("Settings saved.");
 
+        // The switch is disabled while it saves.
         await expect(toggle).toBeChecked();
         await toggle.click();
-        await save.click();
-        await expect(saved).toBeVisible();
+        await expect(toggle).not.toBeChecked();
+        await expect(toggle).toBeEnabled();
 
         const visitorContext = await anonymousContext(browser);
         const visitor = await visitorContext.newPage();
@@ -210,8 +207,8 @@ test.describe("instance sign-up setting", () => {
         await page.reload();
         await expect(toggle).not.toBeChecked();
         await toggle.click();
-        await save.click();
-        await expect(saved).toBeVisible();
+        await expect(toggle).toBeChecked();
+        await expect(toggle).toBeEnabled();
 
         await visitor.goto("/signup");
         await expect(visitor.getByRole("button", { name: "Create account" })).toBeVisible();

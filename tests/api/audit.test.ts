@@ -19,6 +19,12 @@ import { dropTestDatabase } from "../database";
 
 // Reads, connection tests and personal view state. A new procedure belongs here or gets `audit`.
 const unaudited = [
+    "admin.getSettings",
+    "admin.latestRelease",
+    "admin.listAuditLogs",
+    "admin.listOrganizations",
+    "admin.listUsers",
+    "admin.overview",
     "audit.actors",
     "audit.list",
     "buckets.downloadUrl",

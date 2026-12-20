@@ -14,8 +14,12 @@
         SidebarSeparator,
     } from "$lib/components/ui/sidebar";
     import { useSidebar } from "$lib/components/ui/sidebar/context.svelte";
+    import Buildings from "phosphor-svelte/lib/BuildingsIcon";
     import ChartColumn from "phosphor-svelte/lib/ChartBarIcon";
+    import ClockCounterClockwise from "phosphor-svelte/lib/ClockCounterClockwiseIcon";
+    import Gear from "phosphor-svelte/lib/GearIcon";
     import Shield from "phosphor-svelte/lib/ShieldIcon";
+    import Users from "phosphor-svelte/lib/UsersIcon";
     import BackToApp from "./back-to-app.svelte";
     import SidebarNavLink from "./sidebar-nav-link.svelte";
     import UserMenu from "./user-menu.svelte";
@@ -35,6 +39,18 @@
 
     const navigation = [
         { title: "Overview", href: "/admin", icon: ChartColumn },
+        { title: "Users", href: "/admin/users", icon: Users },
+        {
+            title: "Organizations",
+            href: "/admin/organizations",
+            icon: Buildings,
+        },
+        {
+            title: "Audit log",
+            href: "/admin/audit",
+            icon: ClockCounterClockwise,
+        },
+        { title: "Settings", href: "/admin/settings", icon: Gear },
     ];
 
     function closeNavigation() {

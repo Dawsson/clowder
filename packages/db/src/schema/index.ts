@@ -931,16 +931,16 @@ export const oidcProviders = t.pgTable(
 );
 
 /**
- * Who did what in an organization. Names are snapshots and ids have no foreign keys, so an entry
+ * Who did what in an organization, or to the whole install. Names are snapshots and ids have no foreign keys, so an entry
  * outlives its actor and target. Inputs are never stored: they carry Variables and credentials.
  */
 export const auditLogs = t.pgTable(
     "audit_logs",
     {
         id: t.bigserial("id", { mode: "number" }).primaryKey(),
+        // Null for what an instance admin did to the install itself, like banning a user.
         organizationId: t
             .text("organization_id")
-            .notNull()
             .references(() => organization.id, { onDelete: "cascade" }),
         actorType: t.text("actor_type").$type<"user" | "api_key">().notNull(),
         actorId: t.text("actor_id").notNull(),
