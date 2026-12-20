@@ -546,6 +546,7 @@ const handlers: Handlers<AppRouterClient> = {
                     status: deployment.status,
                     spec: deployment.spec,
                     metadata: deployment.metadata,
+                    error: deployment.error,
                     createdAt: deployment.createdAt,
                     updatedAt: deployment.updatedAt,
                     finishedAt: deployment.finishedAt,

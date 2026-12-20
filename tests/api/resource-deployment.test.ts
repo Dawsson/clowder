@@ -237,6 +237,26 @@ describe("resource deployment API", () => {
         expect(JSON.stringify(items)).not.toContain("hidden");
     });
 
+    it("lists a status change right away, with the error of a failed deployment", async () => {
+        const input = await resource();
+        const { id } = await call(resourcesRouter.deploy, input, { context });
+
+        const list = () =>
+            call(clusterRouter.listAllDeployments, { projectId: input.projectId }, { context });
+
+        expect((await list()).items.find((item) => item.id === id)?.status).toBe("queued");
+
+        await db
+            .update(deployments)
+            .set({ status: "failed", error: "Unable to pull image" })
+            .where(eq(deployments.id, id));
+
+        expect((await list()).items.find((item) => item.id === id)).toMatchObject({
+            status: "failed",
+            error: "Unable to pull image",
+        });
+    });
+
     it("rejects empty/invalid Compose, wrong projects, and managed resources", async () => {
         for (const spec of [null, "", "services: {}", "services: [bad"]) {
             const input = await resource(spec, {}, draftSpec);

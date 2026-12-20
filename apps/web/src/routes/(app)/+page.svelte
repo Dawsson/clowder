@@ -2,7 +2,7 @@
     import { page } from "$app/state";
     import { resourceHref } from "$lib/api/hrefs";
     import { orpc, queryClient } from "$lib/api/orpc";
-    import DeploymentsTable from "$lib/components/deployments/deployments-table.svelte";
+    import RecentDeployments from "$lib/components/home/recent-deployments.svelte";
     import ClusterUsageRow from "$lib/components/home/cluster-usage-row.svelte";
     import ProjectOverviewCard from "$lib/components/home/project-overview-card.svelte";
     import ArrowRight from "phosphor-svelte/lib/ArrowRightIcon";
@@ -696,10 +696,7 @@
         </FramePanel>
     </Frame>
 
-    <DeploymentsTable
-        latest={5}
-        onDeploymentChange={refreshOverview}
-    />
+    <RecentDeployments onchange={refreshOverview} />
 </div>
 
 <CreateProjectDialog

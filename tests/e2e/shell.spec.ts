@@ -6,7 +6,10 @@ test("the page scrolls inside the shell and back restores the position", async (
     await page.setViewportSize({ width: 1280, height: 360 });
     await page.goto("/");
 
-    await expect(page.getByRole("main").getByText("Shop", { exact: true })).toBeVisible();
+    // The project card; deployment rows name the project too.
+    const shop = page.getByRole("main").getByRole("link", { name: "Shop", exact: true });
+
+    await expect(shop).toBeVisible();
 
     const header = page.locator("main > header");
     const scroller = page.locator("main > header + div > div");
@@ -24,7 +27,7 @@ test("the page scrolls inside the shell and back restores the position", async (
     await expect.poll(top).toBe(0);
 
     await page.goBack();
-    await expect(page.getByRole("main").getByText("Shop", { exact: true })).toBeVisible();
+    await expect(shop).toBeVisible();
     await expect.poll(top).toBe(60);
 });
 
