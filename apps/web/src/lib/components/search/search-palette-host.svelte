@@ -1,7 +1,7 @@
 <!-- Listens for Ctrl/Cmd+K and ?palette=true, loading the heavy Command dialog only on first open. -->
 <script lang="ts">
+    import { Lazy } from "$lib/lazy.svelte";
     import { parseAsBoolean, useQueryState } from "nuqs-svelte";
-    import type { Component } from "svelte";
 
     const open = useQueryState(
         "palette",
@@ -10,14 +10,10 @@
             .withOptions({ scroll: false }),
     );
 
-    let Palette = $state<Component>();
+    const palette = new Lazy(() => import("./search-palette.svelte"));
 
     $effect(() => {
-        if (open.current && !Palette) {
-            void import("./search-palette.svelte").then((mod) => {
-                Palette = mod.default;
-            });
-        }
+        if (open.current) palette.load();
     });
 </script>
 
@@ -28,11 +24,13 @@
             event.key.toLowerCase() === "k"
         ) {
             event.preventDefault();
+            if (palette.error) palette.retry();
+
             void open.set(open.current ? null : true);
         }
     }}
 />
 
-{#if Palette}
-    <Palette />
+{#if palette.current}
+    <palette.current />
 {/if}

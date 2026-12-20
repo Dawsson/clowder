@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Lazy } from "$lib/lazy.svelte";
+    import LazyError from "$lib/components/shared/lazy-error.svelte";
     import BucketIcon from "$lib/components/shared/bucket-icon.svelte";
     import { Button } from "$lib/components/ui/button";
     import { Frame, FramePanel } from "$lib/components/ui/frame";
@@ -307,44 +308,44 @@
         if (deployment.current) deploymentLogs.load();
     });
 
-    $effect(() => {
+    const activeSlot = $derived.by(() => {
         switch (active) {
             case "files":
-                bucketFiles.load();
-                break;
+                return bucketFiles;
             case "deployments":
-                deploymentsTab.load();
-                break;
+                return deploymentsTab;
             case "tables":
-                if (resource.deploymentId) databaseData.load();
-                break;
+                return resource.deploymentId
+                    ? databaseData
+                    : undefined;
             case "config":
-                databaseConfig.load();
-                break;
+                return databaseConfig;
             case "variables":
-                if (isBucket) bucketVariables.load();
-                else if (isManifests) manifestVariables.load();
-                else variablesTab.load();
-                break;
+                return isBucket
+                    ? bucketVariables
+                    : isManifests
+                      ? manifestVariables
+                      : variablesTab;
             case "compose":
-                if (resource.type === "sandbox")
-                    sandboxComposeTab.load();
-                else composeTab.load();
-                break;
+                return resource.type === "sandbox"
+                    ? sandboxComposeTab
+                    : composeTab;
             case "metrics":
-                if (isPostgres && !isManifests) databaseStats.load();
-                metricsView.load();
-                break;
+                return metricsView;
             case "logs":
-                resourceLogs.load();
-                break;
+                return resourceLogs;
             case "terminal":
-                terminalTab.load();
-                break;
+                return terminalTab;
             default:
-                settingsTab.load();
-                break;
+                return settingsTab;
         }
+    });
+
+    $effect(() => {
+        if (active === "metrics" && isPostgres && !isManifests)
+            databaseStats.load();
+
+        activeSlot?.load();
     });
 </script>
 
@@ -488,7 +489,12 @@
             ]}
             role="tabpanel"
         >
-            {#if active === "files"}
+            {#if activeSlot?.error}
+                <LazyError
+                    error={activeSlot.error}
+                    onretry={() => activeSlot.retry()}
+                />
+            {:else if active === "files"}
                 {#if bucketFiles.current}
                     <bucketFiles.current
                         projectId={resource.projectId}
@@ -604,7 +610,12 @@
         out:fly|global={leave}
     >
         {#key deployment.current}
-            {#if deploymentLogs.current}
+            {#if deploymentLogs.error}
+                <LazyError
+                    error={deploymentLogs.error}
+                    onretry={() => deploymentLogs.retry()}
+                />
+            {:else if deploymentLogs.current}
                 <deploymentLogs.current
                     deploymentId={deployment.current}
                     name={resource.name}

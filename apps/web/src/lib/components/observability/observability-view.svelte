@@ -2,6 +2,7 @@
     import { syncMetricCharts } from "$lib/components/observability/chart-sync";
     import { browser } from "$app/environment";
     import { Lazy } from "$lib/lazy.svelte";
+    import LazyError from "$lib/components/shared/lazy-error.svelte";
     import RangeControls from "$lib/components/observability/range-controls.svelte";
     import { useObservabilityRange } from "$lib/components/observability/range";
     import type { ServiceChart } from "$lib/components/observability/services-view.svelte";
@@ -109,24 +110,25 @@
             import("$lib/components/observability/health-view.svelte"),
     );
 
-    $effect(() => {
+    const activeView = $derived.by(() => {
         switch (view) {
             case "overview":
-                overviewView.load();
-                break;
+                return overviewView;
             case "machines":
-                machinesView.load();
-                break;
+                return machinesView;
             case "dns":
-                dnsView.load();
-                break;
+                return dnsView;
             case "services":
-                servicesView.load();
-                break;
+                return servicesView;
             case "health":
-                healthView.load();
-                break;
+                return healthView;
+            default:
+                return undefined;
         }
+    });
+
+    $effect(() => {
+        activeView?.load();
     });
 
     const title = $derived(
@@ -877,7 +879,12 @@
             </a>
         </Empty>
     {:else if data.some((cluster) => cluster.available)}
-        {#if view === "overview" && overviewView.current}
+        {#if activeView?.error}
+            <LazyError
+                error={activeView.error}
+                onretry={() => activeView.retry()}
+            />
+        {:else if view === "overview" && overviewView.current}
             <overviewView.current
                 {visibleMachines}
                 {start}

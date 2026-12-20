@@ -87,12 +87,9 @@
     } from "./graph";
     import CardNode from "./nodes/card-node.svelte";
     import StackNode from "./nodes/stack-node.svelte";
+    import CanvasPanel from "./panel/canvas-panel.svelte";
     import PanelResizeHandle from "./panel/panel-resize-handle.svelte";
     import { PanelSize } from "./panel/panel-size.svelte";
-
-    const canvasPanel = new Lazy(
-        () => import("./panel/canvas-panel.svelte"),
-    );
 
     const canvasConfigPanel = new Lazy(
         () => import("./panel/canvas-config-panel.svelte"),
@@ -1077,7 +1074,6 @@
 
         if (selectedConfig) canvasConfigPanel.load();
         else if (selectedVolume) canvasVolumePanel.load();
-        else canvasPanel.load();
     });
 
     $effect(() => {
@@ -1431,20 +1427,18 @@
         {/key}
     {:else if selectedResource}
         {#key selectedResource.id}
-            {#if canvasPanel.current}
-                <canvasPanel.current
-                    {clusterId}
-                    resource={selectedResource}
-                    services={selectedGraph?.services ?? []}
-                    {selectedService}
-                    icon={selectedIcon}
-                    changed={selectedGraph?.changed ?? false}
-                    width={panel.width}
-                    inset={panel.narrow}
-                    full={panel.full}
-                    onclose={() => select(null)}
-                />
-            {/if}
+            <CanvasPanel
+                {clusterId}
+                resource={selectedResource}
+                services={selectedGraph?.services ?? []}
+                {selectedService}
+                icon={selectedIcon}
+                changed={selectedGraph?.changed ?? false}
+                width={panel.width}
+                inset={panel.narrow}
+                full={panel.full}
+                onclose={() => select(null)}
+            />
         {/key}
     {/if}
 

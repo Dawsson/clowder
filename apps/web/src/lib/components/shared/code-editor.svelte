@@ -1,5 +1,11 @@
 <script lang="ts">
     import type { EditorView } from "@codemirror/view";
+    import {
+        Alert,
+        AlertAction,
+        AlertDescription,
+    } from "$lib/components/ui/alert";
+    import { Button } from "$lib/components/ui/button";
     import { Skeleton } from "$lib/components/ui/skeleton";
     import { onMount } from "svelte";
     import type {
@@ -32,11 +38,14 @@
 
     let handle = $state<CodeEditorHandle>();
 
-    onMount(() => {
-        let destroyed = false;
+    let loadError = $state<string>();
 
-        void import("./code-editor-engine").then(
-            ({ mountCodeEditor }) => {
+    let destroyed = false;
+
+    function loadEditor() {
+        loadError = undefined;
+        void import("./code-editor-engine")
+            .then(({ mountCodeEditor }) => {
                 if (destroyed || !container) return;
 
                 const mounted = mountCodeEditor(
@@ -53,8 +62,18 @@
 
                 handle = mounted;
                 view = mounted.view;
-            },
-        );
+            })
+            .catch((cause) => {
+                if (destroyed) return;
+                loadError =
+                    cause instanceof Error
+                        ? cause.message
+                        : "Unable to load the code editor.";
+            });
+    }
+
+    onMount(() => {
+        loadEditor();
 
         return () => {
             destroyed = true;
@@ -77,7 +96,20 @@
     class:h-full={fill}
     class:hide-env-values={language === "env" && hideEnvValues}
 >
-    {#if !handle}
+    {#if loadError}
+        <Alert variant="error" class="m-3 w-auto">
+            <AlertDescription>{loadError}</AlertDescription>
+            <AlertAction>
+                <Button
+                    size="sm"
+                    variant="outline"
+                    onclick={loadEditor}
+                >
+                    Retry
+                </Button>
+            </AlertAction>
+        </Alert>
+    {:else if !handle}
         <Skeleton loading label={`Loading ${label}`}>
             <div
                 class={fill
@@ -92,7 +124,8 @@
             </div>
         </Skeleton>
     {/if}
-    <div bind:this={container} class:h-full={fill}></div>
+    <!-- Preserve height: 100% when callers size the direct child div (e.g. .compose > div). -->
+    <div bind:this={container} class="h-full"></div>
 </div>
 
 <style>

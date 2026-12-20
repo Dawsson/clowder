@@ -1,12 +1,12 @@
 <script lang="ts">
     import { page } from "$app/state";
+    import { Lazy } from "$lib/lazy.svelte";
+    import LazyError from "$lib/components/shared/lazy-error.svelte";
     import AppShell from "$lib/components/sidebar/app-shell.svelte";
     import AppSidebar from "$lib/components/sidebar/sidebar.svelte";
     import { isProjectView } from "$lib/components/sidebar/nav-sections";
     import { restoreScroll } from "$lib/components/sidebar/restore-scroll";
     import SearchPaletteHost from "$lib/components/search/search-palette-host.svelte";
-    import type AdminSidebarType from "$lib/components/sidebar/admin-sidebar.svelte";
-    import type ProjectSidebarType from "$lib/components/sidebar/project-sidebar.svelte";
 
     const { children, data } = $props();
 
@@ -27,28 +27,21 @@
 
     const isProjectRoute = $derived(isProjectView(page.route.id));
 
-    let AdminSidebar = $state<typeof AdminSidebarType>();
+    const adminSidebar = new Lazy(
+        () => import("$lib/components/sidebar/admin-sidebar.svelte"),
+    );
 
-    let ProjectSidebar = $state<typeof ProjectSidebarType>();
+    const projectSidebar = new Lazy(
+        () =>
+            import("$lib/components/sidebar/project-sidebar.svelte"),
+    );
 
     $effect(() => {
-        if (isAdminRoute && !AdminSidebar) {
-            void import("$lib/components/sidebar/admin-sidebar.svelte").then(
-                (mod) => {
-                    AdminSidebar = mod.default;
-                },
-            );
-        }
+        if (isAdminRoute) adminSidebar.load();
     });
 
     $effect(() => {
-        if (isProjectRoute && !ProjectSidebar) {
-            void import("$lib/components/sidebar/project-sidebar.svelte").then(
-                (mod) => {
-                    ProjectSidebar = mod.default;
-                },
-            );
-        }
+        if (isProjectRoute) projectSidebar.load();
     });
 
     const fullPage = $derived(
@@ -73,12 +66,22 @@
 >
     {#snippet sidebar()}
         {#if isAdminRoute}
-            {#if AdminSidebar}
-                <AdminSidebar user={data.user} />
+            {#if adminSidebar.error}
+                <LazyError
+                    error={adminSidebar.error}
+                    onretry={() => adminSidebar.retry()}
+                />
+            {:else if adminSidebar.current}
+                <adminSidebar.current user={data.user} />
             {/if}
         {:else if isProjectRoute}
-            {#if ProjectSidebar}
-                <ProjectSidebar user={data.user} />
+            {#if projectSidebar.error}
+                <LazyError
+                    error={projectSidebar.error}
+                    onretry={() => projectSidebar.retry()}
+                />
+            {:else if projectSidebar.current}
+                <projectSidebar.current user={data.user} />
             {/if}
         {:else}
             <AppSidebar

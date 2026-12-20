@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Lazy } from "$lib/lazy.svelte";
+    import LazyError from "$lib/components/shared/lazy-error.svelte";
     import {
         activeSection,
         sectionParser,
@@ -90,49 +91,61 @@
             import("$lib/components/settings/organization-danger.svelte"),
     );
 
-    $effect(() => {
+    const activeSlot = $derived.by(() => {
         switch (active) {
             case "profile":
-                profile.load();
-                break;
+                return profile;
             case "preferences":
-                preferences.load();
-                break;
+                return preferences;
             case "security":
-                password.load();
-                sessions.load();
-                break;
+                return password.error ? password : sessions;
             case "organization":
-                orgGeneral.load();
-                break;
+                return orgGeneral;
             case "members":
-                orgMembers.load();
-                break;
+                return orgMembers;
             case "sandbox-images":
-                orgSandboxImages.load();
-                break;
+                return orgSandboxImages;
             case "notifications":
-                orgNotifications.load();
-                break;
+                return orgNotifications;
             case "single-sign-on":
-                orgSso.load();
-                break;
+                return orgSso;
             case "api-keys":
-                orgApiKeys.load();
-                break;
+                return orgApiKeys;
             case "audit-log":
-                orgAuditLog.load();
-                break;
+                return orgAuditLog;
             case "danger":
-                orgDanger.load();
-                break;
+                return orgDanger;
+            default:
+                return undefined;
+        }
+    });
+
+    $effect(() => {
+        if (active === "security") {
+            password.load();
+            sessions.load();
+        } else {
+            activeSlot?.load();
         }
     });
 </script>
 
 <svelte:head><title>Settings / Clowder</title></svelte:head>
 <div class="mx-auto w-full max-w-2xl pt-6 sm:pt-8">
-    {#if active === "profile" && profile.current}
+    {#if activeSlot?.error}
+        <LazyError
+            error={activeSlot.error}
+            onretry={() => {
+                if (active === "security") {
+                    if (password.error) password.retry();
+
+                    if (sessions.error) sessions.retry();
+                } else {
+                    activeSlot.retry();
+                }
+            }}
+        />
+    {:else if active === "profile" && profile.current}
         <profile.current user={data.user} />
     {:else if active === "preferences" && preferences.current}
         <preferences.current />
