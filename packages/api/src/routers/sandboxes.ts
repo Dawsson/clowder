@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import type { Database } from "@clowder/db";
+import { dbOnClient, type Database } from "@clowder/db";
 import {
     clusters,
     deployments,
@@ -200,7 +200,7 @@ const sandboxColumns = {
 };
 
 async function getSandbox(
-    db: Database,
+    db: Pick<Database, "select">,
     organizationId: string,
     projectId: string,
     resourceId: string,
@@ -770,10 +770,14 @@ export const sandboxesRouter = {
                         message: "Another operation is already running on this sandbox.",
                     });
 
+                // Run all queries on the connection already holding the lock so parallel requests
+                // can never exhaust the pool waiting for a second connection.
+                const lockedDb = dbOnClient(lock);
+
                 // Re-read under the same advisory lock DestroySandbox waits on, so a concurrent
                 // destroy cannot finish and free the slug before the sidecar call completes.
                 const sandbox = await getSandbox(
-                    db,
+                    lockedDb,
                     organizationId,
                     input.projectId,
                     input.resourceId,
@@ -791,7 +795,7 @@ export const sandboxesRouter = {
                         message: "This sandbox has no Uncloud cluster.",
                     });
 
-                const cluster = await readyCluster(db, organizationId, sandbox.clusterId);
+                const cluster = await readyCluster(lockedDb, organizationId, sandbox.clusterId);
                 const uc = uncloudClient(cluster);
                 const service = sandboxServiceName(sandbox.slug);
                 const signal = AbortSignal.timeout(30_000);
@@ -820,7 +824,11 @@ export const sandboxesRouter = {
                     });
                 }
 
-                const moved = await setSandboxRunningState(db, input.resourceId, input.running);
+                const moved = await setSandboxRunningState(
+                    lockedDb,
+                    input.resourceId,
+                    input.running,
+                );
 
                 if (!moved)
                     throw new ORPCError("CONFLICT", {

@@ -53,7 +53,7 @@ export async function getSandboxWork(db: Database, resourceId: string) {
 // Each write only moves on from the state its job was started for, so a destroy requested
 // mid-deploy is never overwritten by the deploy finishing.
 async function moveSandbox(
-    db: Database,
+    db: Pick<Database, "update">,
     resourceId: string,
     from: SandboxStatus[],
     values: Partial<typeof sandboxes.$inferInsert>,
@@ -71,7 +71,11 @@ export function markSandboxRunning(db: Database, resourceId: string, sshHost: st
     return moveSandbox(db, resourceId, ["provisioning"], { status: "running", sshHost });
 }
 
-export function setSandboxRunningState(db: Database, resourceId: string, running: boolean) {
+export function setSandboxRunningState(
+    db: Pick<Database, "update">,
+    resourceId: string,
+    running: boolean,
+) {
     return moveSandbox(db, resourceId, [running ? "stopped" : "running"], {
         status: running ? "running" : "stopped",
     });

@@ -1327,7 +1327,7 @@ func (s *Server) execContainerContext(ctx context.Context, timeoutSeconds int) (
 		return s.execContext(ctx)
 	}
 	timeout := min(time.Duration(timeoutSeconds)*time.Second, s.execTimeout)
-	return context.WithTimeout(ctx, timeout)
+	return context.WithTimeout(context.WithoutCancel(ctx), timeout)
 }
 
 func validateCommand(command []string) error {

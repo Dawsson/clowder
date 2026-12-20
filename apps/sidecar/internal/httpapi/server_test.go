@@ -1481,15 +1481,26 @@ func TestExecContainerTimeoutSeconds(t *testing.T) {
 	server, err := New(backend, Config{AuthToken: testAuthToken, ExecTimeout: 5 * time.Minute})
 	require.NoError(t, err)
 
+	// Even with a short parent HTTP request deadline (like the default 60s server timeout),
+	// execContainerContext drops it so longer per-command timeouts aren't cut short.
+	reqCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
 	before := time.Now()
+	execCtx, execCancel := server.execContainerContext(reqCtx, 120)
+	defer execCancel()
+	deadline, ok := execCtx.Deadline()
+	require.True(t, ok)
+	remaining := deadline.Sub(before)
+	assert.Greater(t, remaining, 100*time.Second)
+	assert.LessOrEqual(t, remaining, 125*time.Second)
+
 	response := doRequest(t, server, http.MethodPost, "/api/v1/services/sandbox-a/containers/ctr-1/exec", ExecContainerRequest{
 		Command:        []string{"echo", "hi"},
-		TimeoutSeconds: 12,
+		TimeoutSeconds: 120,
 	}, "")
 	require.Equal(t, http.StatusOK, response.StatusCode)
-	remaining := backend.lastExecDeadline.Sub(before)
-	assert.Greater(t, remaining, 5*time.Second)
-	assert.LessOrEqual(t, remaining, 15*time.Second)
+	assert.Greater(t, backend.lastExecDeadline.Sub(before), 100*time.Second)
 }
 
 func (f roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {
