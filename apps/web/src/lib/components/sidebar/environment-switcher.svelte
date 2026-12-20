@@ -1,7 +1,7 @@
 <script lang="ts">
     import { goto } from "$app/navigation";
     import { page } from "$app/state";
-    import { orpc, queryClient } from "$lib/api/orpc";
+    import { client, orpc, queryClient } from "$lib/api/orpc";
     import { useEnvironment } from "$lib/components/canvas/environment.svelte";
     import ConfirmDialog from "$lib/components/settings/confirm-dialog.svelte";
     import { buttonVariants } from "$lib/components/ui/button";
@@ -16,6 +16,10 @@
         MenuTrigger,
     } from "$lib/components/ui/menu";
     import { toastManager } from "$lib/components/ui/toast";
+    import {
+        streamErrorToast,
+        subscribeToStream,
+    } from "$lib/deployments/stream";
     import ArrowsClockwise from "phosphor-svelte/lib/ArrowsClockwiseIcon";
     import GitPullRequest from "phosphor-svelte/lib/GitPullRequestIcon";
     import Check from "phosphor-svelte/lib/CheckIcon";
@@ -75,6 +79,74 @@
         () => page.url.href,
         () => {
             open = false;
+        },
+    );
+
+    watch(
+        () => projectId,
+        (projectId) => {
+            if (!projectId) return;
+
+            const queryKey =
+                orpc.environments.listEnvironments.queryKey({
+                    input: { projectId },
+                });
+
+            const streamToast = streamErrorToast();
+
+            // Kept across reconnects, so what changed meanwhile is noticed too.
+            let known: Map<string, string> | undefined;
+
+            const stop = subscribeToStream(
+                (signal) =>
+                    streamToast.connected(
+                        client.environments.watchEnvironments(
+                            { projectId },
+                            { signal },
+                        ),
+                    ),
+                (latest) => {
+                    const previous = known;
+                    known = new Map(
+                        latest.map(({ id, name }) => [id, name]),
+                    );
+
+                    // A fetch still under way may predate this list.
+                    void queryClient
+                        .cancelQueries({ queryKey })
+                        .then(() =>
+                            queryClient.setQueryData(
+                                queryKey,
+                                latest,
+                            ),
+                        );
+
+                    if (!previous) return;
+
+                    for (const [id, name] of known)
+                        if (!previous.has(id))
+                            toastManager.add({
+                                type: "success",
+                                title: `Environment ${name} created`,
+                            });
+
+                    const shown = environment.current ?? projectId;
+
+                    if (previous.has(shown) && !known.has(shown)) {
+                        toastManager.add({
+                            type: "info",
+                            title: `Environment ${previous.get(shown)} was deleted`,
+                        });
+                        void goto(hrefOf(projectId));
+                    }
+                },
+                streamToast.show,
+            );
+
+            return () => {
+                stop();
+                streamToast.clear();
+            };
         },
     );
 

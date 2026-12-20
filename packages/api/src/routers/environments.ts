@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ORPCError } from "@orpc/server";
 import type { Database } from "@clowder/db";
+import { watchChannel } from "@clowder/db/channel";
 import {
     clusters,
     deployments,
@@ -26,6 +27,7 @@ import { assertNamespaceFree, namespaceInput, removeAllResources } from "../envi
 import { registerGitWebhook } from "./connections";
 import { hasClusterDomain } from "./resources/git";
 import { composeServices } from "../project-graph";
+import { cancellableStream } from "../stream";
 import { assertProjectVisible } from "./resources/access";
 import { copyRow, copySpec, remapReferences } from "./resources/transfer";
 
@@ -379,6 +381,24 @@ async function assertNameFree(db: Executor, projectId: string, name: string, ren
         });
 }
 
+function selectEnvironments(db: Executor, projectId: string) {
+    return db
+        .select({
+            id: environments.id,
+            name: environments.name,
+            namespace: environments.namespace,
+            parentId: environments.parentId,
+            // Deploys a pull request, and goes away with it.
+            isPreview: sql<boolean>`${environments.pullRequest} is not null`,
+            // Pull requests get a fork of this one.
+            hasPreviews: sql<boolean>`${projects.previewEnvironmentId} is not distinct from ${environments.id}`,
+        })
+        .from(environments)
+        .innerJoin(projects, eq(projects.id, environments.projectId))
+        .where(eq(environments.projectId, projectId))
+        .orderBy(sql`${environments.id} <> ${environments.projectId}`, asc(environments.createdAt));
+}
+
 // Railway's environments: each is its own copy of the project's resources on the project's
 // cluster. Production has the project's id; the others are empty or forked from another one.
 export const environmentsRouter = {
@@ -387,25 +407,27 @@ export const environmentsRouter = {
         .handler(async ({ context: { db, organizationId }, input }) => {
             await assertProjectVisible(db, organizationId, input.projectId);
 
-            return db
-                .select({
-                    id: environments.id,
-                    name: environments.name,
-                    namespace: environments.namespace,
-                    parentId: environments.parentId,
-                    // Deploys a pull request, and goes away with it.
-                    isPreview: sql<boolean>`${environments.pullRequest} is not null`,
-                    // Pull requests get a fork of this one.
-                    hasPreviews: sql<boolean>`${projects.previewEnvironmentId} is not distinct from ${environments.id}`,
-                })
-                .from(environments)
-                .innerJoin(projects, eq(projects.id, environments.projectId))
-                .where(eq(environments.projectId, input.projectId))
-                .orderBy(
-                    sql`${environments.id} <> ${environments.projectId}`,
-                    asc(environments.createdAt),
-                );
+            return selectEnvironments(db, input.projectId);
         }),
+
+    /** The list on subscribing, then again whenever one is created, renamed or deleted. */
+    watchEnvironments: organizationProcedure
+        .input(v.object({ projectId: uuid }))
+        .handler(({ context: { db, organizationId }, input: { projectId }, signal }) =>
+            cancellableStream(async function* (signal) {
+                await assertProjectVisible(db, organizationId, projectId);
+
+                for await (const _change of watchChannel(db, "environment_changes", {
+                    signal,
+                    id: projectId,
+                })) {
+                    const list = await selectEnvironments(db, projectId);
+
+                    // Only a deleted project has none, not even production.
+                    if (list.length) yield list;
+                }
+            }, signal),
+        ),
 
     // Empty, or with `forkFromId` a copy of that environment's resources that can sync from it later.
     createEnvironment: organizationProcedure

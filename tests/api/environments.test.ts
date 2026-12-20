@@ -344,4 +344,60 @@ describe("environments API (PostgreSQL)", () => {
             call(environmentsRouter.createEnvironment, { projectId, name: "staging" }, { context }),
         ).rejects.toMatchObject({ code: "CONFLICT" });
     });
+
+    it("streams the list when an environment is created, renamed or deleted", async () => {
+        const project = randomUUID();
+
+        await db.insert(projects).values({ id: project, clusterId, name: "Live" });
+
+        const controller = new AbortController();
+
+        const stream = await call(
+            environmentsRouter.watchEnvironments,
+            { projectId: project },
+            { context, signal: controller.signal },
+        );
+
+        const names = async () => (await stream.next()).value?.map(({ name }) => name);
+
+        try {
+            expect(await names()).toEqual(["production"]);
+
+            // Another project's environments never wake this stream.
+            await db.insert(projects).values({ id: randomUUID(), clusterId, name: "Other" });
+
+            const { id: environmentId } = await call(
+                environmentsRouter.createEnvironment,
+                { projectId: project, name: "staging" },
+                { context },
+            );
+
+            expect(await names()).toEqual(["production", "staging"]);
+
+            await call(
+                environmentsRouter.renameEnvironment,
+                { projectId: project, environmentId, name: "qa" },
+                { context },
+            );
+            expect(await names()).toEqual(["production", "qa"]);
+
+            await call(
+                environmentsRouter.deleteEnvironment,
+                { projectId: project, environmentId },
+                { context },
+            );
+            expect(await names()).toEqual(["production"]);
+        } finally {
+            controller.abort();
+            await stream.return(undefined);
+        }
+
+        const hidden = await call(
+            environmentsRouter.watchEnvironments,
+            { projectId: randomUUID() },
+            { context },
+        );
+
+        await expect(hidden.next()).rejects.toMatchObject({ code: "NOT_FOUND" });
+    });
 });
