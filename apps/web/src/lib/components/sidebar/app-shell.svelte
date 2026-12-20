@@ -175,6 +175,15 @@
         )?.name,
     );
 
+    const adminPages = new Map([
+        ["/admin/users", "Users"],
+        ["/admin/organizations", "Organizations"],
+        ["/admin/audit", "Audit log"],
+        ["/admin/settings", "Settings"],
+    ]);
+
+    const adminPage = $derived(adminPages.get(page.url.pathname));
+
     const trail = $derived.by((): Crumb[] => {
         const shortId = deploymentId?.slice(0, 8) ?? "";
 
@@ -235,7 +244,12 @@
             page.url.pathname === "/admin" ||
             page.url.pathname.startsWith("/admin/")
         )
-            return [{ label: "Admin" }];
+            return adminPage
+                ? [
+                      { label: "Admin", href: "/admin" },
+                      { label: adminPage },
+                  ]
+                : [{ label: "Admin" }];
 
         return [{ label: pageTitle }];
     });

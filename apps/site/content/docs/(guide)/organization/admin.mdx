@@ -1,12 +1,38 @@
 ---
 title: Instance admin
 icon: ShieldStar
-description: The settings that apply to the whole Clowder install
+description: Manage the users, organizations and settings of the whole Clowder install
 ---
 
-Instance admins manage the Clowder install itself, across every organization. The first account created on a new install is an instance admin.
+Instance admins manage the Clowder install itself, across every organization. The first account created on a new install is an instance admin, and can make others one. It's separate from being an owner or admin of an [organization](/docs/organization/members).
 
-The **Admin** page in the sidebar shows how many users, organizations, clusters and resources the install has, and its settings:
+Open **Admin** in the sidebar.
+
+## Overview
+
+Shows what needs attention across every organization: deployments whose latest attempt failed, and ones stuck in the queue for more than 10 minutes. You only see names and statuses, and can open a deployment only in your active organization.
+
+It also shows whether the worker and Dragonfly are running, and whether a newer Clowder release is out. For that, your server asks GitHub for the latest release while an admin has the page open, at most every 10 minutes.
+
+## Users
+
+Search everyone with an account, and from a user's menu:
+
+- **Set password**: for someone who forgot theirs, since Clowder sends no reset emails. It also signs them out everywhere.
+- **Sign out everywhere**: ends all their sessions.
+- **Make instance admin** or **Remove instance admin**. You can't remove your own role, so there is always one left.
+- **Ban**: signs them out and stops them from signing in until you unban them.
+- **Delete**: also deletes organizations that only they belong to, if those have no clusters or S3 connections. If they are the only owner of any other organization, make another member an owner or delete its clusters and S3 connections first.
+
+## Organizations
+
+Lists every organization with its owners, members, clusters, resources and when someone last changed something in it.
+
+## Audit log
+
+Records what instance admins did to users and settings, for the past year. Each organization has [its own log](/docs/organization/audit-log) for everything else.
+
+## Settings
 
 - **Allow user signups**: lets anyone with the URL create an account. It's off by default; people with an [invite](/docs/organization/members) can always sign up.
 
