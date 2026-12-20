@@ -25,7 +25,7 @@ export function createMcpServer(version: string, logError: (error: Error) => voi
             return Response.json(
                 {
                     code: "UNAUTHORIZED",
-                    message: "Send a valid API key in the x-api-key header.",
+                    message: "Send a valid API key in the x-api-key header or as a Bearer token.",
                 },
                 { status: 401 },
             );

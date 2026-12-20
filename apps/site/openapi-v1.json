@@ -16,6 +16,9 @@
     "security": [
         {
             "apiKey": []
+        },
+        {
+            "bearerAuth": []
         }
     ],
     "components": {
@@ -24,6 +27,10 @@
                 "type": "apiKey",
                 "in": "header",
                 "name": "x-api-key"
+            },
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer"
             }
         },
         "schemas": {
@@ -303,7 +310,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -430,7 +437,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -521,7 +528,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -615,7 +622,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -762,7 +769,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -932,7 +939,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1093,7 +1100,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1193,7 +1200,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1360,7 +1367,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1497,7 +1504,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1627,7 +1634,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1759,7 +1766,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -1877,7 +1884,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2197,7 +2204,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2538,7 +2545,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2845,7 +2852,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3185,7 +3192,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3353,7 +3360,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3505,7 +3512,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3722,7 +3729,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3832,7 +3839,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4072,7 +4079,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4207,7 +4214,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4475,7 +4482,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4592,7 +4599,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -4824,7 +4831,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5011,7 +5018,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5206,7 +5213,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5327,7 +5334,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -5439,7 +5446,7 @@
                         }
                     },
                     "401": {
-                        "description": "Send a valid API key in the x-api-key header.",
+                        "description": "Send a valid API key in the x-api-key header or as a Bearer token.",
                         "content": {
                             "application/json": {
                                 "schema": {

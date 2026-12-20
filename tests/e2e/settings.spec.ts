@@ -251,6 +251,46 @@ test.describe("API keys", () => {
         expect((await rpc(caller, "projects/listProjects", { "x-api-key": key })).status()).toBe(
             200,
         );
+        expect(
+            (
+                await rpc(caller, "projects/listProjects", {
+                    authorization: `Bearer ${key}`,
+                })
+            ).status(),
+        ).toBe(200);
+        // Cross-origin requests with a Bearer key pass the /rpc/api origin check,
+        // while cross-origin cookie requests without a Bearer key are rejected.
+        expect(
+            (
+                await rpc(caller, "projects/listProjects", {
+                    origin: "https://other.example",
+                    authorization: `Bearer ${key}`,
+                })
+            ).status(),
+        ).toBe(200);
+        expect(
+            (
+                await rpc(page, "projects/listProjects", {
+                    origin: "https://other.example",
+                    authorization: "Basic dXNlcjpwYXNz",
+                })
+            ).status(),
+        ).toBe(403);
+        // An invalid Bearer key alongside a valid session cookie must not fall back to the session.
+        expect(
+            (
+                await rpc(page, "projects/listProjects", {
+                    authorization: "Bearer clowder_invalid",
+                })
+            ).status(),
+        ).toBe(401);
+        expect(
+            (
+                await caller.request.get("/api/v1/projects", {
+                    headers: { authorization: `Bearer ${key}` },
+                })
+            ).status(),
+        ).toBe(200);
 
         await page.getByRole("button", { name: "Actions for CI deploys" }).click();
         await page.getByRole("menuitem", { name: "Delete" }).click();
@@ -261,6 +301,13 @@ test.describe("API keys", () => {
         expect((await rpc(caller, "projects/listProjects", { "x-api-key": key })).status()).toBe(
             401,
         );
+        expect(
+            (
+                await rpc(caller, "projects/listProjects", {
+                    authorization: `Bearer ${key}`,
+                })
+            ).status(),
+        ).toBe(401);
         await Promise.all([context.close(), anonymous.close()]);
     });
 });

@@ -1,12 +1,13 @@
 import type { Context as ApiContext } from "@clowder/api/context";
 import type { RequestEvent } from "@sveltejs/kit";
 
+import { extractApiKey } from "$lib/server/api-key";
 import { getAuth, getDb } from "./services";
 
 export async function createContext(event: RequestEvent): Promise<ApiContext> {
     const db = getDb();
     const ipAddress = event.getClientAddress();
-    const key = event.request.headers.get("x-api-key");
+    const key = extractApiKey(event.request.headers);
 
     if (key) {
         const { valid, key: apiKey } = await getAuth().api.verifyApiKey({ body: { key } });

@@ -50,7 +50,9 @@ import { s3Router } from "./routers/s3";
 
 // Each route declares the errors it can return, so the spec lists them and generated SDKs
 // (distilled's among them) type them. A thrown ORPCError with a declared code is sent as declared.
-const UNAUTHORIZED = { message: "Send a valid API key in the x-api-key header." };
+const UNAUTHORIZED = {
+    message: "Send a valid API key in the x-api-key header or as a Bearer token.",
+};
 
 const BAD_REQUEST = { message: "The request is invalid." };
 

@@ -8,13 +8,16 @@ const generator = new OpenAPIGenerator({
 });
 
 function base(title: string, version: string, server: OpenAPIV3_1.ServerObject) {
+    const security: OpenAPIV3_1.SecurityRequirementObject[] = [{ apiKey: [] }, { bearerAuth: [] }];
+
     return {
         info: { title, version },
         servers: [server],
-        security: [{ apiKey: [] }],
+        security,
         components: {
             securitySchemes: {
                 apiKey: { type: "apiKey" as const, in: "header" as const, name: "x-api-key" },
+                bearerAuth: { type: "http" as const, scheme: "bearer" },
             },
         },
     };
