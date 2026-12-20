@@ -19,7 +19,7 @@ const context = document.createElement("canvas").getContext("2d");
 type Pattern = [columns: number, rows: number, brightness: Brightness, tones?: number[]];
 
 /** Rises from the bottom in uneven hills, higher towards the sides. */
-function rise(columns: number, rows: number): Pattern {
+export function rise(columns: number, rows: number): Pattern {
     return [
         columns,
         rows,
@@ -32,27 +32,6 @@ function rise(columns: number, rows: number): Pattern {
                 height ** 1.7 * (0.55 + 0.5 * side ** 1.5) +
                 0.3 * noise(x / 10, y / 7) * clamp(height * 3 - 0.6)
             );
-        },
-    ];
-}
-
-/** The end of a docs page: the footer's "rise", climbing 20 squares out of it on the right, under the table of contents. */
-function climb(): Pattern {
-    const [columns, rows, footer] = rise(160, 20);
-
-    return [
-        columns,
-        rows * 2,
-        (x, y) => {
-            const right = clamp((x - 98) / 12);
-            const height = clamp(y / 20 + 0.4 * noise(x / 7, 5) - 0.05);
-
-            const glow =
-                (0.36 * height ** 1.6 + 0.35 * noise(x / 8, y / 7) * clamp(height * 3 - 0.5)) *
-                right *
-                clamp((rows * 2 - y) / 16);
-
-            return Math.max(glow, y < rows ? 0 : footer(x, y - rows));
         },
     ];
 }
@@ -82,9 +61,6 @@ const patterns = new Map<string, Pattern>([
             },
         ],
     ],
-    // The end of the page.
-    ["rise", rise(160, 20)],
-    ["climb", climb()],
     // Behind the phone menu.
     ["menu", rise(40, 30)],
     // The header's bottom edge, in the page's color: solid squares, so the page shows between them.

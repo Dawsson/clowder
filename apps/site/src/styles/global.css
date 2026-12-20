@@ -98,7 +98,7 @@ html > body[data-scroll-locked] {
         overflow-x: clip;
         pointer-events: none;
 
-        & + footer > dither-field {
+        & + footer > lit-dither {
             display: none;
         }
     }
