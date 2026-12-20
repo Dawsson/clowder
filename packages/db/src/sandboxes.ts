@@ -77,37 +77,39 @@ export function setSandboxRunningState(db: Database, resourceId: string, running
     });
 }
 
+const EXPIRABLE_STATUSES: SandboxStatus[] = ["provisioning", "running", "stopped", "failed"];
+
 /**
- * Queues `DestroySandbox` for every sandbox whose `expires_at` has passed.
- * Returns the queued deployment ids so the caller can enqueue them right away.
+ * Queues `DestroySandbox` for every sandbox whose `expires_at` has passed, including ones still
+ * provisioning. Returns both the queued destroy deployment ids and any active `ProvisionSandbox`
+ * deployment ids to cancel so the worker stops them promptly.
  */
-export async function queueExpiredSandboxes(db: Database, now = new Date()): Promise<string[]> {
+export async function queueExpiredSandboxes(
+    db: Database,
+    now = new Date(),
+): Promise<{ destroyDeploymentIds: string[]; cancelProvisionIds: string[] }> {
     const expired = await db
         .select({
             resourceId: sandboxes.resourceId,
             clusterId: sandboxes.clusterId,
         })
         .from(sandboxes)
-        .where(
-            and(
-                lte(sandboxes.expiresAt, now),
-                inArray(sandboxes.status, ["running", "stopped", "failed"]),
-            ),
-        );
+        .where(and(lte(sandboxes.expiresAt, now), inArray(sandboxes.status, EXPIRABLE_STATUSES)));
 
-    const deploymentIds: string[] = [];
+    const destroyDeploymentIds: string[] = [];
+    const cancelProvisionIds: string[] = [];
 
     for (const row of expired) {
         if (!row.clusterId) continue;
 
-        const deploymentId = await db.transaction(async (tx) => {
+        const queued = await db.transaction(async (tx) => {
             const [moved] = await tx
                 .update(sandboxes)
                 .set({ status: "destroying" })
                 .where(
                     and(
                         eq(sandboxes.resourceId, row.resourceId),
-                        inArray(sandboxes.status, ["running", "stopped", "failed"]),
+                        inArray(sandboxes.status, EXPIRABLE_STATUSES),
                     ),
                 )
                 .returning({ clusterId: sandboxes.clusterId });
@@ -119,13 +121,44 @@ export async function queueExpiredSandboxes(db: Database, now = new Date()): Pro
                 .set({ pendingDelete: false })
                 .where(eq(resources.id, row.resourceId));
 
-            return queueSandboxDeployment(tx, row.resourceId, moved.clusterId, "DestroySandbox");
+            // Mark any active provisioning attempts cancelled so the worker stops pulling/installing.
+            const cancelled = await tx
+                .update(deployments)
+                .set({
+                    status: "cancelled",
+                    error: "Sandbox expired.",
+                    finishedAt: now,
+                    updatedAt: now,
+                })
+                .where(
+                    and(
+                        eq(deployments.resourceId, row.resourceId),
+                        eq(deployments.name, "ProvisionSandbox"),
+                        inArray(deployments.status, ["queued", "running"]),
+                    ),
+                )
+                .returning({ jobId: deployments.jobId });
+
+            const destroyId = await queueSandboxDeployment(
+                tx,
+                row.resourceId,
+                moved.clusterId,
+                "DestroySandbox",
+            );
+
+            return {
+                destroyId,
+                cancelJobIds: cancelled.flatMap(({ jobId }) => (jobId ? [jobId] : [])),
+            };
         });
 
-        if (deploymentId) deploymentIds.push(deploymentId);
+        if (queued) {
+            destroyDeploymentIds.push(queued.destroyId);
+            cancelProvisionIds.push(...queued.cancelJobIds);
+        }
     }
 
-    return deploymentIds;
+    return { destroyDeploymentIds, cancelProvisionIds };
 }
 
 /**

@@ -230,9 +230,13 @@ function jobHandlersLive(db: Database, watchGitSources: GitWatcher, checkout: Ch
             () =>
                 attempt(
                     async () => {
-                        const deploymentIds = await queueExpiredSandboxes(db);
+                        const { destroyDeploymentIds, cancelProvisionIds } =
+                            await queueExpiredSandboxes(db);
 
-                        for (const deploymentId of deploymentIds)
+                        for (const jobId of cancelProvisionIds)
+                            await cancelDeploymentJob(jobId, "ProvisionSandbox");
+
+                        for (const deploymentId of destroyDeploymentIds)
                             await enqueueSandboxJob(deploymentId, "DestroySandbox").catch(() => {});
                     },
                     (error) => error,
@@ -422,6 +426,7 @@ function workerLive(db: Database) {
             deploy: { concurrency: 4 },
             buckets: { concurrency: 2 },
             sandboxes: { concurrency: 2 },
+            "sandbox-reap": { concurrency: 1 },
             monitoring: { concurrency: 1 },
             health: { concurrency: 1 },
             git: { concurrency: 2 },

@@ -3,7 +3,15 @@ import { resolve } from "node:path";
 import { call } from "@orpc/server";
 import { createDb } from "@clowder/db";
 import { deleteSandboxResource, queueExpiredSandboxes } from "@clowder/db/sandboxes";
-import { clusters, deployments, projects, resources, sandboxes } from "@clowder/db/schema/index";
+import {
+    auditLogs,
+    clusters,
+    deployments,
+    projects,
+    resources,
+    sandboxes,
+} from "@clowder/db/schema/index";
+import { sandboxLock } from "@clowder/uncloud/sandbox";
 import { and, desc, eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -381,28 +389,73 @@ describe("sandboxes API", () => {
         const listed = await call(sandboxesRouter.list, { projectId }, { context: owner });
 
         expect(listed.some((item) => item.resourceId === created.id)).toBe(true);
+
+        const [auditRow] = await db
+            .select({ targetName: auditLogs.targetName })
+            .from(auditLogs)
+            .where(and(eq(auditLogs.action, "sandbox.create"), eq(auditLogs.targetId, created.id)));
+
+        expect(auditRow?.targetName).toBe(created.slug);
     });
 
-    it("queues DestroySandbox for expired sandboxes only", async () => {
+    it("refuses setRunning while sandboxLock is held by another operation", async () => {
+        const { id } = await create("locked-owl");
+
+        await db.update(sandboxes).set({ status: "running" }).where(eq(sandboxes.resourceId, id));
+
+        const holder = await db.$client.connect();
+
+        try {
+            await holder.query("SELECT pg_advisory_lock(hashtextextended($1, 0))", [
+                sandboxLock(id),
+            ]);
+            await expect(
+                call(
+                    sandboxesRouter.setRunning,
+                    { projectId, resourceId: id, running: false },
+                    { context: owner },
+                ),
+            ).rejects.toThrow("Another operation is already running on this sandbox.");
+        } finally {
+            await holder.query("SELECT pg_advisory_unlock_all()");
+            holder.release();
+        }
+    });
+
+    it("queues DestroySandbox for expired sandboxes including provisioning ones", async () => {
         const expired = await create("expired-fox");
+        const stuckProvisioning = await create("stuck-fox");
         const active = await create("active-fox");
 
+        await db
+            .update(deployments)
+            .set({ status: "ready" })
+            .where(eq(deployments.id, expired.deploymentId));
         await db
             .update(sandboxes)
             .set({ status: "running", expiresAt: new Date(Date.now() - 60_000) })
             .where(eq(sandboxes.resourceId, expired.id));
         await db
             .update(sandboxes)
+            .set({ expiresAt: new Date(Date.now() - 60_000) })
+            .where(eq(sandboxes.resourceId, stuckProvisioning.id));
+        await db
+            .update(sandboxes)
             .set({ status: "running", expiresAt: new Date(Date.now() + 600_000) })
             .where(eq(sandboxes.resourceId, active.id));
 
-        const queued = await queueExpiredSandboxes(db);
+        const { destroyDeploymentIds, cancelProvisionIds } = await queueExpiredSandboxes(db);
 
-        expect(queued).toHaveLength(1);
+        expect(destroyDeploymentIds).toHaveLength(2);
+        expect(cancelProvisionIds).toEqual([stuckProvisioning.deploymentId]);
         expect((await attempts(expired.id))[0]).toMatchObject({
             name: "DestroySandbox",
             status: "queued",
         });
+        expect(await attempts(stuckProvisioning.id)).toEqual([
+            { name: "DestroySandbox", status: "queued" },
+            { name: "ProvisionSandbox", status: "cancelled" },
+        ]);
         expect(
             (await call(sandboxesRouter.get, sandboxInput(active.id), { context: owner })).status,
         ).toBe("running");

@@ -182,9 +182,10 @@ type ContainerActionRequest struct {
 }
 
 type ExecContainerRequest struct {
-	Command []string `json:"command"`
-	Stdin   string   `json:"stdin,omitempty"`
-	TTY     bool     `json:"tty,omitempty"`
+	Command        []string `json:"command"`
+	Stdin          string   `json:"stdin,omitempty"`
+	TTY            bool     `json:"tty,omitempty"`
+	TimeoutSeconds int      `json:"timeoutSeconds,omitempty" minimum:"1" maximum:"300" doc:"Per-command deadline in seconds, capped at the sidecar's exec timeout."`
 }
 
 type ExecContainerResponse struct {

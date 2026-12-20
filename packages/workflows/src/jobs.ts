@@ -166,7 +166,8 @@ export const ReapSandboxes: Job.Job<
 > = Job.make("ReapSandboxes", {
     payload: emptyPayload,
     success: Schema.Void,
-    queue: "sandboxes",
+    // Separate from `sandboxes` so slow provision/destroy jobs never delay expiry checks.
+    queue: "sandbox-reap",
     defaults: {
         // The next tick is the retry.
         attempts: 1,

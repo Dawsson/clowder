@@ -11,7 +11,7 @@ import {
     volumes,
 } from "@clowder/db/schema/index";
 import { unwrap } from "@clowder/uncloud";
-import { sandboxSpec } from "@clowder/uncloud/sandbox";
+import { sandboxLock, sandboxSpec } from "@clowder/uncloud/sandbox";
 import {
     getSandboxWork,
     queueSandboxDeployment,
@@ -133,11 +133,13 @@ function generateSandboxSlug() {
     return `sb-${randomBytes(6).toString("hex")}`;
 }
 
-// Wraps `command` with optional `cwd` and/or `env` using positional arguments (no shell injection).
+// Wraps `command` with optional `cwd`, `env`, and an in-container `timeout` (when available)
+// using positional arguments so there is no shell injection and processes cannot outlive their deadline.
 function buildExecCommand(
     command: string[],
     cwd: string | undefined,
     env: Record<string, string> | undefined,
+    timeoutSeconds: number,
 ) {
     const entries = env ? Object.entries(env) : [];
 
@@ -145,9 +147,16 @@ function buildExecCommand(
         ? ["env", "--", ...entries.map(([key, value]) => `${key}=${value}`), ...command]
         : command;
 
-    if (!cwd) return base;
+    const withCwd = cwd ? ["sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", cwd, ...base] : base;
 
-    return ["sh", "-c", 'cd "$1" && shift && exec "$@"', "sh", cwd, ...base];
+    return [
+        "sh",
+        "-c",
+        't="$1"; shift; if command -v timeout >/dev/null 2>&1; then exec timeout -k 5 "$t" "$@"; else exec "$@"; fi',
+        "sh",
+        String(timeoutSeconds),
+        ...withCwd,
+    ];
 }
 
 /** Offered to every organization before its own images; it has no row, so it can't be removed. */
@@ -682,8 +691,9 @@ export const sandboxesRouter = {
             const cluster = await readyCluster(db, organizationId, sandbox.clusterId);
             const uc = uncloudClient(cluster);
             const service = sandboxServiceName(sandbox.slug);
-            const timeoutMs = (input.timeoutSeconds ?? 60) * 1000;
-            const signal = AbortSignal.timeout(timeoutMs);
+            const timeoutSeconds = input.timeoutSeconds ?? 60;
+            // Give the sidecar and in-container timeout a short grace window to return cleanly.
+            const signal = AbortSignal.timeout((timeoutSeconds + 10) * 1000);
 
             let containerId: string | undefined;
 
@@ -716,8 +726,14 @@ export const sandboxesRouter = {
                     uc.POST("/api/v1/services/{id}/containers/{container}/exec", {
                         params: { path: { id: service, container: containerId } },
                         body: {
-                            command: buildExecCommand(input.command, input.cwd, input.env),
+                            command: buildExecCommand(
+                                input.command,
+                                input.cwd,
+                                input.env,
+                                timeoutSeconds,
+                            ),
                             stdin: input.stdin,
+                            timeoutSeconds,
                         },
                         signal,
                     }),
@@ -735,50 +751,93 @@ export const sandboxesRouter = {
         .meta(audit("sandbox.set_running", "resource", ["running"]))
         .input(v.object({ ...resourceInput, running: v.boolean() }))
         .handler(async ({ context: { db, organizationId }, input }) => {
-            const sandbox = await getSandbox(db, organizationId, input.projectId, input.resourceId);
+            // Fast ownership check before taking a dedicated lock connection.
+            await getSandbox(db, organizationId, input.projectId, input.resourceId);
 
-            const expected = input.running ? "stopped" : "running";
-
-            if (sandbox.status !== expected)
-                throw new ORPCError("CONFLICT", { message: `This sandbox is ${sandbox.status}.` });
-
-            if (!sandbox.clusterId)
-                throw new ORPCError("PRECONDITION_FAILED", {
-                    message: "This sandbox has no Uncloud cluster.",
-                });
-
-            const cluster = await readyCluster(db, organizationId, sandbox.clusterId);
-            const uc = uncloudClient(cluster);
-            const service = sandboxServiceName(sandbox.slug);
-            const signal = AbortSignal.timeout(30_000);
+            const lock = await db.$client.connect();
+            let acquired = false;
 
             try {
-                if (input.running)
-                    await unwrap(
-                        uc.POST("/api/v1/services/{id}/start", {
-                            params: { path: { id: service } },
-                            signal,
-                        }),
-                    );
-                else
-                    await unwrap(
-                        uc.POST("/api/v1/services/{id}/stop", {
-                            params: { path: { id: service } },
-                            signal,
-                        }),
-                    );
-            } catch (error) {
-                throw new ORPCError("BAD_GATEWAY", {
-                    message:
-                        error instanceof Error
-                            ? `Couldn't ${input.running ? "start" : "stop"} the sandbox: ${error.message}`
-                            : "Couldn't reach the cluster's sidecar.",
-                });
+                const locked = await lock.query<{ acquired: boolean }>(
+                    "SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS acquired",
+                    [sandboxLock(input.resourceId)],
+                );
+
+                acquired = locked.rows[0]?.acquired === true;
+
+                if (!acquired)
+                    throw new ORPCError("CONFLICT", {
+                        message: "Another operation is already running on this sandbox.",
+                    });
+
+                // Re-read under the same advisory lock DestroySandbox waits on, so a concurrent
+                // destroy cannot finish and free the slug before the sidecar call completes.
+                const sandbox = await getSandbox(
+                    db,
+                    organizationId,
+                    input.projectId,
+                    input.resourceId,
+                );
+
+                const expected = input.running ? "stopped" : "running";
+
+                if (sandbox.status !== expected)
+                    throw new ORPCError("CONFLICT", {
+                        message: `This sandbox is ${sandbox.status}.`,
+                    });
+
+                if (!sandbox.clusterId)
+                    throw new ORPCError("PRECONDITION_FAILED", {
+                        message: "This sandbox has no Uncloud cluster.",
+                    });
+
+                const cluster = await readyCluster(db, organizationId, sandbox.clusterId);
+                const uc = uncloudClient(cluster);
+                const service = sandboxServiceName(sandbox.slug);
+                const signal = AbortSignal.timeout(30_000);
+
+                try {
+                    if (input.running)
+                        await unwrap(
+                            uc.POST("/api/v1/services/{id}/start", {
+                                params: { path: { id: service } },
+                                signal,
+                            }),
+                        );
+                    else
+                        await unwrap(
+                            uc.POST("/api/v1/services/{id}/stop", {
+                                params: { path: { id: service } },
+                                signal,
+                            }),
+                        );
+                } catch (error) {
+                    throw new ORPCError("BAD_GATEWAY", {
+                        message:
+                            error instanceof Error
+                                ? `Couldn't ${input.running ? "start" : "stop"} the sandbox: ${error.message}`
+                                : "Couldn't reach the cluster's sidecar.",
+                    });
+                }
+
+                const moved = await setSandboxRunningState(db, input.resourceId, input.running);
+
+                if (!moved)
+                    throw new ORPCError("CONFLICT", {
+                        message: "The sandbox state changed while updating it.",
+                    });
+
+                return { status: input.running ? ("running" as const) : ("stopped" as const) };
+            } finally {
+                try {
+                    if (acquired)
+                        await lock.query("SELECT pg_advisory_unlock(hashtextextended($1, 0))", [
+                            sandboxLock(input.resourceId),
+                        ]);
+                } finally {
+                    lock.release();
+                }
             }
-
-            await setSandboxRunningState(db, input.resourceId, input.running);
-
-            return { status: input.running ? ("running" as const) : ("stopped" as const) };
         }),
     // Applied from the canvas like a bucket's removal: the job removes the container, then the resource.
     destroy: organizationProcedure

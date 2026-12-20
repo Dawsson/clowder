@@ -817,15 +817,19 @@ describe("public API v1 (PostgreSQL)", () => {
                 command: ["echo", "ok"],
                 cwd: "/root",
                 env: { FOO: "bar" },
+                timeoutSeconds: 15,
             });
 
             expect(execResult).toMatchObject({
                 status: 200,
                 body: { exitCode: 0, stdout: "ok\n", stderr: "", truncated: false },
             });
-            expect(calls.find((entry) => entry.url.endsWith("/exec"))?.body).toContain(
-                '"cd \\"$1\\" && shift && exec \\"$@\\""',
-            );
+
+            const execCallBody = calls.find((entry) => entry.url.endsWith("/exec"))?.body ?? "";
+
+            expect(execCallBody).toContain('"timeoutSeconds":15');
+            expect(execCallBody).toContain('timeout -k 5 \\"$t\\"');
+            expect(execCallBody).toContain('"cd \\"$1\\" && shift && exec \\"$@\\""');
 
             const stopped = await request(owner, "POST", `/sandboxes/${sandboxId}/stop`);
 
