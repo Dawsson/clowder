@@ -1,8 +1,20 @@
 import type { AppRouterClient } from "@clowder/api/routers/index";
-import { Match } from "effect";
 import * as v from "valibot";
 
 import { lenient } from "./lenient";
+
+function healthVariant(health: string | undefined) {
+    switch (health) {
+        case "healthy":
+            return "success" as const;
+        case "unhealthy":
+            return "error" as const;
+        case "starting":
+            return "warning" as const;
+        default:
+            return "secondary" as const;
+    }
+}
 
 const text = lenient(
     v.pipe(
@@ -42,12 +54,7 @@ export function containerInfo(
         status: inspection.State?.Status ?? "unknown",
         health: health ?? "Unknown",
         error: inspection.State?.Error,
-        healthVariant: Match.value(health).pipe(
-            Match.when("healthy", () => "success" as const),
-            Match.when("unhealthy", () => "error" as const),
-            Match.when("starting", () => "warning" as const),
-            Match.orElse(() => "secondary" as const),
-        ),
+        healthVariant: healthVariant(health),
     };
 }
 

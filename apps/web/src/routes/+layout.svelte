@@ -1,7 +1,11 @@
 <script lang="ts">
     import { browser } from "$app/environment";
+    import { page } from "$app/state";
     import { createQueryClient, queryClient } from "$lib/api/orpc";
-    import { QueryClientProvider } from "@tanstack/svelte-query";
+    import {
+        hydrate,
+        QueryClientProvider,
+    } from "@tanstack/svelte-query";
     import { SvelteQueryDevtools } from "@tanstack/svelte-query-devtools";
     import { NuqsAdapter } from "nuqs-svelte/adapters/svelte-kit";
     import IconContext from "phosphor-svelte/lib/IconContext";
@@ -15,6 +19,15 @@
 
     // Server renders share this module, so each one gets its own cache.
     const client = browser ? queryClient : createQueryClient();
+
+    // Hydrate prefetched page data synchronously for SSR and initial mount, then on navigations.
+    if (page.data.dehydratedState)
+        hydrate(client, page.data.dehydratedState);
+
+    $effect(() => {
+        if (page.data.dehydratedState)
+            hydrate(client, page.data.dehydratedState);
+    });
 
     // Chrome rings a clicked button as soon as an unmodified key like Escape is pressed, so such a key drops click focus instead.
     const navigationKeys = new Set([

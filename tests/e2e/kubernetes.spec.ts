@@ -69,9 +69,10 @@ test("a Kubernetes cluster is connected in a dialog, runs an image and streams i
         clusterId: cluster!.id,
     });
 
-    // The empty project's palette offers what makes manifests.
+    // The empty project's palette offers what makes manifests, not Compose services.
     await page.goto(`/projects/${project.id}/canvas`);
-    await expect(page.getByRole("option", { name: "Git Repository" })).toHaveCount(0);
+    await expect(page.getByRole("option", { name: "Docker Image" })).toBeVisible();
+    await expect(page.getByRole("option", { name: "Empty Service" })).toHaveCount(0);
     await page.getByRole("option", { name: "Docker Image" }).click();
     await page.getByRole("combobox").fill("traefik/whoami:v1.10");
     await page.getByRole("option", { name: "traefik/whoami:v1.10" }).first().click();

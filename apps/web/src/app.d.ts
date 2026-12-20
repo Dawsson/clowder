@@ -1,5 +1,6 @@
 import type { Context } from "@clowder/api/context";
 import type { AppRouterClient } from "@clowder/api/routers/index";
+import type { DehydratedState } from "@tanstack/svelte-query";
 import type { NodeAdapter } from "crossws/adapters/node";
 import type { RequestLogger } from "evlog";
 
@@ -22,7 +23,11 @@ declare global {
             /** Resolved once per request in hooks.server.ts. */
             session: Context["session"];
         }
-        // interface PageData {}
+
+        interface PageData {
+            /** Prefetched TanStack Query cache hydrated by the root layout. */
+            dehydratedState?: DehydratedState;
+        }
         // interface PageState {}
         // interface Platform {}
     }
