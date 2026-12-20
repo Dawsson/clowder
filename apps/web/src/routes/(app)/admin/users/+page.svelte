@@ -16,7 +16,10 @@
         AvatarImage,
     } from "$lib/components/ui/avatar";
     import { Badge } from "$lib/components/ui/badge";
-    import { buttonVariants } from "$lib/components/ui/button";
+    import {
+        Button,
+        buttonVariants,
+    } from "$lib/components/ui/button";
     import { DataTable } from "$lib/components/ui/data-table";
     import {
         Menu,
@@ -252,6 +255,17 @@
     </div>
 {/snippet}
 
+{#snippet firstPage()}
+    <!-- A saved link can point past the last page, where the pagination is hidden. -->
+    <Button
+        size="sm"
+        variant="outline"
+        onclick={() => void list.set({ page: 1 })}
+    >
+        Go to first page
+    </Button>
+{/snippet}
+
 {#snippet heading(title: string, Icon: Component)}
     <TableHead>
         <span class="inline-flex items-center gap-1.5">
@@ -394,6 +408,9 @@
             isEmpty={items.length === 0}
             emptyTitle="No matching users"
             emptyDescription="No users match your search."
+            emptyAction={list.page.current > 1
+                ? firstPage
+                : undefined}
             bind:page={
                 () => list.page.current,
                 (page) => {

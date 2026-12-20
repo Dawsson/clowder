@@ -288,6 +288,25 @@ describe("instance admin (PostgreSQL)", () => {
         expect(await organizationExists(solo)).toBe(true);
     });
 
+    it("touches nothing when the id only resembles a user's", async () => {
+        const person = await signUp("lookalike");
+        const own = await createOrganization(person, "kept");
+
+        const response = await post(
+            "/admin/remove-user",
+            { userId: `${person.id}\0` },
+            boss.headers,
+        );
+
+        expect(response.ok).toBe(false);
+        expect(await exists(person)).toBe(true);
+        expect(await organizationExists(own)).toBe(true);
+
+        // Postgres refuses the id, so the call crashes before it can report an outcome.
+        expect(await lastEntry()).toMatchObject({ targetId: null, outcome: "started" });
+        await db.delete(auditLogs).where(eq(auditLogs.outcome, "started"));
+    });
+
     it("keeps an owner when both are deleted at once", async () => {
         for (let round = 0; round < 5; round++) {
             const owners = [await signUp(`left-${round}`), await signUp(`right-${round}`)];

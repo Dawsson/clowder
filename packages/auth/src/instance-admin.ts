@@ -38,7 +38,12 @@ const role = z
 // Hooks run before Better Auth validates the body. It coerces the id, so this must too.
 const bodySchema = z
     .object({
-        userId: z.coerce.string().transform(auditText).optional().catch(undefined),
+        // Never cleaned up: that could turn an id Better Auth finds nobody by into a real user's.
+        userId: z.coerce
+            .string()
+            .refine((id) => auditText(id) === id)
+            .optional()
+            .catch(undefined),
         email: z.string().transform(auditText).optional().catch(undefined),
         role,
         sessionToken: z.string().optional().catch(undefined),

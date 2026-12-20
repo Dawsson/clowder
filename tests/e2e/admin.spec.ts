@@ -115,5 +115,10 @@ test("deleting the only user of the last page goes back a page", async ({ page }
 
     await expect(page.getByText("pager-1@example.test")).toBeVisible();
     await expect(page).not.toHaveURL(/page=2/u);
+
+    // A link saved before then still points at the page that's gone.
+    await page.goto("/admin/users?q=pager-&page=2");
+    await page.getByRole("button", { name: "Go to first page" }).click();
+    await expect(page.getByText("pager-1@example.test")).toBeVisible();
     await sql(`DELETE FROM "user" WHERE id LIKE 'pager-%'`);
 });
